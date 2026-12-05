@@ -1,0 +1,39 @@
+{
+	"name": "vba-interpreter",
+	"version": "0.1.0",
+	"description": "Sandboxed VBA language library: MS-VBAL parser, runtime and interpreter in TypeScript",
+	"keywords": ["vba", "visual-basic", "macro", "interpreter", "parser", "ms-vbal", "office", "excel", "typescript"],
+	"homepage": "https://github.com/ChristopherVR/vba-interpreter#readme",
+	"bugs": { "url": "https://github.com/ChristopherVR/vba-interpreter/issues" },
+	"license": "Apache-2.0",
+	"author": "ChristopherVR",
+	"repository": { "type": "git", "url": "git+https://github.com/ChristopherVR/vba-interpreter.git" },
+	"files": ["dist", "LICENSE", "README.md"],
+	"type": "module",
+	"sideEffects": false,
+	"main": "./dist/lang/index.js",
+	"types": "./dist/lang/index.d.ts",
+	"exports": {
+		"./lang": { "types": "./dist/lang/index.d.ts", "import": "./dist/lang/index.js" },
+		"./package.json": "./package.json"
+	},
+	"publishConfig": { "access": "public", "registry": "https://registry.npmjs.org/" },
+	"scripts": {
+		"build": "node scripts/clean.mjs && tsdown",
+		"typecheck": "tsc -p tsconfig.json --noEmit",
+		"test": "vitest run",
+		"test:package": "node scripts/package-smoke.mjs",
+		"fmt": "oxfmt src scripts",
+		"prepack": "bun run build",
+		"release:check": "node scripts/release.mjs --check",
+		"release:publish": "node scripts/release.mjs"
+	},
+	"devDependencies": {
+		"@types/node": "^24.0.0",
+		"oxfmt": "^0.81.0",
+		"tsdown": "^0.23.7",
+		"typescript": "^7.0.2",
+		"vitest": "^5.1.2"
+	},
+	"engines": { "node": ">=22" }
+}

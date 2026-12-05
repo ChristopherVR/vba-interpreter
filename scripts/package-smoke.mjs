@@ -1,0 +1,42 @@
+// Packs the package, installs the tarball into a clean folder and imports every public subpath,
+// so a missing file or a broken export map fails here instead of for a user.
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import assert from 'node:assert/strict';
+
+const root = new URL('../', import.meta.url);
+const pkg = JSON.parse(await readFile(new URL('package.json', root), 'utf8'));
+const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+const run = (args, cwd) =>
+	execFileSync(npm, args, { cwd, encoding: 'utf8', shell: process.platform === 'win32' });
+
+const work = await mkdtemp(join(tmpdir(), 'vba-interpreter-smoke-'));
+try {
+	const packed = JSON.parse(
+		run(['pack', '--json', '--ignore-scripts', '--pack-destination', work], root),
+	);
+	const files = packed[0].files.map((file) => file.path);
+	for (const file of files) {
+		assert(!/\.test\.|__fixtures__|(^|\/)src\//.test(file), `Tarball must not ship ${file}`);
+	}
+	await writeFile(join(work, 'package.json'), '{"name":"smoke","private":true,"type":"module"}');
+	run(['install', '--no-audit', '--no-fund', join(work, packed[0].filename)], work);
+	const subpaths = Object.keys(pkg.exports).filter((key) => !key.endsWith('.json'));
+	const checks = subpaths.map((key) => `import('${pkg.name}${key.slice(1)}')`).join(', ');
+	await writeFile(
+		join(work, 'smoke.mjs'),
+		`const mods = await Promise.all([${checks}]);\n` +
+			`for (const m of mods) if (Object.keys(m).length === 0) throw new Error('empty entry');\n` +
+			`const { parseModule } = await import('${pkg.name}/lang');\n` +
+			`const r = parseModule(${JSON.stringify('Sub Hello()\r\n  Debug.Print "hi"\r\nEnd Sub\r\n')});\n` +
+			`if (r.diagnostics.length) throw new Error('parse failed');\n` +
+			`console.log('ok', ${JSON.stringify(subpaths)}.join(' '));\n`,
+	);
+	console.log(
+		execFileSync(process.execPath, ['smoke.mjs'], { cwd: work, encoding: 'utf8' }).trim(),
+	);
+} finally {
+	await rm(work, { recursive: true, force: true });
+}
