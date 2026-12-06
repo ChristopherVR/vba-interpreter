@@ -61,7 +61,7 @@ function numberValue(e: NumberLiteral): Value {
 		case 'Single':
 			return vSng(e.value);
 		case 'Currency':
-			return vCur(curFromNumber(e.value));
+			return vCur(e.exact ? BigInt(e.exact.mantissa) : curFromNumber(e.value));
 		default:
 			return vDbl(e.value);
 	}
