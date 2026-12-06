@@ -41,6 +41,10 @@
 			"types": "./dist/runtime/index.d.ts",
 			"import": "./dist/runtime/index.js"
 		},
+		"./exec": {
+			"types": "./dist/exec/index.d.ts",
+			"import": "./dist/exec/index.js"
+		},
 		"./package.json": "./package.json"
 	},
 	"publishConfig": {
