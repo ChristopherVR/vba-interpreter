@@ -1,0 +1,15 @@
+{
+    "output":  [
+                   "Date:2024-03-16 Double:5.75 Date:2024-03-13 12:00:00 PM Double:45366",
+                   "Date:2024-03-16 Date:2024-03-16 Double:45366",
+                   "True True 0.75",
+                   "Date:12:00:00 AM Date:1899-12-31 Date:1899-12-29 Date:12:00:00 PM Date:1900-01-01 6:00:00 AM",
+                   "Date:1899-12-31 Date:100-01-01 Date:9999-12-31",
+                   "Date:2:30:00 PM Date:2:30:00 PM 0.25",
+                   "Date:2025-02-28",
+                   "past year 9999 6"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

@@ -1,0 +1,12 @@
+{
+    "output":  [
+                   "0 1 6.5 3",
+                   "none:0:0:-1 two:2:0:1 arr:1:0:0",
+                   "fwd:1:0:0 Variant()",
+                   "a-b-c  [x]",
+                   "a/\u003cmissing\u003e/c"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

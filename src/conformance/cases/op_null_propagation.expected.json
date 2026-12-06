@@ -1,0 +1,18 @@
+{
+    "output":  [
+                   "Null Null Null Null Null",
+                   "x x Null",
+                   "False Null True Null Null",
+                   "Null Null True True",
+                   "True True True 1",
+                   "Null condition takes Else",
+                   "Not Null also Else",
+                   "Null Null Null Null",
+                   "Null into String 94",
+                   "Null into Long 94",
+                   "Left$ of Null 94"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

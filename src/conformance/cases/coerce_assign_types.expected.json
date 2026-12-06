@@ -1,0 +1,28 @@
+{
+    "output":  [
+                   "Double:1.25",
+                   "Long:42",
+                   "String:3.5",
+                   "String:True",
+                   "Boolean:False",
+                   "Single:0.3333333",
+                   "Double:0.333333343267441",
+                   "Currency:0.3333",
+                   "Date:2023-03-15",
+                   "Double:45000",
+                   "Date:2024-03-15",
+                   "Integer:16",
+                   "Long:1000",
+                   "Byte:7",
+                   "Byte -1 6",
+                   "Byte 256 6",
+                   "Integer 40000 6",
+                   "Long abc 13",
+                   "Long empty string 13",
+                   "Date text 13",
+                   "Long 1E20 6"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

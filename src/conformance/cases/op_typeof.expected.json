@@ -1,0 +1,16 @@
+{
+    "output":  [
+                   "True True True True",
+                   "True False True",
+                   "True False",
+                   "CSquare CSquare Collection",
+                   "Not TypeOf",
+                   "TypeOf on Nothing raises 91:"
+               ],
+    "result":  null,
+    "error":  {
+                  "number":  91,
+                  "description":  "Object variable or With block variable not set"
+              },
+    "ended":  false
+}

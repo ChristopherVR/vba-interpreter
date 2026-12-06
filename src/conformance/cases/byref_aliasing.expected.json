@@ -1,0 +1,15 @@
+{
+    "output":  [
+                   "inside 12 12",
+                   "after 12",
+                   "global seen inside 50",
+                   "x after global changed 60",
+                   "g 60",
+                   "global seen inside 60",
+                   "x after global changed 50",
+                   "g after copy 60"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

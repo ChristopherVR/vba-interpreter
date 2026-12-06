@@ -1,0 +1,14 @@
+{
+    "output":  [
+                   "String:12 String:12",
+                   "Double:3 String:12",
+                   "Double:15 Double:15 String:105",
+                   "Double:7.5 Double:3.5",
+                   "String:ab String:12 String:1.5",
+                   "non-numeric string plus number 13",
+                   "Double:0 String:x Null:Null"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

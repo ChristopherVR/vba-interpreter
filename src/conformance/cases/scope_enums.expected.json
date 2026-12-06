@@ -1,0 +1,13 @@
+{
+    "output":  [
+                   "0 1 10 11 -5 -4",
+                   "11 7 5",
+                   "green blue other 11 other 99",
+                   "Long:0 Long",
+                   "True",
+                   "flags True True"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

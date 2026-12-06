@@ -1,0 +1,14 @@
+{
+    "output":  [
+                   "-4 4 0.5 64 512",
+                   "Double:4 Double:9 Double:2 Double:1",
+                   "18 36 2 -8",
+                   "2 -512",
+                   "5 -1.5 1 1",
+                   "54 27",
+                   "negative base, fractional exponent 5"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

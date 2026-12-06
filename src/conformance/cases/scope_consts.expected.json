@@ -1,0 +1,12 @@
+{
+    "output":  [
+                   "3 12 item-12 0.125 2 -7 True",
+                   "Integer:3 Long:12 Double:0.125 Long:40000 Integer:7 Integer:2 String:item-12",
+                   "50 100 hi",
+                   "True 0 True True",
+                   "True False -1 0 -2147221504"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

@@ -1,0 +1,10 @@
+{
+    "output":  [
+                   "Long:0 String: Boolean:False Date:12:00:00 AM Empty:Empty",
+                   "True True Nothing",
+                   "empty array 0 True"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

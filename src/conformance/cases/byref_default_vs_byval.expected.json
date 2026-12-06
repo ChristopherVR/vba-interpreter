@@ -1,0 +1,13 @@
+{
+    "output":  [
+                   "after Bump 2",
+                   "after BumpVal 2",
+                   "after BumpExplicit 20",
+                   "x! y",
+                   "variant 6",
+                   "typed Long through ByRef Variant 8"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

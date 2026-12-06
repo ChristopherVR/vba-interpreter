@@ -1,0 +1,14 @@
+{
+    "output":  [
+                   "1 100 1",
+                   "conformance modb conformance",
+                   "0",
+                   "10 10",
+                   "42 8",
+                   "hidden=h",
+                   "mine"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}
