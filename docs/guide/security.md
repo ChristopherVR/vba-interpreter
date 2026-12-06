@@ -87,12 +87,15 @@ the cancel sources are read every few milliseconds and after every large operati
 join, a big array), so a run overshoots its time limit by about one operation at most.
 
 `VBScript.RegExp` runs on the library's own matcher, not on JavaScript's `RegExp`, so a pattern
-written to backtrack forever (`(a|a)*b`, `(a*)*b`, `(.*a){20}`) cannot hang a run. One search may
+written to backtrack forever (`(a|a)*b`, `(a|aa)+b`, `(.*a){20}`) cannot hang a run. One search may
 take `maxIterations` steps plus 16 for each character of the text; past that the run stops with
 status `limit`. The matcher also reads the clock and the cancel sources every few thousand
 steps, keeps its backtracking stack within four times `maxArrayElements` (error 7 past it), and
 refuses groups nested more than 200 deep (445). Patterns whose matching may differ from
-VBScript's are refused with 445 rather than run with JavaScript's meaning.
+VBScript's are refused with 445 rather than run with JavaScript's meaning (`(a*)*b` is one).
+Compiling a pattern takes time and memory in proportion to its length (each distinct class is
+built once, however often it repeats) and counts as work; a pattern longer than 262,144 code units
+raises 7 (Out of memory).
 
 ::: code-group
 <<< @/examples/limits.ts [limits.ts]
@@ -200,8 +203,10 @@ Per platform:
   leads (even to another folder under the root), or a special file (a FIFO, a device) anywhere
   on a path makes that path unusable: reading it is error 53, changing it 75, and `Dir` does not
   list it. New files are created with `O_NOFOLLOW` where the system has it. What a program may
-  write is bounded in all: `maxTotalBytes` (256 MiB) and `maxEntries` (10,000 new files and
-  folders) by default, error 61 past them; `NodeFileSystem.resetUsage()` starts counting again
+  add to the folder is bounded: `maxTotalBytes` (256 MiB) and `maxEntries` (10,000 new files and
+  folders) by default, error 61 past them. A file rewritten (each `Close` of an appended log)
+  counts only what it grew by, and what the program deletes is given back, though deleting what
+  was there before it ran earns it nothing; `NodeFileSystem.resetUsage()` starts counting again
   for a host that reuses one platform for many runs. Pick a root that holds only what the macro
   should see: it never runs as anything but your process. Another process that swaps a folder
   for a link between the check and the write could still race it; do not share a writable root

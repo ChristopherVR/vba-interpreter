@@ -162,3 +162,55 @@ describe('the RegExp engine', () => {
 		expect((abort(() => compilePattern(deep, plain)) as VbaRuntimeError).number).toBe(445);
 	});
 });
+
+describe('compiling a RegExp', () => {
+	const setsOf = (p: string, options = plain) =>
+		new Set(
+			compilePattern(p, options)
+				.code.map((i) => i.set)
+				.filter((s) => s !== null),
+		);
+
+	it('builds each set of a pattern once, however often it repeats', () => {
+		expect(setsOf('.'.repeat(100_000)).size).toBe(1);
+		expect(setsOf('\\w\\d.'.repeat(30_000), { ignoreCase: true, multiLine: false }).size).toBe(3);
+		// A list of a few ranges takes a few words, not a 65,536-bit table.
+		for (const set of setsOf('.\\w\\d\\s[a-z]')) expect(set?.length).toBeLessThanOrEqual(32);
+	});
+
+	it('builds a class of many ranges without visiting each unit of each range', () => {
+		// [\x01-￿\x01-￿...], 40,000 times the same 65,535 units.
+		const full = `[${`\\x01-${String.fromCharCode(0xffff)}`.repeat(40_000)}]`;
+		const start = Date.now();
+		const c = compilePattern(full, plain);
+		expect(Date.now() - start).toBeLessThan(2000);
+		expect(testPattern(c, 'x', makeEnv())).toBe(true);
+		expect(testPattern(c, '\u0000', makeEnv())).toBe(false);
+	});
+
+	it('matches the same units whether a set is a list or a bitmap', () => {
+		// 20 ranges: a bitmap; 3 ranges: a list. Both against the native engine.
+		const many = `[${Array.from({ length: 20 }, (_, i) => `${String.fromCharCode(0x41 + 3 * i)}`).join('')}]`;
+		for (const source of [many, '[^b-dx]', '[ZA]']) {
+			for (const ignoreCase of [false, true]) {
+				const c = compilePattern(source, { ignoreCase, multiLine: false });
+				const native = new RegExp(source, ignoreCase ? 'i' : '');
+				for (let u = 0; u < 0x300; u++) {
+					const ch = String.fromCharCode(u);
+					expect([source, ignoreCase, u, testPattern(c, ch, makeEnv())]).toEqual([
+						source,
+						ignoreCase,
+						u,
+						native.test(ch),
+					]);
+				}
+			}
+		}
+	});
+
+	it('refuses a pattern too long to compile with error 7', () => {
+		expect(
+			(abort(() => compilePattern('.'.repeat(300_000), plain)) as VbaRuntimeError).number,
+		).toBe(7);
+	});
+});

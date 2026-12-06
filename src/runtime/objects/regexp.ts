@@ -7,7 +7,7 @@
 // whose every step counts against the run's time and work limits; error 445 refuses a pattern
 // whose matching may differ from VBScript's (regexp-check.ts).
 import { scalar, toBool, toLng, toStr } from '../coerce';
-import type { VbaEnv } from '../env';
+import { chargeWork, type VbaEnv } from '../env';
 import { VbaRuntimeError } from '../errors';
 import type { VbaObject } from '../host';
 import { hostClass, type MemberDef } from '../host-class';
@@ -50,6 +50,8 @@ function compiled(self: RegExpState): CompiledPattern {
 			ignoreCase: self.ignoreCase,
 			multiLine: self.multiLine,
 		});
+		// Compiling is work in proportion to the pattern, counted like any long operation.
+		chargeWork(self.env, self.pattern.length);
 		self.cache = { key, compiled: c };
 	}
 	return self.cache.compiled;

@@ -9,7 +9,8 @@
 // cancelled, so a pattern that backtracks catastrophically ("^(a+)+$") cannot hold the thread.
 // The backtrack stack is bounded too: past `maxArrayElements` entries the search raises error 7.
 import type { VbaEnv } from '../env';
-import { inSet, OP, type CompiledPattern, type Inst } from './regexp-program';
+import { OP, type CompiledPattern, type Inst } from './regexp-program';
+import { inSet } from './regexp-sets';
 import { CAPTURE, CHOICE, COUNTER, GREEDY, LAZY, OPEN, Trail } from './regexp-trail';
 
 const isLineEnd = (u: number): boolean => u === 10 || u === 13 || u === 0x2028 || u === 0x2029;

@@ -6,11 +6,13 @@
 // IgnoreCase folds the pattern here (characters and classes, regexp-fold.ts) and the subject
 // before matching, so indexes stay those of the original text. MultiLine changes what ^ and $
 // see as line ends (\n, \r, U+2028, U+2029).
-import { notSupported } from '../errors';
-import { withFolds, type Range } from './regexp-charset';
+import { VbaRuntimeError, notSupported } from '../errors';
 import { refuseDifferences } from './regexp-check';
 import { foldUnit } from './regexp-fold';
+import { SetTable, type UnitSet } from './regexp-sets';
 import { parsePattern, type ReNode } from './regexp-syntax';
+
+export { inSet, type UnitSet } from './regexp-sets';
 
 /** The engine's operations. */
 export const OP = {
@@ -50,9 +52,6 @@ export const OP = {
 	match: 20,
 } as const;
 
-/** The code units a class matches, one bit each (negation already applied). */
-export type UnitSet = Uint32Array;
-
 /** One instruction. Every instruction has every field, so the engine reads one shape. */
 export interface Inst {
 	readonly op: number;
@@ -84,15 +83,11 @@ export interface CompiledPattern {
 /** Deeper nesting is refused rather than risk the stack of the parser and the engine. */
 const MAX_DEPTH = 200;
 
-export const unitSet = (ranges: readonly Range[], negated: boolean): UnitSet => {
-	const bits = new Uint32Array(2048);
-	for (const [lo, hi] of ranges) for (let u = lo; u <= hi; u++) bits[u >>> 5]! |= 1 << (u & 31);
-	if (negated) for (let i = 0; i < bits.length; i++) bits[i] = ~bits[i]!;
-	return bits;
-};
-
-export const inSet = (set: UnitSet, unit: number): boolean =>
-	((set[unit >>> 5]! >>> (unit & 31)) & 1) === 1;
+/**
+ * The longest pattern compiled, in code units: a longer one raises 7 (Out of memory) before it is
+ * parsed, since its tree and instructions grow with its length.
+ */
+export const MAX_PATTERN = 262_144;
 
 /** The capture groups inside a node. */
 function groupsIn(n: ReNode, out: number[] = []): number[] {
@@ -106,11 +101,14 @@ function groupsIn(n: ReNode, out: number[] = []): number[] {
 class Builder {
 	readonly code: Inst[] = [];
 	counters = 0;
+	private readonly sets: SetTable;
 
 	constructor(
 		private readonly fold: boolean,
 		private readonly multiLine: boolean,
-	) {}
+	) {
+		this.sets = new SetTable(fold);
+	}
 
 	emit(op: number, f: Partial<Inst> = {}): number {
 		this.code.push({
@@ -137,9 +135,9 @@ class Builder {
 		if (n.kind === 'nc') return this.single(n.body);
 		if (n.kind === 'char') {
 			const u = this.fold ? foldUnit(n.unit) : n.unit;
-			return unitSet([[u, u]], false);
+			return this.sets.of([[u, u]], false);
 		}
-		if (n.kind === 'set') return unitSet(this.fold ? withFolds(n.ranges) : n.ranges, n.negated);
+		if (n.kind === 'set') return this.sets.of(n.ranges, n.negated);
 		return null;
 	}
 
@@ -235,6 +233,7 @@ export function compilePattern(
 	pattern: string,
 	options: { readonly ignoreCase: boolean; readonly multiLine: boolean },
 ): CompiledPattern {
+	if (pattern.length > MAX_PATTERN) throw new VbaRuntimeError(7);
 	const parsed = parsePattern(pattern);
 	refuseDifferences(parsed.root);
 	const b = new Builder(options.ignoreCase, options.multiLine);
