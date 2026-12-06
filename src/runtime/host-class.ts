@@ -18,8 +18,13 @@ export interface MemberDef<S> {
 	set?(self: S, args: readonly Value[], value: VObj): MaybePromise<void>;
 	/** A method; when absent, a call falls back to `get` (a Function called as a statement). */
 	call?(self: S, args: readonly Value[]): MaybePromise<Value>;
-	/** Parameter names in order, so named arguments can be placed (`What:=`). */
+	/**
+	 * Parameter names in order, so named arguments can be placed (`What:=`). More arguments than
+	 * parameters raise 450.
+	 */
 	params?: readonly string[];
+	/** How many leading parameters are required; fewer arguments raise 450 (wrong number). */
+	required?: number;
 }
 
 export interface ClassDef<S> {
@@ -50,6 +55,13 @@ export function placeArgs(
 	return out;
 }
 
+/** Error 450 (wrong number of arguments) when `args` does not fit the member's parameters. */
+function checkArity<S>(m: MemberDef<S>, args: readonly Value[]): readonly Value[] {
+	if ((m.params && args.length > m.params.length) || args.length < (m.required ?? 0))
+		throw new VbaRuntimeError(450);
+	return args;
+}
+
 /** Builds host objects of one class: `const make = hostClass(def); const obj = make(state)`. */
 export function hostClass<S>(def: ClassDef<S>): (state: S) => VbaObject {
 	const table = new Map<string, MemberDef<S>>();
@@ -69,7 +81,7 @@ export function hostClass<S>(def: ClassDef<S>): (state: S) => VbaObject {
 			get(name, args, named) {
 				const m = lookup(name);
 				if (!m.get) throw new VbaRuntimeError(m.let || m.set ? 394 : 438);
-				return m.get(state, placeArgs(args, named, m.params));
+				return m.get(state, checkArity(m, placeArgs(args, named, m.params)));
 			},
 			let(name, args, value) {
 				const m = lookup(name);
@@ -83,7 +95,7 @@ export function hostClass<S>(def: ClassDef<S>): (state: S) => VbaObject {
 			},
 			call(name, args, named) {
 				const m = lookup(name);
-				const placed = placeArgs(args, named, m.params);
+				const placed = checkArity(m, placeArgs(args, named, m.params));
 				if (m.call) return m.call(state, placed);
 				if (m.get) return m.get(state, placed);
 				throw new VbaRuntimeError(438);

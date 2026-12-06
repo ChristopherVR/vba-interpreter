@@ -70,7 +70,7 @@ function compareAs(t: number, a: Value, b: Value, env: VbaEnv): -1 | 0 | 1 {
 		case 6:
 			return sign(toCur(a, env) - toCur(b, env));
 		case 7:
-			return sign(toDate(a, env) - toDate(b, env));
+			return sign(toDate(a, env, true) - toDate(b, env, true));
 		case 14:
 			return sign(decCmp(toDec(a, env), toDec(b, env)));
 		default:

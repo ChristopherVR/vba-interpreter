@@ -22,6 +22,8 @@ export class ErrObject {
 	private desc: string | undefined;
 	private src: string | undefined;
 	private file: string | undefined;
+	/** The error the last Err.Raise threw, so trapping it does not record it twice. */
+	private raised: VbaRuntimeError | undefined;
 
 	/** @param projectName the default `Source` of errors user code raises. */
 	constructor(readonly projectName = 'VBAProject') {}
@@ -75,6 +77,7 @@ export class ErrObject {
 			error = new VbaRuntimeError(e.number, undefined, this.projectName);
 		}
 		this.fill(error);
+		this.raised = error;
 		throw error;
 	}
 
@@ -105,6 +108,9 @@ export class ErrObject {
 	 * else `On Error` must not catch) is rethrown.
 	 */
 	capture(e: unknown): VbaRuntimeError {
+		// Err.Raise already recorded its own error, including an empty Source set on purpose.
+		const raised = this.raised;
+		if (raised && e === raised && this.number === raised.number) return raised;
 		const error = toVbaError(e);
 		if (error instanceof VbaAbort) throw error;
 		this.fill(error);

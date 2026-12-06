@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { add } from './arith';
 import { scalar } from './coerce';
 import { collectionObject } from './collection';
-import { onError, onErrorState, resume, ErrObject } from './err-object';
+import { onError, onErrorState, resume, setOnError, ErrObject } from './err-object';
 import { VbaAbort, VbaRuntimeError, errorMessage, toVbaError } from './errors';
-import { enumerateObject, resolveDefault, sameObject } from './host';
+import { enumerateObject, resolveDefault, sameObject, type VbaObject } from './host';
+import { isEmpty, isError, isNumeric, isObject, typeName, varType } from './information';
 import { callByName } from './interaction';
 import { tempRef } from './ref';
 import { createTestApp } from './test-host';
-import { NOTHING, vInt, vLng, vObj, vStr, type Value } from './value';
+import { EMPTY, NOTHING, vBool, vDbl, vErr, vInt, vLng, vObj, vStr, type Value } from './value';
 
 const code = async (f: () => unknown): Promise<number | undefined> => {
 	try {
@@ -136,3 +137,98 @@ describe('Err and On Error', () => {
 });
 
 const vbObjectError = -2147221504;
+
+describe('review regressions: host objects and Err', () => {
+	it('an async default member on a synchronous path aborts without starting the call', async () => {
+		let calls = 0;
+		const host: VbaObject = {
+			typeName: () => 'Async',
+			async: true,
+			get: () => {
+				calls++;
+				return Promise.resolve(vInt(1));
+			},
+			let: () => undefined,
+			set: () => undefined,
+			call: () => vInt(0),
+		};
+		expect(() => scalar(vObj(host))).toThrow(VbaAbort);
+		expect(calls).toBe(0);
+		const sneaky: VbaObject = {
+			...host,
+			async: false,
+			get: () => Promise.reject(new Error('late')),
+		};
+		const thrown = (() => {
+			try {
+				scalar(vObj(sneaky));
+			} catch (e) {
+				return e;
+			}
+			return undefined;
+		})();
+		expect(thrown).toBeInstanceOf(VbaAbort);
+		expect((thrown as VbaAbort).reason).toBe('internal');
+		await new Promise((r) => setTimeout(r, 0));
+	});
+
+	it('Information functions read a default member; TypeName and IsObject do not', () => {
+		const range = (value: Value): VbaObject => ({
+			typeName: () => 'Range',
+			get: (name) => (name === '' ? value : vInt(0)),
+			let: () => undefined,
+			set: () => undefined,
+			call: () => value,
+		});
+		expect(isEmpty(vObj(range(EMPTY)))).toEqual(vBool(true));
+		expect(varType(vObj(range(EMPTY)))).toEqual(vLng(0));
+		expect(varType(vObj(range(vDbl(5))))).toEqual(vLng(5));
+		expect(isNumeric(vObj(range(vStr('12'))))).toEqual(vBool(true));
+		expect(isError(vObj(range(vErr(2042))))).toEqual(vBool(true));
+		expect(typeName(vObj(range(vDbl(5))))).toEqual(vStr('Range'));
+		expect(isObject(vObj(range(vDbl(5))))).toEqual(vBool(true));
+	});
+
+	it('Err.Raise rounds half to even, checks its range and keeps earlier text', async () => {
+		const err = new ErrObject('VBAProject');
+		expect(await code(() => err.raise(vDbl(6.6)))).toBe(7);
+		expect(await code(() => err.raise(vLng(65_536)))).toBe(5);
+		err.clear();
+		err.description = 'custom';
+		expect(await code(() => err.raise(vInt(1000)))).toBe(1000);
+		expect(err.description).toBe('custom');
+		err.clear();
+		err.source = '';
+		const raised = (() => {
+			try {
+				err.raise(vInt(5));
+			} catch (e) {
+				return e;
+			}
+			return undefined;
+		})();
+		// Trapping the raised error (as On Error does) keeps the empty Source set on purpose.
+		err.capture(raised);
+		expect(err.source).toBe('');
+		err.clear();
+		expect(await code(() => err.raise(vLng(0x800a000d | 0)))).toBe(13);
+		err.clear();
+		expect(await code(() => err.raise(vLng(vbObjectError + 1000)))).toBe(vbObjectError + 1000);
+		expect(err.description).toBe('Automation error');
+	});
+
+	it('On Error statements clear Err; GoTo -1 ends the active handler', () => {
+		const state = onErrorState();
+		const err = new ErrObject();
+		setOnError(state, err, 'label', 'h');
+		expect(onError(state, err, new VbaRuntimeError(11))).toBe('handler');
+		setOnError(state, err, 'next');
+		expect(err.number).toBe(0);
+		// Inside an active handler a new error still propagates (Office: oe.inhandler is 13).
+		expect(onError(state, err, new VbaRuntimeError(13))).toBe('propagate');
+		setOnError(state, err, 'reset');
+		setOnError(state, err, 'next');
+		expect(onError(state, err, new VbaRuntimeError(13))).toBe('next');
+		expect(err.number).toBe(13);
+	});
+});

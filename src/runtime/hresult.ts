@@ -1,7 +1,7 @@
 // Negative error numbers are COM HRESULTs. Err.Raise turns the ones with a VBA equivalent into that
 // number (Err.Raise &H80070057 gives error 5, and an HRESULT of the VBA facility, &H800A0000 + n,
 // gives n); any other keeps its number and reads "Automation error", followed on the next line by
-// the system's text for the few HRESULTs observed in Office (office-capture/expected/review.json).
+// the system's text for the few HRESULTs observed in Office (office-capture/expected/errors.json).
 
 /** HRESULTs Err.Raise reports as a VBA error number. */
 const TO_VBA: ReadonlyMap<number, number> = new Map([
@@ -38,7 +38,7 @@ export function vbaNumberOf(n: number): number {
 	const h = unsigned(n);
 	const mapped = TO_VBA.get(h);
 	if (mapped !== undefined) return mapped;
-	if ((h & 0xffff0000) === 0x800a0000 && (h & 0xffff) !== 0) return h & 0xffff;
+	if ((h & 0xffff0000) >>> 0 === 0x800a0000 && (h & 0xffff) !== 0) return h & 0xffff;
 	return n;
 }
 

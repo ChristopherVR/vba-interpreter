@@ -10,7 +10,7 @@ import { VbaRuntimeError } from './errors';
 import { hostClass } from './host-class';
 import type { VbaObject } from './host';
 import { textKey } from './text-collate';
-import { given, vLng, vObj, type Value } from './value';
+import { given, MISSING, vLng, vObj, type Value } from './value';
 
 interface Entry {
 	readonly key: string | undefined;
@@ -86,15 +86,26 @@ const makeCollection = hostClass<CollectionState>({
 	members: {
 		Add: {
 			params: ['Item', 'Key', 'Before', 'After'],
+			required: 1,
 			call(self, args) {
-				self.add(arg(args, 0), args[1], args[2], args[3]);
+				// `c.Add , "k"` stores the Missing value itself (observed in Office).
+				self.add(args[0] ?? MISSING, args[1], args[2], args[3]);
 				return { vt: 0 };
 			},
 		},
 		Count: { get: (self) => vLng(self.entries.length) },
-		Item: { params: ['Index'], get: (self, args) => self.item(arg(args, 0)) },
+		Item: {
+			params: ['Index'],
+			required: 1,
+			get: (self, args) => self.item(arg(args, 0)),
+			// `c(1) = 5`: Office raises 424 (Object required), not 383.
+			let: () => {
+				throw new VbaRuntimeError(424);
+			},
+		},
 		Remove: {
 			params: ['Index'],
+			required: 1,
 			call(self, args) {
 				self.remove(arg(args, 0));
 				return { vt: 0 };

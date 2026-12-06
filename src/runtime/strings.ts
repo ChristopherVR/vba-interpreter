@@ -34,12 +34,16 @@ const out = (s: string): Value => (s === '' ? EMPTY_STR : vStr(s));
 /** Applies `f` to a string argument; Null gives Null. */
 function wrapV(v: Value, env: VbaEnv, f: (s: string) => string): Value {
 	const s = str(v, env);
-	return s === undefined ? NULL : out(f(s));
+	if (s === undefined) return NULL;
+	checkStringLength(s.length, env.limits);
+	return out(f(s));
 }
 
 /** Applies `f` to a string argument; Null raises error 94 (the `$` forms). */
 function wrapS(v: Value, env: VbaEnv, f: (s: string) => string): Value {
-	return out(f(str(v, env) ?? nullUse()));
+	const s = str(v, env) ?? nullUse();
+	checkStringLength(s.length, env.limits);
+	return out(f(s));
 }
 
 /** `Len(s)`: the length of the string form; Null gives Null. */
