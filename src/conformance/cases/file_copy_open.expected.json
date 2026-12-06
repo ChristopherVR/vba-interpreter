@@ -1,0 +1,14 @@
+{
+    "output":  [
+                   "Input 0",
+                   "Input 6 0",
+                   "Output 55",
+                   "Append 55",
+                   "Binary 55",
+                   "Random 55",
+                   "BinaryRead 55"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

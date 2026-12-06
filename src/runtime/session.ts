@@ -13,6 +13,7 @@ import { ErrObject } from './err-object';
 import type { MaybePromise } from './host';
 import { LikePatternCache } from './like-cache';
 import { DEFAULT_LIMITS, type VbaLimits } from './limits';
+import { FileTable } from './files/table';
 import { EN_US, type VbaLocale } from './locale';
 import { SANDBOX_PLATFORM, type VbaObjectFactory, type VbaPlatform } from './platform';
 
@@ -69,6 +70,8 @@ export interface VbaSession extends VbaEnv {
 	readonly platform: VbaPlatform;
 	/** `CreateObject`'s classes from the platform, by lower-case ProgID. */
 	readonly objectFactories: ReadonlyMap<string, VbaObjectFactory>;
+	/** The open files, the current folder and the `Dir` listing. */
+	readonly files: FileTable;
 }
 
 /** Settings for {@link createSession}; each one omitted takes the default. */
@@ -123,5 +126,6 @@ export function createSession(options: SessionOptions = {}): VbaSession {
 		projectName,
 		platform,
 		objectFactories,
+		files: new FileTable(platform.files),
 	};
 }

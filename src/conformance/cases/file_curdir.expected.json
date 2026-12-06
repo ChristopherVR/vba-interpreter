@@ -1,0 +1,13 @@
+{
+    "output":  [
+                   "\\one",
+                   "\\one\\two",
+                   "f.txt 3",
+                   "\\one",
+                   "f.txt True",
+                   "76 Path not found"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

@@ -16,6 +16,10 @@
 #   { "output": [lines], "result": "TypeName:value" | null, "error": {number, description} | null,
 #     "ended": true when End stopped the program }
 #
+# A file case (file_<name>) runs in a new, empty folder of its own under the system temp folder:
+# the runner first calls HarnessFiles.Enter, which makes it the current folder. Its cases use
+# relative paths only and never print the folder's own path.
+#
 # A case with an End statement runs from Excel's own message loop (Application.OnTime) rather than
 # inside Application.Run: End under a COM client's Run call ends the Excel process. The script then
 # waits for the case to finish (a marker in column B), or for its output to settle after End.
@@ -134,6 +138,14 @@ try {
 			$sink = $project.VBComponents.Add(1)
 			$sink.Name = 'HarnessExcel'
 			$sink.CodeModule.AddFromString($sinkCode)
+			if ($name.StartsWith('file_')) {
+				$folder = Join-Path $work "fs-$name"
+				New-Item -ItemType Directory -Path $folder | Out-Null
+				$enter = $project.VBComponents.Add(1)
+				$enter.Name = 'HarnessFiles'
+				$enter.CodeModule.AddFromString("Public Sub Enter()`r`n    ChDrive `"$($folder.Substring(0, 1))`"`r`n    ChDir `"$folder`"`r`nEnd Sub`r`n")
+				[void]$excel.Run("'$($wb.Name)'!HarnessFiles.Enter")
+			}
 			$runner = $project.VBComponents.Add(1)
 			$runner.Name = 'HarnessRun'
 			$runner.CodeModule.AddFromString($(if ($later) { $laterCode } else { Get-RunCode $isFunction }))

@@ -1,0 +1,21 @@
+export { encodeRecord, fileGet, filePut, type RecordShape } from './binary';
+export * from './ops';
+export { displayPath, resolvePath, wildcardMatcher, type PathOptions } from './paths';
+export { fileClose, fileLock, fileOpen, fileWidth } from './statements';
+export {
+	FileTable,
+	OpenFile,
+	decodeAnsi,
+	encodeAnsi,
+	type FileMode,
+	type OpenRequest,
+} from './table';
+export {
+	fileInput,
+	fileInputChars,
+	fileLineInput,
+	filePrint,
+	fileWrite,
+	writeItem,
+	type InputKind,
+} from './text';

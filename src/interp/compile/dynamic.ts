@@ -41,17 +41,17 @@ class DynamicName {
 	}
 
 	/** Whether to look on the document's host object in `run`. */
-	document(run: object): boolean {
+	askDocument(run: object): boolean {
 		return this.onDocument && this.documentMiss !== run;
 	}
 
-	global(run: object): boolean {
+	askGlobal(run: object): boolean {
 		return this.onGlobal && this.globalMiss !== run;
 	}
 
 	/** Whether the name is the implicit local in `run` (no host object has it). */
 	isLocal(run: object): boolean {
-		return !this.document(run) && !this.global(run) && this.local !== null;
+		return !this.askDocument(run) && !this.askGlobal(run) && this.local !== null;
 	}
 }
 
@@ -92,14 +92,14 @@ export class DynamicNames {
 		stage: number,
 	): MaybeValue {
 		const host = this.ctx.services.host;
-		if (stage === 0 && n.document(f.run) && f.me) {
+		if (stage === 0 && n.askDocument(f.run) && f.me) {
 			const r = this.tryOn(f.me, n, f, access, refs, named, value, () => (n.documentMiss = f.run));
 			if (r !== MISS)
 				return r instanceof Promise
 					? r.then((v) => (v === MISS ? this.attempt(n, f, access, refs, named, value, 1) : v))
 					: r;
 		}
-		if (stage <= 1 && n.global(f.run) && host.globalObject) {
+		if (stage <= 1 && n.askGlobal(f.run) && host.globalObject) {
 			const r = this.tryOn(
 				host.globalObject,
 				n,

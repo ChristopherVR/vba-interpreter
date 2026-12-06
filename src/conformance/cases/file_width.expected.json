@@ -1,0 +1,11 @@
+{
+    "output":  [
+                   "[abcdefghij]",
+                   "[abcd]",
+                   "[ef]",
+                   "[abcdefghij]"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

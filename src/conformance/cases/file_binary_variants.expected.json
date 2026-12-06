@@ -1,0 +1,18 @@
+{
+    "output":  [
+                   "02000500030070110100050000000000000004400800020068690B00FFFF0100000006001027000000000000070000000000C0D5E140110009",
+                   "Integer 5",
+                   "Long 70000",
+                   "Double 2.5",
+                   "String hi",
+                   "Boolean True",
+                   "Null Null",
+                   "Empty Empty",
+                   "Currency 1",
+                   "Date 2000-01-01",
+                   "Byte 9"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

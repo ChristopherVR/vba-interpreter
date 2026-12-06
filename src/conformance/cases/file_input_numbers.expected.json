@@ -1,0 +1,27 @@
+{
+    "output":  [
+                   "1 Integer 32767",
+                   "2 Long 32768",
+                   "3 Double 2147483648",
+                   "4 Decimal 2.12345",
+                   "5 Currency 2.1234",
+                   "6 Double 150",
+                   "7 Integer -1",
+                   "8 Long 65536",
+                   "9 Integer 15",
+                   "10 Currency 0.5",
+                   "11 Currency -1.25",
+                   "12 Double 100",
+                   "13 Decimal 99999999999999999999",
+                   "14 Integer 12",
+                   "15 Integer 7",
+                   "a 0 8",
+                   "b 0 12",
+                   "c 0 0",
+                   "d 0 0",
+                   "e 0 0"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

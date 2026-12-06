@@ -204,36 +204,31 @@ const FINANCIAL: LibraryFunction[] = [
 	fn('DDB', 'ddb', 'env', 'Cost Salvage Life Period Factor', { required: 4, returns: 'Double' }),
 ];
 
-/** File system functions: the sandbox has no disk, so each raises error 445 naming itself. */
+/**
+ * File system functions, over the session's platform (`VbaPlatform.files`; error 445 without
+ * one). Those that reach the platform may wait on it.
+ */
 const FILES: LibraryFunction[] = [
-	...['CurDir', 'Dir'].flatMap((n) =>
-		twin(
-			n,
-			n === 'Dir' ? 'dir' : 'curDir',
-			n === 'Dir' ? 'dir' : 'curDir',
-			'pure',
-			'Path Attributes',
-			{
-				required: 0,
-			},
-		),
-	),
-	fn('EOF', 'eof', 'pure', 'FileNumber'),
-	fn('FileAttr', 'fileAttr', 'pure', 'FileNumber ReturnType'),
-	fn('FileDateTime', 'fileDateTime', 'pure', 'PathName'),
-	fn('FileLen', 'fileLen', 'pure', 'PathName'),
-	fn('FreeFile', 'freeFile', 'pure', 'RangeNumber', { required: 0 }),
-	fn('Loc', 'loc', 'pure', 'FileNumber'),
-	fn('LOF', 'lof', 'pure', 'FileNumber'),
-	fn('Seek', 'seek', 'pure', 'FileNumber'),
-	fn('GetAttr', 'getAttr', 'pure', 'PathName'),
-	fn('ChDir', 'chDir', 'pure', 'Path', { statement: true }),
-	fn('ChDrive', 'chDrive', 'pure', 'Drive', { statement: true }),
-	fn('FileCopy', 'fileCopy', 'pure', 'Source Destination', { statement: true }),
-	fn('Kill', 'kill', 'pure', 'PathName', { statement: true }),
-	fn('MkDir', 'mkDir', 'pure', 'Path', { statement: true }),
-	fn('RmDir', 'rmDir', 'pure', 'Path', { statement: true }),
-	fn('SetAttr', 'setAttr', 'pure', 'PathName Attributes', { statement: true }),
+	...twin('CurDir', 'curDir', 'curDir', 'session', 'Drive', { required: 0 }),
+	...twin('Dir', 'dir', 'dir', 'session', 'PathName Attributes', { required: 0, async: true }),
+	fn('EOF', 'eof', 'session', 'FileNumber'),
+	fn('FileAttr', 'fileAttr', 'session', 'FileNumber ReturnType'),
+	fn('FileDateTime', 'fileDateTime', 'session', 'PathName', { async: true }),
+	fn('FileLen', 'fileLen', 'session', 'PathName', { async: true }),
+	fn('FreeFile', 'freeFile', 'session', 'RangeNumber', { required: 0 }),
+	fn('Loc', 'loc', 'session', 'FileNumber'),
+	fn('Input', 'inputChars', 'session', 'Number FileNumber'),
+	fn('LOF', 'lof', 'session', 'FileNumber'),
+	fn('Seek', 'seek', 'session', 'FileNumber'),
+	fn('GetAttr', 'getAttr', 'session', 'PathName', { async: true }),
+	fn('ChDir', 'chDir', 'session', 'Path', { statement: true, async: true }),
+	fn('ChDrive', 'chDrive', 'session', 'Drive', { statement: true }),
+	fn('FileCopy', 'fileCopy', 'session', 'Source Destination', { statement: true, async: true }),
+	fn('Kill', 'kill', 'session', 'PathName', { statement: true, async: true }),
+	fn('MkDir', 'mkDir', 'session', 'Path', { statement: true, async: true }),
+	fn('RmDir', 'rmDir', 'session', 'Path', { statement: true, async: true }),
+	fn('SetAttr', 'setAttr', 'session', 'PathName Attributes', { statement: true, async: true }),
+	fn('Reset', 'resetFiles', 'session', '', { statement: true, async: true }),
 ];
 
 /** Every library function, `$` forms included, as the binder and both executors see them. */

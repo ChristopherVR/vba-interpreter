@@ -1,6 +1,7 @@
 // VBA.Strings, part 1 ([MS-VBAL] 6.1.2.11): length, slicing, case, trimming, padding and
 // character codes. Each Variant function returns Null for a Null string argument; its `$` twin
 // (suffix `S`) returns a String and raises error 94 instead.
+import { encodeRecord } from './files/binary';
 import { scalar, toLng, toStr } from './coerce';
 import { VbaRuntimeError } from './errors';
 import { checkStringLength } from './limits';
@@ -48,8 +49,10 @@ function wrapS(v: Value, env: VbaEnv, f: (s: string) => string): Value {
 	return out(f(s));
 }
 
-/** `Len(s)`: the length of the string form; Null gives Null. */
+/** `Len(s)`: the length of the string form; Null gives Null; a UDT, its record length. */
 export function len(v: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	// A user-defined type: the bytes its record takes in a file (Excel: no padding, ANSI text).
+	if (v.vt === 36) return vLng(encodeRecord(v, { variant: false }, false).length);
 	const s = str(v, env);
 	return s === undefined ? NULL : vLng(s.length);
 }

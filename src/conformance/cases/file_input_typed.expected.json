@@ -1,0 +1,11 @@
+{
+    "output":  [
+                   "abc 42 3.75 True 2024-03-04",
+                   "[spaced] 12 [x y z]",
+                   "2",
+                   "0 0"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

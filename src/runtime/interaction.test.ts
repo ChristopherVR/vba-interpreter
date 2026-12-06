@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { printLine } from './debug';
 import { VbaRuntimeError } from './errors';
-import { curDir, kill, openFile } from './filesystem';
+import { curDir, kill, fileOpen } from './filesystem';
 import { collectionObject } from './collection';
 import type { VbaObject } from './host';
 import {
@@ -66,9 +66,14 @@ describe('Interaction', () => {
 		expect(failure(() => createObject(createSession(), vStr('Excel.Application')))).toMatch(
 			/^429 /,
 		);
-		expect(failure(() => kill())).toBe('445 Kill is not supported in this environment');
-		expect(failure(() => curDir())).toMatch(/^445 /);
-		expect(failure(() => openFile())).toMatch(/^445 Open/);
+		const sandbox = createSession();
+		expect(failure(() => kill(sandbox, vStr('a.txt')))).toBe(
+			'445 Kill is not supported in this environment',
+		);
+		expect(failure(() => curDir(sandbox))).toMatch(/^445 /);
+		expect(failure(() => fileOpen(sandbox, vStr('a.txt'), 'Input', null, vInt(1)))).toMatch(
+			/^445 Open/,
+		);
 		expect(await doEvents()).toEqual(vInt(0));
 	});
 });

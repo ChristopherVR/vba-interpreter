@@ -16,7 +16,10 @@ export type PrintPart =
 const ZONE = 14;
 const CRLF = String.fromCharCode(13, 10);
 
-/** How Print writes one value: numbers get a sign space before and a space after. */
+/**
+ * How Print writes one value: numbers get a sign space before and a space after, dates a space
+ * after (Excel's Print # output, captured in the file_print conformance case).
+ */
 export function printValue(v: Value, env: VbaEnv = DEFAULT_ENV): string {
 	v = scalar(v);
 	switch (v.vt) {
@@ -35,6 +38,8 @@ export function printValue(v: Value, env: VbaEnv = DEFAULT_ENV): string {
 			const s = toStr(v, env);
 			return `${s.startsWith('-') ? '' : ' '}${s} `;
 		}
+		case 7:
+			return `${toStr(v, env)} `;
 		default:
 			return toStr(v, env);
 	}
@@ -42,20 +47,32 @@ export function printValue(v: Value, env: VbaEnv = DEFAULT_ENV): string {
 
 /**
  * Lays out a Print list; `newline` is false when the list ends in a separator. A `Tab(n)` to a
- * column before the current one starts a new line (CR LF in `text`), as VBA does.
+ * column before the current one starts a new line (CR LF in `text`), as VBA does. `startColumn`
+ * is where the line already stands (a `Print #` that continues the line an earlier one left open).
+ * With a `width` (`Width #`), an item that would pass it starts a new line, unless the line is
+ * empty: a long item is not split.
  */
 export function printLine(
 	parts: readonly PrintPart[],
 	env: VbaEnv = DEFAULT_ENV,
+	startColumn = 0,
+	width = 0,
 ): { text: string; newline: boolean } {
 	let text = '';
-	let lineStart = 0;
+	// A line continued from an earlier Print # starts at its column.
+	let lineStart = -startColumn;
 	let newline = true;
 	const column = (): number => text.length - lineStart;
 	for (const part of parts) {
 		newline = true;
-		if ('value' in part) text += printValue(part.value, env);
-		else if ('sep' in part) {
+		if ('value' in part) {
+			const item = printValue(part.value, env);
+			if (width > 0 && column() > 0 && column() + item.length > width) {
+				text += CRLF;
+				lineStart = text.length;
+			}
+			text += item;
+		} else if ('sep' in part) {
 			newline = false;
 			if (part.sep === ',') text += ' '.repeat(ZONE - (column() % ZONE));
 		} else if ('spc' in part) text += ' '.repeat(Math.max(0, Math.min(part.spc, 1024)));

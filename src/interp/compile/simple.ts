@@ -1,6 +1,6 @@
 // The remaining statements: assignments and calls, ReDim and Erase, RaiseEvent, Mid/LSet/RSet,
-// Error, Debug.Print, declarations (which do their work when the frame starts), and the file
-// statements, which this environment refuses honestly.
+// Error, Debug.Print and Print #, declarations (which do their work when the frame starts). The
+// other file statements are in files.ts.
 import type { ReDimClause, Expression } from '../../lang/index';
 import {
 	MISSING,
@@ -27,6 +27,7 @@ import { ArrayCell, TempCell, VariantCell } from '../storage';
 import { collect, type Part } from './args';
 import { elementVt } from './cells';
 import type { StatementCompilerLike, StatementHandlers } from './statement-types';
+import { filePrintStatement } from './files';
 import { assignment } from './stores';
 
 const unsupported = (what: string) => (c: StatementCompilerLike) => {
@@ -93,6 +94,18 @@ export const SIMPLE: Omit<
 	| 'End'
 	| 'Stop'
 	| 'OnError'
+	| 'Open'
+	| 'Close'
+	| 'Input'
+	| 'LineInput'
+	| 'Write'
+	| 'Get'
+	| 'Put'
+	| 'Seek'
+	| 'Lock'
+	| 'Unlock'
+	| 'Width'
+	| 'Name'
 	| 'Resume'
 > = {
 	Assignment: (c, s) => {
@@ -160,7 +173,6 @@ export const SIMPLE: Omit<
 	},
 	LSet: (c, s) => padStatement(c, s.target, s.value, 'left'),
 	RSet: (c, s) => padStatement(c, s.target, s.value, 'right'),
-	Name: unsupported('Name (renaming files)'),
 	Error: (c, s) => {
 		const n = c.x.scalar(s.number);
 		c.b.emit((f) => {
@@ -172,7 +184,7 @@ export const SIMPLE: Omit<
 		});
 	},
 	Print: (c, s) => {
-		if (s.channel === 'file') return unsupported('File I/O (Print #)')(c);
+		if (s.channel === 'file') return filePrintStatement(c, s.fileNumber as Expression, s.items);
 		const parts: Part<PrintPart[]>[] = s.items.map((item) => {
 			const value = item.value ? c.x.scalar(item.value) : null;
 			const sep: PrintPart[] = item.separator ? [{ sep: item.separator }] : [];
@@ -196,17 +208,6 @@ export const SIMPLE: Omit<
 			return list instanceof Promise ? list.then(print) : print(list);
 		});
 	},
-	Open: unsupported('File I/O (Open)'),
-	Close: unsupported('File I/O (Close)'),
-	Input: unsupported('File I/O (Input #)'),
-	LineInput: unsupported('File I/O (Line Input #)'),
-	Write: unsupported('File I/O (Write #)'),
-	Get: unsupported('File I/O (Get #)'),
-	Put: unsupported('File I/O (Put #)'),
-	Seek: unsupported('File I/O (Seek)'),
-	Lock: unsupported('File I/O (Lock)'),
-	Unlock: unsupported('File I/O (Unlock)'),
-	Width: unsupported('File I/O (Width #)'),
 	VariableDeclaration: () => undefined,
 	ConstDeclaration: () => undefined,
 	AttributeStatement: () => undefined,

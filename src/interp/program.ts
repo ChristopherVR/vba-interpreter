@@ -119,7 +119,12 @@ class Interpreter implements VbaProgram {
 
 	dispose(): void {
 		this.scheduler.disposed = true;
-		this.core.reset();
+		try {
+			const r = this.core.reset();
+			if (r instanceof Promise) r.catch(() => undefined);
+		} catch {
+			// Open files are written back on a best-effort basis when the program is disposed.
+		}
 	}
 
 	/** Runs `proc` in a run of its own, or inside the run in progress when called from it. */

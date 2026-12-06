@@ -21,6 +21,15 @@ export interface VbaFileStat {
 	readonly modified: Date;
 	readonly readOnly?: boolean;
 	readonly hidden?: boolean;
+	/** The archive flag of a file (`GetAttr` 32); absent means set, as on a new file. */
+	readonly archive?: boolean;
+}
+
+/** The flags `SetAttr` sets. */
+export interface VbaFileAttributes {
+	readonly readOnly: boolean;
+	readonly hidden: boolean;
+	readonly archive: boolean;
 }
 
 /** One entry of a folder listing. */
@@ -48,12 +57,12 @@ export const DEFAULT_FILE_LIMITS: VbaFileLimits = Object.freeze({
  * run and on `Reset`/`End`, so every statement between is synchronous; only these calls may wait.
  *
  * Methods fail with `VbaRuntimeError`s carrying VBA's file error numbers: 53 file not found, 76
- * path not found, 58 file already exists, 70 permission denied, 75 path/file access error, 61
- * disk full. Paths arrive checked (see {@link VbaFilePath}); an implementation confines them under
+ * path not found, 58 file already exists, 75 path/file access error (a read-only file, a folder
+ * in use, or any change on a read-only file system), 61 disk full. Paths arrive checked (see {@link VbaFilePath}); an implementation confines them under
  * its root and must not follow links out of it.
  */
 export interface VbaFileSystem {
-	/** False: every write, delete, rename and new folder fails with error 70 (Permission denied). */
+	/** False: every write, delete, rename and new folder fails with error 75 (Path/File access error). */
 	readonly writable: boolean;
 	/** The drive letter paths are shown with (`C:\data\a.txt`); default `C`. */
 	readonly drive?: string;
@@ -64,7 +73,7 @@ export interface VbaFileSystem {
 	read(path: VbaFilePath): MaybePromise<Uint8Array>;
 	/** Creates or replaces a file; its folder must exist (error 76). */
 	write(path: VbaFilePath, data: Uint8Array): MaybePromise<void>;
-	/** A folder's entries, in the order `Dir` returns them. */
+	/** A folder's entries, in any order (`Dir` sorts them by name, without case, as NTFS lists them). */
 	list(path: VbaFilePath): MaybePromise<readonly VbaDirEntry[]>;
 	/** Deletes a file. */
 	remove(path: VbaFilePath): MaybePromise<void>;
@@ -73,11 +82,8 @@ export interface VbaFileSystem {
 	removeDirectory(path: VbaFilePath): MaybePromise<void>;
 	/** Moves a file or folder; the target must not exist (error 58). */
 	rename(from: VbaFilePath, to: VbaFilePath): MaybePromise<void>;
-	/** `SetAttr`: sets the read-only and hidden flags; absent means error 75. */
-	setAttributes?(
-		path: VbaFilePath,
-		attributes: { readOnly: boolean; hidden: boolean },
-	): MaybePromise<void>;
+	/** `SetAttr`: sets the flags exactly as given (a flag it cannot keep is ignored); absent means error 75. */
+	setAttributes?(path: VbaFilePath, attributes: VbaFileAttributes): MaybePromise<void>;
 }
 
 /** Makes the object `CreateObject("ProgId")` returns. Synchronous; its members may wait. */

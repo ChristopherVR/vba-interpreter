@@ -4,7 +4,7 @@ CreateObject: 429: ActiveX component can't create object (WScript.Shell)
 GetObject: 429: ActiveX component can't create object
 Shell: 445: Shell is not supported in this environment
 SendKeys: 445: SendKeys is not supported in this environment
-Open: 445: File I/O (Open) is not supported in this environment
+Open: 445: Open is not supported in this environment
 Kill: 445: Kill is not supported in this environment
 Dir: 445: Dir is not supported in this environment
 SaveSetting: 445: SaveSetting is not supported in this environment
