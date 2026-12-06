@@ -84,6 +84,7 @@ export function bindProgram(
 			const ctx = make(m, p, scope);
 			collectLocals(ctx, p.declaration.body);
 			new StatementBinder(new ExpressionBinder(ctx)).block(p.declaration.body);
+			summarizeImplicitCalls(ctx, p);
 		}
 		orderConsts(m, table);
 		connectHandlers(m, sink);
@@ -163,5 +164,24 @@ function connectHandlers(m: BoundModule, sink: DiagnosticSink): void {
 			if (key.startsWith(prefix) && group.method?.kind === 'Sub')
 				events.set(key.slice(prefix.length), group.method);
 		m.eventHandlers.set(v.name.toLowerCase(), events);
+	}
+}
+
+/**
+ * `ProcedureFacts.implicitCalls`: the procedure reads a value that may run code implicitly, and the
+ * default member of each class-typed operand it reads that way joins its callees.
+ */
+function summarizeImplicitCalls(ctx: BindContext, p: BoundProcedure): void {
+	const model = { types: ctx.table.types, objectUses: ctx.table.objectUses };
+	for (const e of ctx.reads) {
+		if (model.objectUses.has(e)) continue;
+		const t = model.types.get(e);
+		if (t && t.kind !== 'variant' && t.kind !== 'object') continue;
+		p.facts.implicitCalls = true;
+		if (t?.kind !== 'object' || !t.classModule) continue;
+		const m = ctx.scope.project.module(t.classModule);
+		const d = m?.defaultMember;
+		const proc = d ? (d.reader ?? d.method ?? d.any) : null;
+		if (proc) p.facts.callees.add(proc);
 	}
 }

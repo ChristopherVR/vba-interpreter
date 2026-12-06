@@ -34,6 +34,12 @@ export class ProcedureFacts {
 	writesShared = false;
 	/** Raises an event (`RaiseEvent`). */
 	raisesEvents = false;
+	/**
+	 * Evaluates an expression that may run code implicitly (`BoundProgram.mayCallDefault`): an
+	 * object's default member or enumerator. The default member of a class-typed operand is also
+	 * in `callees`.
+	 */
+	implicitCalls = false;
 }
 
 export class BoundProcedure {

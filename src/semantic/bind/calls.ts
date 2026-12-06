@@ -47,8 +47,15 @@ export function bindInvocation(
 		if (facts) ctx.invoke(node, { ...invocation, ...facts });
 		return invocation.entry.returns;
 	}
-	for (const a of args) if (a.value) binder.value(a.value);
+	for (const a of args)
+		if (a.value) {
+			if (invocation.kind === 'index') binder.value(a.value);
+			else binder.objectValue(a.value);
+		}
 	if (invocation.kind === 'index') return invocation.elementType;
+	// A late-bound member receives its arguments by reference: it may write a variable passed.
+	for (const a of args)
+		if (a.value && isReference(binder, a.value)) binder.markWrite(a.value, 'byref');
 	return VARIANT;
 }
 
@@ -144,7 +151,10 @@ function bound(
 	e: Expression | null,
 ): BoundArgument | null {
 	if (!e) return null;
-	binder.value(e);
+	// An object passed to a Variant or Object parameter stays an object; a typed parameter reads
+	// its default member.
+	if (p.type.kind === 'variant' || p.type.kind === 'object') binder.objectValue(e);
+	else binder.value(e);
 	let passing: ArgumentPassing = 'value';
 	if (p.passing === 'ByRef') passing = isReference(binder, e) ? 'ref' : 'temp';
 	if (passing === 'ref') {
@@ -240,7 +250,7 @@ const arg = (binder: ExpressionBinder, e: Expression | null): BoundArgument | nu
 
 /** Binds the arguments already matched into a site (their expressions were bound by `bound`). */
 function bindSite(binder: ExpressionBinder, site: CallSite, args: readonly Argument[]): void {
-	for (const e of site.rest) if (e && !binder.ctx.table.types.has(e)) binder.value(e);
+	for (const e of site.rest) if (e && !binder.ctx.table.types.has(e)) binder.objectValue(e);
 	void args;
 }
 

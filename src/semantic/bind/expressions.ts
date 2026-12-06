@@ -24,7 +24,15 @@ export class ExpressionBinder {
 
 	/** Binds an expression that is read for its value. */
 	value(e: Expression): StaticType {
+		this.ctx.reads.push(e);
 		return this.ctx.type(e, this.bind(e, 'value'));
+	}
+
+	/** Binds a value that is passed on as it is (an object stays an object). */
+	objectValue(e: Expression): StaticType {
+		const t = this.value(e);
+		this.ctx.table.objectUses.add(e);
+		return t;
 	}
 
 	/** Binds an expression written before `.member` (it may be a module, enum or library name). */
@@ -51,6 +59,8 @@ export class ExpressionBinder {
 			const inv = this.ctx.table.invocations.get(node);
 			if (node.kind === 'CallOrIndex' && inv?.kind !== 'index' && inv?.kind !== 'dynamic')
 				return this.sharedWrite();
+			// `v(1) = 5` on a Variant holding an object Lets the object's default member.
+			if (node.kind === 'CallOrIndex' && inv?.kind === 'dynamic') this.sharedWrite();
 			if (node.kind === 'MemberAccess' && node.object === null) return this.sharedWrite();
 			node = node.kind === 'CallOrIndex' ? node.target : (node.object as Expression);
 			part = true;
@@ -62,8 +72,14 @@ export class ExpressionBinder {
 		)
 			return this.sharedWrite();
 		if (
-			(b.kind === 'variable' && (b.symbol.scope === 'module' || b.symbol.scope === 'instance')) ||
-			(b.kind === 'param' && b.symbol.passing === 'ByRef')
+			// Module and instance fields, and Static locals, outlive this activation.
+			(b.kind === 'variable' &&
+				(b.symbol.scope === 'module' ||
+					b.symbol.scope === 'instance' ||
+					b.symbol.scope === 'static')) ||
+			(b.kind === 'param' && b.symbol.passing === 'ByRef') ||
+			// Let to an object variable assigns the object's default member.
+			(how === 'let' && !part && b.symbol.type.kind === 'object')
 		)
 			this.sharedWrite();
 		const u = b.symbol.usage;
@@ -114,7 +130,7 @@ export class ExpressionBinder {
 			case 'MemberAccess':
 				return this.member(e, use);
 			case 'DictionaryAccess': {
-				const objectType = e.object ? this.value(e.object) : this.withSubject(e);
+				const objectType = e.object ? this.objectValue(e.object) : this.withSubject(e);
 				return bindingType(bindDictionary(this.ctx, e, objectType));
 			}
 			case 'CallOrIndex':
@@ -126,9 +142,11 @@ export class ExpressionBinder {
 				return e.operator === 'Not' || isVariant(t) ? t : t;
 			}
 			case 'Binary':
+				if (e.operator === 'Is')
+					return this.binary(e.operator, this.objectValue(e.left), this.objectValue(e.right));
 				return this.binary(e.operator, this.value(e.left), this.value(e.right));
 			case 'TypeOf':
-				this.value(e.expression);
+				this.objectValue(e.expression);
 				return scalarType('Boolean');
 			case 'New': {
 				const t = this.ctx.types.named(e.type, this.ctx.module);

@@ -3,7 +3,7 @@
 // and collects the procedure facts (jumps, error handling, End).
 import type { Expression, Statement } from '../../lang/index';
 import { VARIANT } from '../types';
-import { bindInvocation, propertySite } from './calls';
+import { bindInvocation, isReference, propertySite } from './calls';
 import type { ExpressionBinder } from './expressions';
 import { declareLocal, declareLocalConst } from './locals';
 
@@ -87,7 +87,7 @@ const HANDLERS: Table = {
 		b.block(s.body);
 	},
 	With: (b, s) => {
-		const subjectType = b.expr.value(s.object);
+		const subjectType = b.expr.objectValue(s.object);
 		const ctx = b.expr.ctx;
 		const id = ctx.procedure?.withBlocks.length ?? 0;
 		const block = { id, depth: ctx.withStack.length, statement: s, subjectType };
@@ -175,7 +175,12 @@ const HANDLERS: Table = {
 		const f = b.facts();
 		if (f) f.raisesEvents = true;
 		ctx.dynamic();
-		for (const a of s.args) if (a.value) b.expr.value(a.value);
+		// Event parameters are ByRef unless declared ByVal: a handler may write what is passed.
+		for (const a of s.args)
+			if (a.value) {
+				b.expr.value(a.value);
+				if (isReference(b.expr, a.value)) b.expr.markWrite(a.value, 'byref');
+			}
 	},
 	MidAssignment: (b, s) => {
 		b.expr.target(s.target, 'Let');
@@ -255,7 +260,8 @@ export class StatementBinder {
 
 	/** `target = value` / `Set target = value`, including Property Let/Set targets. */
 	assignment(target: Expression, value: Expression, assignment: 'Let' | 'Set'): void {
-		this.expr.value(value);
+		if (assignment === 'Set') this.expr.objectValue(value);
+		else this.expr.value(value);
 		const ctx = this.expr.ctx;
 		const args = target.kind === 'CallOrIndex' ? target.args : [];
 		const head = target.kind === 'CallOrIndex' ? target.target : target;

@@ -15,6 +15,8 @@ export class BindingTable {
 	readonly invocations = new Map<Expression | Statement, Invocation>();
 	readonly withRefs = new Map<Expression, WithBlock>();
 	readonly types = new Map<Expression, StaticType>();
+	/** Values used as objects (Set, Is, a Variant or Object argument): no default member is read. */
+	readonly objectUses = new Set<Expression>();
 }
 
 export class BoundProgram {
@@ -30,6 +32,19 @@ export class BoundProgram {
 
 	module(name: string): BoundModule | undefined {
 		return this.byName.get(name.toLowerCase());
+	}
+
+	/**
+	 * Whether evaluating `e` for its value may run code implicitly: read an object's default member
+	 * (a Variant, Object or class-typed operand of an operator, a Let, Print, a conversion, an
+	 * index), or enumerate it (`For Each`). False for literals, typed scalars, and values passed on
+	 * as objects (Set, Is, TypeOf, a Variant or Object argument). Conservative: true may still not
+	 * call anything.
+	 */
+	mayCallDefault(e: Expression): boolean {
+		if (this.table.objectUses.has(e)) return false;
+		const t = this.table.types.get(e);
+		return t === undefined || t.kind === 'variant' || t.kind === 'object';
 	}
 
 	/** What a `Name`, `Me`, `MemberAccess`, `DictionaryAccess` or `CallOrIndex` refers to. */
