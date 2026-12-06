@@ -32,6 +32,11 @@ try {
 			`const { parseModule } = await import('${pkg.name}/lang');\n` +
 			`const r = parseModule(${JSON.stringify('Sub Hello()\r\n  Debug.Print "hi"\r\nEnd Sub\r\n')});\n` +
 			`if (r.diagnostics.length) throw new Error('parse failed');\n` +
+			`const { createInterpreter } = await import('${pkg.name}');\n` +
+			`const printed = [];\n` +
+			`const program = createInterpreter({ modules: [{ name: 'Module1', kind: 'standard', source: ${JSON.stringify('Sub Hello()\r\n  Debug.Print "hi"; 6 * 7\r\nEnd Sub\r\n')} }], session: { debug: { print: (t) => printed.push(t) } } });\n` +
+			`const run = await program.run('Hello');\n` +
+			`if (!run.ok || printed[0] !== 'hi 42 ') throw new Error('run failed: ' + JSON.stringify(printed));\n` +
 			`console.log('ok', ${JSON.stringify(subpaths)}.join(' '));\n`,
 	);
 	console.log(

@@ -8,6 +8,7 @@
 //   exec       the executor contract (types over lang and runtime)
 //   interp     the tree-walking executor
 //   conformance  the corpus runner (a test helper over the contract)
+//   index.ts   the package root (the interpreter and the contract)
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +22,7 @@ const ALLOWED = {
 	exec: ['exec', 'lang', 'runtime'],
 	interp: ['interp', 'exec', 'semantic', 'runtime', 'lang'],
 	conformance: ['conformance', 'exec', 'runtime'],
+	'index.ts': ['interp', 'exec'],
 };
 
 function files(dir) {
