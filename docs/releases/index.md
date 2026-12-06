@@ -2,6 +2,7 @@
 
 | Version          | Date       | Highlights                                                                         |
 | ---------------- | ---------- | ---------------------------------------------------------------------------------- |
+| [0.2.1](./0.2.1) | 2026-12-06 | Statement spans, Collections release their items, RegExp bitmap cap.               |
 | [0.2.0](./0.2.0) | 2026-12-06 | Platforms: files, Environ, Dictionary, RegExp, FileSystemObject; Node and browser. |
 | [0.1.1](./0.1.1) | 2026-12-06 | End runs no Class_Terminate; no unhandled rejections; shared Terminate loop.       |
 | [0.1.0](./0.1.0) | 2026-12-06 | First release: parser, runtime, semantic layer and interpreter.                    |
