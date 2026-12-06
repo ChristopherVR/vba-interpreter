@@ -107,11 +107,13 @@ export class InterpreterCore implements Services {
 	 * `End` and the VBE's Reset: every module variable and Static local back to its initial value,
 	 * default instances dropped, WithEvents disconnected. No Class_Terminate runs.
 	 */
-	reset(): void {
+	/** End and the VBE's Reset: module state, events and open files (written back first). */
+	reset(): MaybePromise<void> {
 		for (const c of [...this.connections]) c.detach();
 		this.connections.clear();
 		for (const s of this.states.values()) s.reset();
 		this.defaults.clear();
+		return this.session.files.reset();
 	}
 
 	compiled(p: BoundProcedure): CompiledProcedure {

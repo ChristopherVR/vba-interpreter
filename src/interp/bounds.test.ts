@@ -161,4 +161,24 @@ describe('limits', () => {
 		// One Replace of two million characters takes a few tens of milliseconds at most.
 		expect(Date.now() - started).toBeLessThan(600);
 	});
+
+	it('stops a RegExp that backtracks catastrophically at the time limit, from the sandbox', async () => {
+		const source = [
+			'Function Main()',
+			'  Dim re: Set re = CreateObject("VBScript.RegExp")',
+			'  re.Pattern = "^(a+)+$"',
+			'  On Error Resume Next',
+			'  Main = re.Test(String(40, "a") & "!")',
+			'End Function',
+		].join('\n');
+		const started = Date.now();
+		const timed = await run(source, { maxMillis: 200, maxIterations: Number.MAX_SAFE_INTEGER });
+		expect(timed).toMatchObject({ ok: false, status: 'limit' });
+		expect(timed.message).toContain('Time limit');
+		expect(Date.now() - started).toBeLessThan(2_000);
+		// Without a tight time limit the search's own work limit ends it; On Error cannot trap it.
+		const worked = await run(source);
+		expect(worked).toMatchObject({ ok: false, status: 'limit' });
+		expect(worked.message).toContain('RegExp work limit');
+	});
 });

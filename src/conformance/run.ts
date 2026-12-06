@@ -5,6 +5,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { browserPlatform } from '../browser/index';
+import { MemoryFileSystem } from '../browser/memory';
 import type { CompileVba, VbaProgramOptions, VbaSourceModule } from '../exec/contract';
 import { hostClass } from '../runtime/host-class';
 import { makeLocale } from '../runtime/locale';
@@ -52,6 +54,11 @@ export const CAPTURE_LOCALE = makeLocale({
 const SINK_SOURCE =
 	'Public Sub HarnessSink(ByVal s As String)\r\n    ConformanceOutput.Add s\r\nEnd Sub\r\n';
 
+/** File cases (file_<name>) start in an empty folder of their own, as in Excel's capture. */
+const FILES_SOURCE =
+	'Public Sub Enter()\r\n    MkDir "\\case"\r\n    ChDir "\\case"\r\nEnd Sub\r\n';
+const isFileCase = (name: string): boolean => name.startsWith('file_');
+
 const read = (path: string): string => readFileSync(path, 'utf8').replace(/\r?\n/g, '\r\n');
 
 /** Loads every case of the corpus, or those named. */
@@ -73,6 +80,8 @@ export function loadConformanceCases(
 			{ name: 'HarnessOutput', kind: 'standard', source: SINK_SOURCE },
 			{ name: 'Conformance', kind: 'standard', source },
 		];
+		if (isFileCase(name))
+			modules.push({ name: 'HarnessFiles', kind: 'standard', source: FILES_SOURCE });
 		for (const f of files) {
 			const m = /^([^.]+)\.([^.]+)\.(bas|cls)$/.exec(f);
 			if (!m || m[1] !== name) continue;
@@ -112,17 +121,26 @@ export async function runConformanceCase(
 	overrides: ConformanceOverrides = {},
 ): Promise<ConformanceActual> {
 	const lines: string[] = [];
+	const files = isFileCase(c.name) ? browserPlatform({ files: new MemoryFileSystem() }) : undefined;
 	const program = compile({
 		limits: { maxSteps: 20_000_000, maxMillis: 20_000 },
 		...overrides,
 		modules: c.modules,
 		globals: { ConformanceOutput: makeSink(lines) },
-		session: { locale: CAPTURE_LOCALE, ...overrides.session },
+		session: {
+			locale: CAPTURE_LOCALE,
+			...(files ? { platform: files } : {}),
+			...overrides.session,
+		},
 	});
 	const diagnostics = program.diagnostics
 		.filter((d) => d.severity === 'error')
 		.map((d) => `${d.module} ${d.span.start.line}: ${d.message}`);
 	try {
+		if (files) {
+			const entered = await program.run('HarnessFiles.Enter');
+			if (!entered.ok) throw new Error(`${c.name}: could not enter its folder`);
+		}
 		const run = await program.run('Conformance.Main');
 		let result: string | null = null;
 		if (run.status === 'completed' && c.isFunction) {

@@ -130,7 +130,8 @@ const HANDLERS: Table = {
 		return (f) => x.ctx.services.createObject(type, f.run);
 	},
 	AddressOf: () => () => notSupported('AddressOf'),
-	FileNumber: () => () => notSupported('File I/O'),
+	// `#n` in `Input(count, #n)`: the `#` only marks the file number.
+	FileNumber: (x, e) => x.scalar(e.expression),
 	InvalidExpression: () => () => {
 		throw new VbaRuntimeError(5, 'Syntax error');
 	},

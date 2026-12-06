@@ -1,0 +1,15 @@
+{
+    "output":  [
+                   "[a]@0 [aab]@0 [aa]@0 [aaaa]@0 [aa]@0 []@0 [aa]@0",
+                   "[cd]@1 [acd]@0 [cd]@1 [a]@0",
+                   "[\u003ca\u003e\u003cb\u003e]@0 [\u003ca\u003e]@0 [abcd]@0",
+                   "[abab]@1 [abba]@1 [aaab]@0 [xxx]@0 [aaaa]@0",
+                   "[x]@2 [x]@2 [aba]@3",
+                   "[555-1234]@5 [World]@6 [color]@0",
+                   "[is is]@2 [is]@5 [xyz]@4",
+                   "[abc]@0 [abc]@0 []@0 [aa]@0"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

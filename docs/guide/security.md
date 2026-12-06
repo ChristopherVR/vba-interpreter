@@ -40,7 +40,11 @@ What the library guarantees:
   content anywhere in the library. Source is parsed into a tree and executed by the interpreter.
 - **No ambient authority.** Library code never touches the network, the file system, the
   environment, the clipboard or the machine's locale. A macro can only reach what the host passes
-  in: host objects, the session's UI, clock and environment variables.
+  in: host objects, the session's UI, clock and environment variables, and the capabilities of
+  its [platform](#platforms). The core (`vba-interpreter`, `/runtime`, `/exec`, `/interp`)
+  imports no Node module and reads no DOM global; only `vba-interpreter/node` and
+  `vba-interpreter/browser` do, and nothing in the library imports them (a build check enforces
+  both).
 - **Bounded work.** Every run is bounded in steps, wall-clock time, call depth and allocation, and
   the parser in source length, tokens and nesting. Every limit has a safe default.
 - **Typed failures.** A run never throws: it resolves to a result whose `status` says what
@@ -75,12 +79,23 @@ printed by the example below.
 | `maxArrayElements`   | the elements of one array, all dimensions multiplied       | error 7 (Out of memory), trappable                  |
 | `maxArrayRank`       | the dimensions of one array (VBA allows 60)                | error 9 (Subscript out of range), trappable         |
 | `maxCollectionItems` | the items of one `Collection`                              | error 7 (Out of memory), trappable                  |
-| `maxIterations`      | the work of one search (`Like` matching, `Rate`, `IRR`)    | the run stops with status `limit`                   |
+| `maxIterations`      | the work of one search (`Like`, `RegExp`, `Rate`, `IRR`)   | the run stops with status `limit`                   |
 
 The parser has its own limits (source length, tokens, nesting depth, line continuations,
 diagnostics), described in [Parsing](./parsing#limits). Steps are counted cheaply. The clock and
 the cancel sources are read every few milliseconds and after every large operation (a long string
 join, a big array), so a run overshoots its time limit by about one operation at most.
+
+`VBScript.RegExp` runs on the library's own matcher, not on JavaScript's `RegExp`, so a pattern
+written to backtrack forever (`(a|a)*b`, `(a|aa)+b`, `(.*a){20}`) cannot hang a run. One search may
+take `maxIterations` steps plus 16 for each character of the text; past that the run stops with
+status `limit`. The matcher also reads the clock and the cancel sources every few thousand
+steps, keeps its backtracking stack within four times `maxArrayElements` (error 7 past it), and
+refuses groups nested more than 200 deep (445). Patterns whose matching may differ from
+VBScript's are refused with 445 rather than run with JavaScript's meaning (`(a*)*b` is one).
+Compiling a pattern takes time and memory in proportion to its length (each distinct class is
+built once, however often it repeats) and counts as work; a pattern longer than 262,144 code units
+raises 7 (Out of memory).
 
 ::: code-group
 <<< @/examples/limits.ts [limits.ts]
@@ -103,7 +118,9 @@ handle, as it could in Office when memory runs out.
 
 ::: warning There is no total memory budget
 The size limits apply to one value at a time: one string, one array, one collection. Many values
-each under the limits can still use a lot of memory together. When that matters, run untrusted
+each under the limits can still use a lot of memory together. Open files are the exception: what
+they hold in memory together is bounded by the file system's `maxOpenBytes` (64 MiB by default;
+opening past it raises 7, writing past it 61). When that matters, run untrusted
 macros in a [Worker](#running-in-a-worker) you can terminate.
 :::
 
@@ -157,16 +174,71 @@ When the object model lives on the page (a document open in an editor), give the
 objects whose members post a request to the page and return a Promise for the answer, and mark
 them `async: true` ([Asynchronous members](./host-objects#asynchronous-members)).
 
+## Platforms
+
+A [platform](./platforms) grants a program files, environment variables, a clock and extra
+`CreateObject` classes. Each is opt-in per program; the default grants none of them.
+
+| Capability | What a macro can do with it                                                      | Default           | Confinement                                                                                                                                                                                  |
+| ---------- | -------------------------------------------------------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Files      | read, and with write access create, change, rename and delete, files and folders | none (445)        | the runtime resolves every path before a platform sees it: one drive, no `..` above the root, no UNC or `\\?\` paths, no device names, no alternate data streams, no trailing dots or spaces |
+| `Environ`  | read the variables granted                                                       | none (`""`)       | an allow-list of names (Node), or the map you pass (browser)                                                                                                                                 |
+| Clock      | read the time                                                                    | the machine clock | none needed                                                                                                                                                                                  |
+| Objects    | call the members of the classes you register                                     | built-ins only    | your class is your code: it runs with your privileges                                                                                                                                        |
+
+Per platform:
+
+- **Sandbox (default).** No files, no environment. The built-in objects are pure computation
+  (`Scripting.Dictionary`, `VBScript.RegExp`) or refuse every file operation
+  (`Scripting.FileSystemObject`, whose path functions only read text).
+- **Browser, in memory.** The files are JavaScript objects; a macro can fill memory up to the
+  file system's bounds (64 MiB and 10,000 entries by default, plus 16 MiB per file) and nothing
+  more. The page decides what to seed and what to do with what the macro wrote.
+- **Browser, OPFS.** A macro can read and change everything under the folder handle you pass,
+  which persists for the origin; pass a subfolder, not the OPFS root, and `writable: false` for
+  read-only use. The browser's storage quota applies.
+- **Node.** A macro can read everything under `root`, and with `write: true` change and delete
+  it. Paths are checked twice: by the runtime (above), then name by name on disk without
+  following anything. A symbolic link or a Windows junction, dangling or not, and wherever it
+  leads (even to another folder under the root), or a special file (a FIFO, a device) anywhere
+  on a path makes that path unusable: reading it is error 53, changing it 75, and `Dir` does not
+  list it. New files are created with `O_NOFOLLOW` where the system has it. What a program may
+  add to the folder is bounded: `maxTotalBytes` (256 MiB) and `maxEntries` (10,000 new files and
+  folders) by default, error 61 past them. A file rewritten (each `Close` of an appended log)
+  counts only what it grew by, and what the program deletes is given back, though deleting what
+  was there before it ran earns it nothing; `NodeFileSystem.resetUsage()` starts counting again
+  for a host that reuses one platform for many runs. Pick a root that holds only what the macro
+  should see: it never runs as anything but your process. Another process that swaps a folder
+  for a link between the check and the write could still race it; do not share a writable root
+  with untrusted processes.
+
+File work belongs to the run that started it. Every call to the platform first checks the run:
+when it has ended (a time or step limit, a cancel, `End`, `dispose()`), an operation still in
+progress (a `CopyFolder` waiting on an asynchronous file system) stops at its next call instead of
+going on after `run` resolved. Copying or moving a folder into itself is refused by the
+platform's identity of each folder (the device and file number on Node), so another name of the
+same folder (an 8.3 short name) does not get past it.
+
+The confinement is tested with hostile paths (`..\..\`, `C:\..\`, `D:\`, `\\server\share`,
+`\\?\C:\`, `\\.\PhysicalDrive0`, `CON`, `nul.txt`, `a.txt:stream`, `a.txt::$DATA`, `a.txt.`)
+including names a program gives a `Folder` object (`CreateTextFile`, `SubFolders.Add`) and every
+path the runtime builds from a listing or a copy target, and with links and junctions out of and
+inside the root, dangling ones included (`src/runtime/files/paths.test.ts`,
+`src/runtime/objects/fso.test.ts`, `src/node/index.test.ts`).
+
+Never granted on any platform: the network, `Shell`, `SendKeys`, `Declare`d DLL calls, the
+registry, and COM classes nobody registered.
+
 ## What is refused
 
-| Feature                                                                                                           | Error                                                                                                                     |
-| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Calling a `Declare`d DLL procedure                                                                                | 445, "Calling the DLL procedure X (Declare) is not supported in this environment"; the `Declare` itself is a load warning |
-| `CreateObject`, `GetObject`                                                                                       | 429, "ActiveX component can't create object"                                                                              |
-| `Shell`, `SendKeys`, `AppActivate`                                                                                | 445, "... is not supported in this environment"                                                                           |
-| File I/O: `Open`, `Close`, `Print #`, `Input #`, `Get`, `Put`, `Dir`, `Kill`, `FileCopy`, `MkDir`, `FileLen`, ... | 445, naming the statement or function                                                                                     |
-| Registry settings: `GetSetting`, `SaveSetting`, `DeleteSetting`, `GetAllSettings`                                 | 445                                                                                                                       |
-| `MsgBox`, `InputBox` without a `session.ui`                                                                       | 445                                                                                                                       |
+| Feature                                                                                                                                                          | Error                                                                                                                     |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Calling a `Declare`d DLL procedure                                                                                                                               | 445, "Calling the DLL procedure X (Declare) is not supported in this environment"; the `Declare` itself is a load warning |
+| `CreateObject` (except `Scripting.Dictionary`, `Scripting.FileSystemObject`, `VBScript.RegExp` and platform classes), `GetObject` without a platform `getObject` | 429, "ActiveX component can't create object"                                                                              |
+| `Shell`, `SendKeys`, `AppActivate`                                                                                                                               | 445, "... is not supported in this environment"                                                                           |
+| File I/O: `Open`, `Close`, `Print #`, `Input #`, `Get`, `Put`, `Dir`, `Kill`, `FileCopy`, `MkDir`, `FileLen`, ..., unless the platform has files                 | 445, naming the statement or function                                                                                     |
+| Registry settings: `GetSetting`, `SaveSetting`, `DeleteSetting`, `GetAllSettings`                                                                                | 445                                                                                                                       |
+| `MsgBox`, `InputBox` without a `session.ui`                                                                                                                      | 445                                                                                                                       |
 
 A host that wants a macro to reach one of these (say, reading a file the user picked) exposes
 its own object for it instead, with its own checks.

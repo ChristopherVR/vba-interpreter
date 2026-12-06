@@ -1,0 +1,12 @@
+{
+    "output":  [
+                   "1 3 one",
+                   "2 9 two\u003cLF\u003ethree",
+                   "3 4 four",
+                   "62 Input past end of file",
+                   "True 0"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

@@ -91,6 +91,15 @@ export * from './strings-search';
 export * from './strings-conv';
 export * from './conversion';
 export * from './interaction';
+export * from './platform';
+export {
+	BUILTIN_OBJECTS,
+	createDictionary,
+	createFileSystemObject,
+	createRegExp,
+	dictionaryObject,
+	regExpObject,
+} from './objects/index';
 export * from './debug';
 export * from './filesystem';
 export * from './test-host';

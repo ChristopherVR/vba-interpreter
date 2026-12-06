@@ -1,0 +1,11 @@
+{
+    "output":  [
+                   "050068656C6C6F000000080002006F6B0000000002000700",
+                   "[hello] String ok",
+                   "59 Bad record length",
+                   "63 Bad record number"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

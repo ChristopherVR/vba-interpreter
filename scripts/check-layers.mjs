@@ -9,7 +9,13 @@
 //              compile gate) over lang, runtime and semantic
 //   interp     the tree-walking executor
 //   conformance  the corpus runner (a test helper over the contract)
+//   node       the Node platform (the only layer that may import node: modules); a leaf
+//   browser    the browser platform (the only layer that may use DOM globals); a leaf
 //   index.ts   the package root (the interpreter and the contract)
+//
+// Outside node/ no shipped module imports a Node built-in, and outside browser/ none reads a DOM
+// global: the runtime and both executors run anywhere, and reach the outside world only through
+// the platform a host passes in.
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,6 +29,8 @@ const ALLOWED = {
 	exec: ['exec', 'lang', 'runtime', 'semantic'],
 	interp: ['interp', 'exec', 'semantic', 'runtime', 'lang'],
 	conformance: ['conformance', 'exec', 'runtime'],
+	node: ['node', 'runtime'],
+	browser: ['browser', 'runtime'],
 	'index.ts': ['interp', 'exec'],
 };
 
@@ -52,16 +60,41 @@ function resolveImport(from, spec) {
 }
 
 const layerOf = (file) => relative(root, file).split(/[\\/]/)[0];
+const NODE_BUILTINS = new Set([
+	'fs',
+	'fs/promises',
+	'path',
+	'os',
+	'child_process',
+	'net',
+	'http',
+	'https',
+	'url',
+	'worker_threads',
+	'crypto',
+	'process',
+	'module',
+	'vm',
+]);
+/** DOM globals no shipped module outside browser/ may read, and Node globals outside node/. */
+const DOM_GLOBAL =
+	/(?<![.\w$])(?:window|document|navigator|localStorage|sessionStorage|indexedDB|XMLHttpRequest|WebSocket|fetch|importScripts)\s*[.(]/;
+const NODE_GLOBAL = /(?<![.\w$])(?:process\.(?:env|cwd|platform|exit)|require\s*\()/;
+/** Tooling that is never shipped: the corpus runner, fixtures and the Office capture scripts. */
+const isTooling = (file) => /[\\/](conformance|__fixtures__|office-capture)[\\/]/.test(file);
+const withoutComments = (text) => text.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
 const problems = [];
 const graph = new Map();
 
 for (const file of files(root)) {
 	const text = readFileSync(file, 'utf8');
 	const layer = layerOf(file);
-	const isTest = file.endsWith('.test.ts');
+	const isTest = file.endsWith('.test.ts') || isTooling(file);
 	const edges = [];
 	for (const match of text.matchAll(IMPORT)) {
 		const spec = match[3];
+		if (!isTest && layer !== 'node' && (spec.startsWith('node:') || NODE_BUILTINS.has(spec)))
+			problems.push(`${relative(root, file)}: only node/ may import the Node built-in '${spec}'`);
 		if (!spec.startsWith('.')) continue;
 		const target = resolveImport(file, spec);
 		if (!target) {
@@ -78,7 +111,22 @@ for (const file of files(root)) {
 		if (!match[2] && !isTest) edges.push(target);
 	}
 	graph.set(file, edges);
+	if (!isTest && !['node', 'browser', 'conformance'].includes(layer)) {
+		const code = withoutComments(text);
+		if (DOM_GLOBAL.test(code))
+			problems.push(`${relative(root, file)}: reads a DOM global outside browser/`);
+		if (layer !== 'node' && NODE_GLOBAL.test(code))
+			problems.push(`${relative(root, file)}: reads a Node global outside node/`);
+	}
 }
+
+// node/ and browser/ are leaves: no other layer imports them (tests aside).
+for (const [file, edges] of graph)
+	for (const target of edges)
+		if (['node', 'browser'].includes(layerOf(target)) && layerOf(file) !== layerOf(target))
+			problems.push(
+				`${relative(root, file)}: must not import the platform layer ${layerOf(target)}/`,
+			);
 
 // Cycle detection over value imports (type-only imports are erased and cannot form a run-time cycle).
 const state = new Map();

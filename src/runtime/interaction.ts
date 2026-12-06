@@ -8,7 +8,8 @@ import { cond } from './logical';
 import { DEFAULT_ENV, type VbaEnv } from './env';
 import { checkStringLength } from './limits';
 import { type VbaSession } from './session';
-import { EMPTY, EMPTY_STR, NULL, vInt, vStr, type Value, given } from './value';
+import { EMPTY, EMPTY_STR, NULL, vInt, vObj, vStr, type Value, given } from './value';
+import { BUILTIN_OBJECTS } from './objects/index';
 
 /** `IIf(expr, truePart, falsePart)`: both parts are already evaluated, as in VBA. */
 export const iif = (
@@ -169,17 +170,30 @@ export const shell = (): never => notSupported('Shell');
 export const sendKeys = (): never => notSupported('SendKeys');
 /** VBA's `AppActivate` statement. Always raises error 445: this environment cannot run it. */
 export const appActivate = (): never => notSupported('AppActivate');
-/** External automation servers do not exist here; hosts expose their own objects instead. */
-export const createObject = (cls: Value, env: VbaEnv = DEFAULT_ENV): never => {
-	throw new VbaRuntimeError(
-		429,
-		`ActiveX component can't create object (${toStr(scalar(cls), env)})`,
-	);
-};
-/** VBA's `GetObject` function: always error 429, as no external automation servers exist here. */
-export const getObject = (): never => {
-	throw new VbaRuntimeError(429);
-};
+/**
+ * `CreateObject(class, [server])`: a class the platform registered, else a built-in one
+ * (`Scripting.Dictionary`, `VBScript.RegExp`, `Scripting.FileSystemObject`). There is no COM:
+ * any other ProgID raises 429, and a server name raises 462.
+ */
+export function createObject(s: VbaSession, cls: Value, server?: Value): Value {
+	const name = toStr(scalar(cls), s);
+	if (server !== undefined && given(server) && toStr(scalar(server), s) !== '')
+		throw new VbaRuntimeError(462);
+	const key = name.toLowerCase();
+	const make = s.objectFactories.get(key) ?? BUILTIN_OBJECTS.get(key);
+	if (!make) throw new VbaRuntimeError(429, `ActiveX component can't create object (${name})`);
+	return vObj(make(s));
+}
+
+/** `GetObject(path, class)`: the platform's `getObject`, else error 429 (there is no COM). */
+export function getObject(s: VbaSession, path?: Value, cls?: Value): MaybePromise<Value> {
+	const get = s.platform.getObject;
+	if (!get) throw new VbaRuntimeError(429);
+	const p = path !== undefined && given(path) ? toStr(scalar(path), s) : '';
+	const c = cls !== undefined && given(cls) ? toStr(scalar(cls), s) : '';
+	const r = get(p, c);
+	return r instanceof Promise ? r.then(vObj) : vObj(r);
+}
 /** VBA's `GetSetting` function (the registry): always error 445, as there is no registry here. */
 export const getSetting = (): never => notSupported('GetSetting');
 /** VBA's `SaveSetting` statement: always error 445, as there is no registry here. */

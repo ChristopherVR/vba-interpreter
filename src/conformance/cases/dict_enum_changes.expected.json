@@ -1,0 +1,17 @@
+{
+    "output":  [
+                   "remove current a b c d ",
+                   "remove last a b c ",
+                   "remove all a ",
+                   "rename a b x d ",
+                   "add at last a b c d ",
+                   "add two a b c d e f ",
+                   "remove two a d ",
+                   "remove readd a c d b ",
+                   "read missing Empty a b c d zz ",
+                   "items snapshot 1 2 3 4 "
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

@@ -1,0 +1,20 @@
+{
+    "output":  [
+                   "numbers False False False True False True",
+                   "exact False False False False False",
+                   "single False False True True True False",
+                   "empty True True True True True True False False",
+                   "nothing False False False True",
+                   "text True True True True False False",
+                   "text 2 True True True False True False",
+                   "text 3 False True False True False True",
+                   "text 4 False False True True False False",
+                   "modes False False True True True False",
+                   "both 2 n True",
+                   "add empty 457 2",
+                   "remove empty 0 1 True False"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

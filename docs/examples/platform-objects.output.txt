@@ -1,0 +1,4 @@
+queued
+queued
+ 429 ActiveX component can't create object (Outlook.Application)
+["ann@x.org: Report","bob@y.org: Report"]

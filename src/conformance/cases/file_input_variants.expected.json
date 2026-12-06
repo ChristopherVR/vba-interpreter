@@ -1,0 +1,23 @@
+{
+    "output":  [
+                   "1 Integer [1]",
+                   "2 Long [70000]",
+                   "3 Currency [2.5]",
+                   "4 String [q]",
+                   "5 Boolean [True]",
+                   "6 Boolean [False]",
+                   "7 Null [Null]",
+                   "8 Date [2024-02-03]",
+                   "9 Error [Error 7]",
+                   "10 String [plain]",
+                   "11 Empty [Empty]",
+                   "12 Double [1000]",
+                   "13 Integer [16]",
+                   "14 Integer [3]",
+                   "15 Integer [0]",
+                   "True"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

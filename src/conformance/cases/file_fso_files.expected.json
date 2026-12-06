@@ -1,0 +1,32 @@
+{
+    "output":  [
+                   "Folder data 0 0 0",
+                   "3 1 10 Files Folders",
+                   "A.log:1;b.txt:2;c.txt:3;",
+                   "inner 1 data",
+                   "File b.txt 2 32 data 3",
+                   "\\data\\b.txt \\data",
+                   "3",
+                   "False True",
+                   "b3.txt \\data\\inner\\b3.txt False",
+                   "0",
+                   "3 True",
+                   "False True",
+                   "False",
+                   "delete readonly 70 Permission denied",
+                   "force 0 False",
+                   "create existing 58 File already exists",
+                   "create deep 76 Path not found",
+                   "get missing file 53 File not found",
+                   "get missing folder 76 Path not found",
+                   "delete none 53 File not found",
+                   "delete missing folder 76 Path not found",
+                   "copy missing 53 File not found",
+                   "copy onto existing 58 File already exists",
+                   "move onto existing 58 File already exists",
+                   "item missing 53 File not found"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

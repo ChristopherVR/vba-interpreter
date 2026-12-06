@@ -1,0 +1,27 @@
+{
+    "output":  [
+                   "TextStream 1 1",
+                   "2 4",
+                   "6 5",
+                   "66697273740D0A7365636F6E640D0A74686972640D0A0D0A0D0A6C617374",
+                   "first 2 1 False",
+                   "sec 4 False",
+                   "True 7",
+                   "third 4",
+                   "[||last] True 6 5",
+                   "past end 62 Input past end of file",
+                   "write on read 54 Bad file mode",
+                   "after close 91 Object variable or With block variable not set",
+                   "35",
+                   "6E",
+                   "FFFE4100A903",
+                   "937",
+                   "create existing 58 File already exists",
+                   "open missing 53 File not found",
+                   "append missing 53 File not found",
+                   "bad mode 5 Invalid procedure call or argument"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

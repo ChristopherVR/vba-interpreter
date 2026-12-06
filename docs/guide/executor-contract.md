@@ -19,7 +19,7 @@ UI or trust logic.
 | ---------------------- | --------------------------------------------------------------------------------------- |
 | `VbaSourceModule`      | One module as source text: `name`, `kind`, `source`.                                    |
 | `VbaProgramOptions`    | Modules, host objects, session, limits, `#Const` values and the cancel sources.         |
-| `VbaSessionOptions`    | UI, debug sink, locale, clock, environment variables, project name.                     |
+| `VbaSessionOptions`    | UI, debug sink, locale, clock, environment variables, project name, platform.           |
 | `VbaExecLimits`        | The runtime's allocation limits plus `maxSteps` and `maxMillis`; `DEFAULT_EXEC_LIMITS`. |
 | `VbaProgram`           | `diagnostics`, `isRunning`, `procedures()`, `run`, `fireEvent`, `reset`, `dispose`.     |
 | `VbaProcedure`         | A procedure as the Macros dialog sees it, with its module and whether it can run.       |

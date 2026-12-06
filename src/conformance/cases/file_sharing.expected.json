@@ -1,0 +1,33 @@
+{
+    "output":  [
+                   "Input Input 0",
+                   "Input Output 55",
+                   "Input Append 55",
+                   "Input Binary 55",
+                   "Input Random 55",
+                   "Output Input 55",
+                   "Output Output 55",
+                   "Output Append 55",
+                   "Output Binary 55",
+                   "Output Random 55",
+                   "Append Input 55",
+                   "Append Output 55",
+                   "Append Append 55",
+                   "Append Binary 55",
+                   "Append Random 55",
+                   "Binary Input 55",
+                   "Binary Output 55",
+                   "Binary Append 55",
+                   "Binary Binary 0",
+                   "Binary Random 0",
+                   "Random Input 55",
+                   "Random Output 55",
+                   "Random Append 55",
+                   "Random Binary 0",
+                   "Random Random 0",
+                   "0"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

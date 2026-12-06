@@ -1,0 +1,19 @@
+{
+    "output":  [
+                   "True False first 1",
+                   "True",
+                   "2 second",
+                   "Collection True",
+                   "Collection False",
+                   "False False True",
+                   "4 string x a",
+                   "nothing key 0  5",
+                   "exists nothing True 0",
+                   "text object 0 True False False",
+                   "self False",
+                   "self key 0 True 6"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

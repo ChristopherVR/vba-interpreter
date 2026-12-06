@@ -1,0 +1,16 @@
+{
+    "output":  [
+                   "ascii 1110",
+                   "i 11100",
+                   "s k 0000",
+                   "greek 10000",
+                   "latin 1101110",
+                   "newer 0000000",
+                   "scripts 101111",
+                   "classes 1@0:4 1@0:3 1@1:1 1@0:2",
+                   "[Hello|eH|] [hELLO|Eh|Hello ] e"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

@@ -1,0 +1,5 @@
+sales.csv      37 
+summary.txt    31 
+completed
+North     165 
+South     80

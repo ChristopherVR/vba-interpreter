@@ -13,7 +13,9 @@ import { ErrObject } from './err-object';
 import type { MaybePromise } from './host';
 import { LikePatternCache } from './like-cache';
 import { DEFAULT_LIMITS, type VbaLimits } from './limits';
+import { FileTable } from './files/table';
 import { EN_US, type VbaLocale } from './locale';
+import { SANDBOX_PLATFORM, type VbaObjectFactory, type VbaPlatform } from './platform';
 
 /** The dialogs `MsgBox` and `InputBox` delegate to. Either may answer asynchronously. */
 export interface VbaUi {
@@ -64,6 +66,12 @@ export interface VbaSession extends VbaEnv {
 	readonly environ: (name: string) => string | undefined;
 	/** The project name, the default `Err.Source`. */
 	readonly projectName: string;
+	/** The capabilities the program runs with (files, environment, objects); the sandbox by default. */
+	readonly platform: VbaPlatform;
+	/** `CreateObject`'s classes from the platform, by lower-case ProgID. */
+	readonly objectFactories: ReadonlyMap<string, VbaObjectFactory>;
+	/** The open files, the current folder and the `Dir` listing. */
+	readonly files: FileTable;
 }
 
 /** Settings for {@link createSession}; each one omitted takes the default. */
@@ -86,6 +94,11 @@ export interface SessionOptions {
 	readonly projectName?: string;
 	/** Receives the work of big operations (an executor's time limit). */
 	readonly meter?: WorkMeter;
+	/**
+	 * The capabilities the program runs with (default the sandbox: none). `environ` and `clock`
+	 * given here take precedence over the platform's.
+	 */
+	readonly platform?: VbaPlatform;
 }
 
 /**
@@ -94,10 +107,14 @@ export interface SessionOptions {
  */
 export function createSession(options: SessionOptions = {}): VbaSession {
 	const projectName = options.projectName ?? 'VBAProject';
+	const platform = options.platform ?? SANDBOX_PLATFORM;
+	const objectFactories = new Map<string, VbaObjectFactory>();
+	for (const [id, make] of Object.entries(platform.objects ?? {}))
+		objectFactories.set(id.toLowerCase(), make);
 	return {
 		locale: options.locale ?? EN_US,
 		limits: options.limits ?? DEFAULT_LIMITS,
-		clock: options.clock ?? DEFAULT_ENV.clock,
+		clock: options.clock ?? platform.clock ?? DEFAULT_ENV.clock,
 		utcOffset: options.utcOffset ?? machineUtcOffset,
 		likeCache: new LikePatternCache(),
 		meter: options.meter,
@@ -105,7 +122,10 @@ export function createSession(options: SessionOptions = {}): VbaSession {
 		rnd: { seed: RND_INITIAL_SEED, last: RND_INITIAL_SEED / 0x1000000 },
 		ui: options.ui,
 		debug: options.debug ?? { print: () => undefined },
-		environ: options.environ ?? (() => undefined),
+		environ: options.environ ?? platform.environ ?? (() => undefined),
 		projectName,
+		platform,
+		objectFactories,
+		files: new FileTable(platform.files, () => options.meter?.poll?.()),
 	};
 }

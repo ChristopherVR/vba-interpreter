@@ -54,6 +54,7 @@ const guide: DefaultTheme.SidebarItem[] = [
 			{ text: 'Your first macro', link: '/guide/getting-started' },
 			{ text: 'Give macros your objects', link: '/guide/host-objects' },
 			{ text: 'Keep untrusted macros safe', link: '/guide/security' },
+			{ text: 'Files, objects and engines', link: '/guide/platforms' },
 			{ text: 'Try it in the browser', link: '/playground' },
 		],
 	},

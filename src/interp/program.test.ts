@@ -85,7 +85,7 @@ describe('createInterpreter', () => {
 	it('refuses Declare and CreateObject honestly', async () => {
 		const { p } = program([
 			std(
-				'Declare PtrSafe Function GetTickCount Lib "kernel32" () As Long\nFunction A()\n  A = GetTickCount()\nEnd Function\nFunction B()\n  Set B = CreateObject("Scripting.Dictionary")\nEnd Function\n',
+				'Declare PtrSafe Function GetTickCount Lib "kernel32" () As Long\nFunction A()\n  A = GetTickCount()\nEnd Function\nFunction B()\n  Set B = CreateObject("Outlook.Application")\nEnd Function\n',
 			),
 		]);
 		const a = await p.run('A');

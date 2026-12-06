@@ -1,0 +1,21 @@
+{
+    "output":  [
+                   "1 1 256",
+                   "2",
+                   "3",
+                   "257",
+                   "1",
+                   "unopened 52 Bad file name or number",
+                   "zero 52 Bad file name or number",
+                   "big 0 ",
+                   "inuse 55 File already open",
+                   "readmode 54 Bad file mode",
+                   "writemode 54 Bad file mode",
+                   "getinput 54 Bad file mode",
+                   "closeunopened 0 ",
+                   "eofunopened 52 Bad file name or number"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

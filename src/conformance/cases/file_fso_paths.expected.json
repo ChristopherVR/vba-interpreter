@@ -1,0 +1,26 @@
+{
+    "output":  [
+                   "FileSystemObject",
+                   "[C:\\a\\b.txt] [b.txt] [b] [txt] [C:\\a] [C:]",
+                   "[C:\\a\\b.tar.gz] [b.tar.gz] [b.tar] [gz] [C:\\a] [C:]",
+                   "[a\\b] [b] [b] [] [a] []",
+                   "[a\\b\\] [b] [b] [] [a] []",
+                   "[C:\\] [] [] [] [] [C:]",
+                   "[C:] [] [] [] [] [C:]",
+                   "[b.txt] [b.txt] [b] [txt] [] []",
+                   "[.hidden] [.hidden] [] [hidden] [] []",
+                   "[noext.] [noext.] [noext] [] [] []",
+                   "[\\\\srv\\share\\x.doc] [x.doc] [x] [doc] [\\\\srv\\share] [\\\\srv\\share]",
+                   "[] [] [] [] [] []",
+                   "[a/b/c.txt] [c.txt] [c] [txt] [a/b] []",
+                   "[C:\\a\\..\\b.txt] [b.txt] [b] [txt] [C:\\a\\..] [C:]",
+                   "a\\b a\\b a\\b b a\\b",
+                   "12 True",
+                   "True True False False False",
+                   "True False False True",
+                   "\\x\\y.txt \\z"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

@@ -1,0 +1,15 @@
+{
+    "output":  [
+                   "True 1 True Empty",
+                   "compared 2",
+                   "False 2",
+                   "Empty 3 [x,y,w]",
+                   "set from missing 424 Object required 4 True",
+                   "True",
+                   "2 Integer 4",
+                   "Empty 5 Integer"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

@@ -8,11 +8,28 @@ import type { VbaRunResult } from '../exec/contract';
 import type { CancelSources } from '../exec/limit-guard';
 import { VbaCallbackFailure, completed, notRun, outcomeOf } from '../exec/outcome';
 import { VbaAbort, type Value } from '../runtime/index';
-import { type MaybePromise } from './async';
+import { andThen, type MaybePromise } from './async';
 import type { InterpreterCore } from './core';
 import { collectGarbage } from './executor';
 import { escape } from './objects/lifetime';
 import type { RunContext } from './run-context';
+
+/**
+ * Runs file work whose failure no longer changes the result (the run already failed). It takes a
+ * function, so a synchronous throw is caught here too: a run's Promise never rejects.
+ */
+function settled(work: () => MaybePromise<void>): MaybePromise<void> {
+	try {
+		const r = work();
+		return r instanceof Promise ? r.catch(() => undefined) : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/** Waits for the closing an End started, or writes back the files still open. */
+const closingWork = (closing: MaybePromise<void> | null, flush: () => MaybePromise<void>) =>
+	closing === null ? flush : () => closing;
 
 const isValue = (v: unknown): v is Value =>
 	typeof v === 'object' && v !== null && 'vt' in v && (v as { vt: unknown }).vt === 9;
@@ -61,9 +78,14 @@ export class RunScheduler {
 			// The host holds what it receives: it never terminates behind the host's back.
 			if (isFunction) escape(value);
 			await collectGarbage(run);
+			// Files still open are written back, so the host sees what the run wrote.
+			await this.core.session.files.flush();
 			return completed(isFunction ? value : undefined, run.guard.executed);
 		} catch (e) {
-			return this.outcome(e, run);
+			const result = this.outcome(e, run);
+			await settled(closingWork(this.closing, () => this.core.session.files.flush()));
+			this.closing = null;
+			return result;
 		} finally {
 			this.finish(run);
 		}
@@ -103,13 +125,21 @@ export class RunScheduler {
 		this.pending++;
 		const done = (value: T): MaybePromise<T> => {
 			if (isValue(value)) escape(value);
-			const g = collectGarbage(run);
+			const g = andThen(collectGarbage(run), () => this.core.session.files.flush());
 			if (g instanceof Promise)
 				return g.then(
 					() => this.close(run, value),
 					(e: unknown) => this.fail(run, e, halted),
 				);
 			return this.close(run, value);
+		};
+		// A synchronous throw from the end of the run (a write-back) fails it like any other error.
+		const end = (value: T): MaybePromise<T> => {
+			try {
+				return done(value);
+			} catch (e) {
+				return this.fail(run, e, halted);
+			}
 		};
 		let r: MaybePromise<T>;
 		try {
@@ -119,12 +149,8 @@ export class RunScheduler {
 		} catch (e) {
 			return this.fail(run, e, halted);
 		}
-		if (r instanceof Promise) return r.then(done, (e: unknown) => this.fail(run, e, halted));
-		try {
-			return done(r);
-		} catch (e) {
-			return this.fail(run, e, halted);
-		}
+		if (r instanceof Promise) return r.then(end, (e: unknown) => this.fail(run, e, halted));
+		return end(r);
 	}
 
 	private close<T>(run: RunContext, value: T): T {
@@ -133,11 +159,20 @@ export class RunScheduler {
 		return value;
 	}
 
-	private fail<T>(run: RunContext, e: unknown, halted: T): T {
+	/**
+	 * Ends a callback that failed or ran `End`: the files it left open are written back (or the
+	 * closing `End` started finishes) before the run ends, since its end stops all file work.
+	 */
+	private fail<T>(run: RunContext, e: unknown, halted: T): MaybePromise<T> {
 		const result = this.outcome(e, run);
-		this.close(run, undefined);
-		if (result.ok) return halted;
-		throw new VbaCallbackFailure(result);
+		const closing = settled(closingWork(this.closing, () => this.core.session.files.flush()));
+		this.closing = null;
+		const end = (): T => {
+			this.close(run, undefined);
+			if (result.ok) return halted;
+			throw new VbaCallbackFailure(result);
+		};
+		return closing instanceof Promise ? closing.then(end) : end();
 	}
 
 	private start(): RunContext {
@@ -148,11 +183,17 @@ export class RunScheduler {
 
 	private finish(run: RunContext): void {
 		run.guard.close();
+		// File work the run started and left waiting on the platform stops at its next call.
+		this.core.session.files.endWork();
 		if (this.core.current === run) this.core.current = null;
 	}
 
+	/** Files being closed by an `End`, waited for before the run's result is given. */
+	private closing: MaybePromise<void> | null = null;
+
 	private outcome(e: unknown, run: RunContext): VbaRunResult {
-		if (e instanceof VbaAbort && e.reason === 'end') this.core.reset();
+		if (e instanceof VbaAbort && e.reason === 'end')
+			this.closing = settled(() => this.core.reset());
 		const stack = typeof e === 'object' && e !== null ? run.stacks.get(e) : undefined;
 		return outcomeOf(e, {
 			steps: run.guard.executed,

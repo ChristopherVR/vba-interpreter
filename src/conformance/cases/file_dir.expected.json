@@ -1,0 +1,18 @@
+{
+    "output":  [
+                   "A.txt;a2.TXT;b.txt;",
+                   "A.txt;a2.TXT;b.txt;c.log;noext;",
+                   "A.txt;a2.TXT;b.txt;c.log;noext;",
+                   "A.txt;b.txt;",
+                   ".;..;A.txt;a2.TXT;b.txt;c.log;noext;sub;",
+                   "inner.txt;",
+                   ".;..;inner.txt;",
+                   "[]",
+                   "b.txt sub []",
+                   "[inner.txt]",
+                   "0 "
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

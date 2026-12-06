@@ -12,6 +12,7 @@ import type {
 	VbaLimits,
 	VbaLocale,
 	VbaObject,
+	VbaPlatform,
 	VbaUi,
 } from '../runtime/index';
 import { DEFAULT_LIMITS } from '../runtime/limits';
@@ -44,6 +45,13 @@ export interface VbaSessionOptions {
 	readonly environ: (name: string) => string | undefined;
 	/** The project name, the default `Err.Source`. */
 	readonly projectName: string;
+	/**
+	 * What the program may reach: files, environment variables, the clock and the classes
+	 * `CreateObject` makes (`nodePlatform` of `vba-interpreter/node`, `browserPlatform` of
+	 * `vba-interpreter/browser`, or a host's own). Default: the sandbox, with none of them.
+	 * `environ` and `clock` above take precedence over the platform's.
+	 */
+	readonly platform: VbaPlatform;
 }
 
 /**

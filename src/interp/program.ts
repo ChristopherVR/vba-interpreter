@@ -41,7 +41,10 @@ class Interpreter implements VbaProgram {
 		this.gate = new CompileGate(this.bound, this.diagnostics);
 		const s = options.session ?? {};
 		// The meter reports big runtime operations to the guard of the run in progress.
-		const meter = { charge: (work: number) => this.core.current?.guard.charge(work) };
+		const meter = {
+			charge: (work: number) => this.core.current?.guard.charge(work),
+			poll: () => this.core.current?.guard.poll(),
+		};
 		const session = createSession({
 			limits,
 			meter,
@@ -51,6 +54,7 @@ class Interpreter implements VbaProgram {
 			...(s.environ ? { environ: s.environ } : {}),
 			...(s.clock ? { clock: s.clock } : {}),
 			...(s.projectName ? { projectName: s.projectName } : {}),
+			...(s.platform ? { platform: s.platform } : {}),
 		});
 		this.core = new InterpreterCore(
 			this.bound,
@@ -118,7 +122,14 @@ class Interpreter implements VbaProgram {
 
 	dispose(): void {
 		this.scheduler.disposed = true;
-		this.core.reset();
+		// File work in progress stops at its next platform call; what is open is written back.
+		this.core.session.files.endWork();
+		try {
+			const r = this.core.reset();
+			if (r instanceof Promise) r.catch(() => undefined);
+		} catch {
+			// Open files are written back on a best-effort basis when the program is disposed.
+		}
 	}
 
 	/** Runs `proc` in a run of its own, or inside the run in progress when called from it. */
