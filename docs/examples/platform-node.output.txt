@@ -1,0 +1,6 @@
+ 2 greetings in C:\
+PATH is []
+Leaving the folder: 76 Path not found
+completed
+Hello, Ann
+Hello, Bob

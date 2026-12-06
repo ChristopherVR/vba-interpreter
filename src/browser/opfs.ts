@@ -20,7 +20,10 @@ export interface OpfsFileHandle {
 		readonly lastModified: number;
 		arrayBuffer(): Promise<ArrayBuffer>;
 	}>;
-	createWritable(): Promise<{ write(data: Uint8Array): Promise<void>; close(): Promise<void> }>;
+	createWritable(): Promise<{
+		write(data: Uint8Array<ArrayBuffer>): Promise<void>;
+		close(): Promise<void>;
+	}>;
 }
 
 /** The parts of `FileSystemDirectoryHandle` used here. */
@@ -110,7 +113,8 @@ export class OpfsFileSystem implements VbaFileSystem {
 		if (existing?.kind === 'directory') fail(75);
 		const handle = existing ?? (await dir.getFileHandle(name, { create: true }));
 		const stream = await (handle as OpfsFileHandle).createWritable();
-		await stream.write(data);
+		// A copy: the DOM writes only views of a plain ArrayBuffer.
+		await stream.write(new Uint8Array(data));
 		await stream.close();
 	}
 

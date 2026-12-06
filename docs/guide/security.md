@@ -40,7 +40,11 @@ What the library guarantees:
   content anywhere in the library. Source is parsed into a tree and executed by the interpreter.
 - **No ambient authority.** Library code never touches the network, the file system, the
   environment, the clipboard or the machine's locale. A macro can only reach what the host passes
-  in: host objects, the session's UI, clock and environment variables.
+  in: host objects, the session's UI, clock and environment variables, and the capabilities of
+  its [platform](#platforms). The core (`vba-interpreter`, `/runtime`, `/exec`, `/interp`)
+  imports no Node module and reads no DOM global; only `vba-interpreter/node` and
+  `vba-interpreter/browser` do, and nothing in the library imports them (a build check enforces
+  both).
 - **Bounded work.** Every run is bounded in steps, wall-clock time, call depth and allocation, and
   the parser in source length, tokens and nesting. Every limit has a safe default.
 - **Typed failures.** A run never throws: it resolves to a result whose `status` says what
@@ -157,16 +161,55 @@ When the object model lives on the page (a document open in an editor), give the
 objects whose members post a request to the page and return a Promise for the answer, and mark
 them `async: true` ([Asynchronous members](./host-objects#asynchronous-members)).
 
+## Platforms
+
+A [platform](./platforms) grants a program files, environment variables, a clock and extra
+`CreateObject` classes. Each is opt-in per program; the default grants none of them.
+
+| Capability | What a macro can do with it                                                      | Default           | Confinement                                                                                                                                                                                  |
+| ---------- | -------------------------------------------------------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Files      | read, and with write access create, change, rename and delete, files and folders | none (445)        | the runtime resolves every path before a platform sees it: one drive, no `..` above the root, no UNC or `\\?\` paths, no device names, no alternate data streams, no trailing dots or spaces |
+| `Environ`  | read the variables granted                                                       | none (`""`)       | an allow-list of names (Node), or the map you pass (browser)                                                                                                                                 |
+| Clock      | read the time                                                                    | the machine clock | none needed                                                                                                                                                                                  |
+| Objects    | call the members of the classes you register                                     | built-ins only    | your class is your code: it runs with your privileges                                                                                                                                        |
+
+Per platform:
+
+- **Sandbox (default).** No files, no environment. The built-in objects are pure computation
+  (`Scripting.Dictionary`, `VBScript.RegExp`) or refuse every file operation
+  (`Scripting.FileSystemObject`, whose path functions only read text).
+- **Browser, in memory.** The files are JavaScript objects; a macro can fill memory up to the
+  file system's bounds (64 MiB and 10,000 entries by default, plus 16 MiB per file) and nothing
+  more. The page decides what to seed and what to do with what the macro wrote.
+- **Browser, OPFS.** A macro can read and change everything under the folder handle you pass,
+  which persists for the origin; pass a subfolder, not the OPFS root, and `writable: false` for
+  read-only use. The browser's storage quota applies.
+- **Node.** A macro can read everything under `root`, and with `write: true` change and delete
+  it. Paths are checked twice: by the runtime (above), then against the real location of the
+  deepest existing part of each path, so a link (or Windows junction) inside the root that leads
+  outside is refused with error 75 and never listed by `Dir`. Pick a root that holds only what
+  the macro should see: it never runs as anything but your process. A program that can write
+  under the root and a second process that swaps a folder for a link between the check and the
+  write could race it; do not share a writable root with untrusted processes.
+
+The confinement is tested with hostile paths (`..\..\`, `C:\..\`, `D:\`, `\\server\share`,
+`\\?\C:\`, `\\.\PhysicalDrive0`, `CON`, `nul.txt`, `a.txt:stream`, `a.txt::$DATA`, `a.txt.`)
+and with junctions out of and inside the root (`src/runtime/files/paths.test.ts`,
+`src/node/index.test.ts`).
+
+Never granted on any platform: the network, `Shell`, `SendKeys`, `Declare`d DLL calls, the
+registry, and COM classes nobody registered.
+
 ## What is refused
 
-| Feature                                                                                                           | Error                                                                                                                     |
-| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Calling a `Declare`d DLL procedure                                                                                | 445, "Calling the DLL procedure X (Declare) is not supported in this environment"; the `Declare` itself is a load warning |
-| `CreateObject` (except `Scripting.Dictionary`, `VBScript.RegExp` and host classes), `GetObject`                   | 429, "ActiveX component can't create object"                                                                              |
-| `Shell`, `SendKeys`, `AppActivate`                                                                                | 445, "... is not supported in this environment"                                                                           |
-| File I/O: `Open`, `Close`, `Print #`, `Input #`, `Get`, `Put`, `Dir`, `Kill`, `FileCopy`, `MkDir`, `FileLen`, ... | 445, naming the statement or function                                                                                     |
-| Registry settings: `GetSetting`, `SaveSetting`, `DeleteSetting`, `GetAllSettings`                                 | 445                                                                                                                       |
-| `MsgBox`, `InputBox` without a `session.ui`                                                                       | 445                                                                                                                       |
+| Feature                                                                                                                                                          | Error                                                                                                                     |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Calling a `Declare`d DLL procedure                                                                                                                               | 445, "Calling the DLL procedure X (Declare) is not supported in this environment"; the `Declare` itself is a load warning |
+| `CreateObject` (except `Scripting.Dictionary`, `Scripting.FileSystemObject`, `VBScript.RegExp` and platform classes), `GetObject` without a platform `getObject` | 429, "ActiveX component can't create object"                                                                              |
+| `Shell`, `SendKeys`, `AppActivate`                                                                                                                               | 445, "... is not supported in this environment"                                                                           |
+| File I/O: `Open`, `Close`, `Print #`, `Input #`, `Get`, `Put`, `Dir`, `Kill`, `FileCopy`, `MkDir`, `FileLen`, ..., unless the platform has files                 | 445, naming the statement or function                                                                                     |
+| Registry settings: `GetSetting`, `SaveSetting`, `DeleteSetting`, `GetAllSettings`                                                                                | 445                                                                                                                       |
+| `MsgBox`, `InputBox` without a `session.ui`                                                                                                                      | 445                                                                                                                       |
 
 A host that wants a macro to reach one of these (say, reading a file the user picked) exposes
 its own object for it instead, with its own checks.

@@ -6,14 +6,15 @@ regional settings, clock and environment it sees.
 Everything outside the program that VBA's library reads comes from the session, passed as
 `options.session` to `createInterpreter`. Every field is optional and has a safe default.
 
-| Field         | Used by                                                     | Default                                |
-| ------------- | ----------------------------------------------------------- | -------------------------------------- |
-| `ui`          | `MsgBox`, `InputBox`                                        | none: both raise error 445             |
-| `debug`       | `Debug.Print`, `Debug.Assert`                               | output is discarded                    |
-| `locale`      | conversions, `Format`, `CStr`, dates, `Option Compare Text` | `EN_US`                                |
-| `clock`       | `Now`, `Date`, `Time`, `Timer`                              | the real clock                         |
-| `environ`     | `Environ(name)`                                             | no variables: every name reads as `""` |
-| `projectName` | the default `Err.Source`                                    | `VBAProject`                           |
+| Field         | Used by                                                                           | Default                                |
+| ------------- | --------------------------------------------------------------------------------- | -------------------------------------- |
+| `ui`          | `MsgBox`, `InputBox`                                                              | none: both raise error 445             |
+| `debug`       | `Debug.Print`, `Debug.Assert`                                                     | output is discarded                    |
+| `locale`      | conversions, `Format`, `CStr`, dates, `Option Compare Text`                       | `EN_US`                                |
+| `clock`       | `Now`, `Date`, `Time`, `Timer`                                                    | the real clock                         |
+| `environ`     | `Environ(name)`                                                                   | no variables: every name reads as `""` |
+| `projectName` | the default `Err.Source`                                                          | `VBAProject`                           |
+| `platform`    | files, `Environ`, the clock and `CreateObject` classes ([Platforms](./platforms)) | the sandbox: none of them              |
 
 ::: code-group
 <<< @/examples/session.ts [session.ts]

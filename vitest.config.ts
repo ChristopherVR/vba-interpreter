@@ -10,7 +10,7 @@ export default defineConfig({
 		alias: [
 			{ find: /^vba-interpreter$/, replacement: `${src}index.ts` },
 			{
-				find: /^vba-interpreter\/(lang|runtime|semantic|exec|interp)$/,
+				find: /^vba-interpreter\/(lang|runtime|semantic|exec|interp|node|browser)$/,
 				replacement: `${src}$1/index.ts`,
 			},
 		],

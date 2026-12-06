@@ -1,0 +1,131 @@
+# Platforms and engines
+
+A macro that reads a CSV file, writes a report or keys a `Scripting.Dictionary` needs more than a
+pure sandbox. This page shows how to grant a program exactly those capabilities, in a browser or
+in Node, and how to run the same program on either executor.
+
+## What a platform is
+
+A **platform** is the set of outside capabilities one program may use. You build one and pass it
+as `options.session.platform`; nothing is ambient. Without one the program runs on
+`SANDBOX_PLATFORM`, which grants nothing: every file statement and function raises error 445,
+`Environ` reads `""`, and `CreateObject` makes only the built-in objects.
+
+| Capability                                                                                                  | Sandbox (default)   | `browserPlatform`                                 | `nodePlatform`                                  |
+| ----------------------------------------------------------------------------------------------------------- | ------------------- | ------------------------------------------------- | ----------------------------------------------- |
+| Files: `Open`, `Print #`, `Input #`, `Get`, `Put`, `Dir`, `Kill`, `Name`, `MkDir`, `FileCopy`, `FileLen`... | 445                 | an in-memory folder, or an OPFS folder you choose | one host folder, read-only unless `write: true` |
+| `Environ`                                                                                                   | `""` for every name | the variables you pass                            | only the names you list (or `'all'`)            |
+| Clock (`Now`, `Date`, `Timer`)                                                                              | the machine clock   | the machine clock, or yours                       | the machine clock, or yours                     |
+| `CreateObject`                                                                                              | built-ins only      | built-ins and your classes                        | built-ins and your classes                      |
+| Network, `Shell`, `Declare`, other COM servers                                                              | refused             | refused                                           | refused                                         |
+
+The smallest case: a folder in memory that the macro reads and writes.
+
+::: code-group
+<<< @/examples/platform-quick.ts [platform-quick.ts]
+<<< @/examples/platform-quick.output.txt [output]
+:::
+
+The interface is `VbaPlatform` (from `vba-interpreter/runtime`): `files`, `environ`, `clock`,
+`objects` and `getObject`, each optional. The two helpers below build one; you can also write
+your own.
+
+## In a browser
+
+`vba-interpreter/browser` has an in-memory file system, which you can seed with files and read
+back afterwards, and `OpfsFileSystem` over a folder of the origin private file system. The macro
+sees the folder as drive `C:`.
+
+::: code-group
+<<< @/examples/platform-browser.ts [platform-browser.ts]
+<<< @/examples/platform-browser.output.txt [output]
+:::
+
+For files that should survive a reload, hand it an OPFS folder instead:
+
+<<< @/examples/typecheck-only/platform-opfs.ts [platform-opfs.ts]
+
+The memory file system is bounded: 64 MiB and 10,000 entries in all by default
+(`maxTotalBytes`, `maxEntries`), besides the per-file limits below.
+
+## In Node
+
+`vba-interpreter/node` confines the program to one folder you name. Every path is resolved under
+it; `..` above it, other drives, UNC paths, device names (`CON`, `NUL.txt`), alternate data
+streams and links that lead outside are refused. Writing is off unless you pass `write: true`,
+and `Environ` reads only the variables you list.
+
+::: code-group
+<<< @/examples/platform-node.ts [platform-node.ts]
+<<< @/examples/platform-node.output.txt [output]
+:::
+
+## How files behave
+
+The file statements are implemented once, in the runtime, and follow what Excel does (the
+`file_` cases of the [conformance corpus](./conformance) were captured from it): `Print #` zones
+and `Width #`, `Write #` quoting, how `Input #` types each field, `Loc` and `Seek` in each mode,
+`EOF` of Binary files, the record layout of `Get` and `Put`, which files may be open twice, and
+the error numbers of every refusal.
+
+- Text is ANSI (Windows-1252), lines end in CR LF.
+- An open file is read when it is opened and written back when it is closed, at the end of each
+  run, and on `End`, `Reset` or `dispose()`. The statements in between never wait.
+- Each file is limited to 16 MiB and a program to 64 open files by default; pass `limits:
+  { maxFileBytes, maxOpenFiles }` to the file system to change them. Passing the size limit raises
+  error 61 (Disk full), too many files error 67.
+- `Input(n, #f)` reads characters; `InputB` is not supported. Lock clauses, `Lock` and `Unlock`
+  are accepted and do nothing: one program owns its files.
+
+## Built-in objects
+
+`CreateObject` makes these on every platform, written in the runtime so both executors share
+them:
+
+| ProgID                       | What works                                                                                                                                                   |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Scripting.Dictionary`       | everything, with Excel's key equality, `CompareMode`, live `For Each` and `HashVal`                                                                          |
+| `VBScript.RegExp`            | `Pattern`, `Global`, `IgnoreCase`, `MultiLine`, `Test`, `Execute`, `Replace`, `Matches`, `SubMatches`; patterns JavaScript would match differently raise 445 |
+| `Scripting.FileSystemObject` | path functions everywhere; files, folders and `TextStream` over the platform's files (445 without them); drives and special folders are refused              |
+
+Anything else raises 429, as Excel does for a class that is not registered.
+
+## Your own objects
+
+Register classes by ProgID; they come before the built-ins, so a host can also replace one. This
+macro uses two built-ins and one class of the host's:
+
+::: code-group
+<<< @/examples/platform-objects.ts [platform-objects.ts]
+<<< @/examples/platform-objects.output.txt [output]
+:::
+
+A factory receives the session, so an object can use its locale and limits. `GetObject` goes to
+the platform's `getObject(pathname, class)` and raises 429 without one.
+
+## Choosing an engine
+
+The platform is part of the session options of the shared [executor contract](./executor-contract),
+so it does not depend on which executor runs the program. Any `CompileVba` takes the same options:
+
+::: code-group
+<<< @/examples/platform-engine.ts [platform-engine.ts]
+<<< @/examples/platform-engine.output.txt [output]
+:::
+
+The file statements, the built-in objects and their errors live in the runtime, so a program
+behaves the same on either engine; an executor only evaluates the statement's operands. Pick the
+interpreter for the fastest start and the smallest bundle; pick a compiled engine when a macro
+runs long loops and the compile cost pays off.
+
+## Writing a file system
+
+Implement `VbaFileSystem` to put a program's files anywhere (a zip, a server you trust, a
+document's embedded parts). Paths reach you already checked and resolved, as an array of names
+under your root; you never see `..`, a drive or a device name. Methods may return Promises, and
+fail with `VbaRuntimeError` carrying VBA's numbers: 53 file not found, 76 path not found,
+58 already exists, 75 access error, 61 disk full. Never follow a link out of your root.
+
+## Next
+
+[Keep untrusted macros safe](./security#platforms) has the threat model of each platform.

@@ -74,13 +74,52 @@ completed ["Hello, VBA 42 "]
 | Check a document's macros before trusting it | `listProcedures` flags code that runs on open, like `Auto_Open` ([guide](https://christophervr.github.io/vba-interpreter/guide/security#before-you-run-anything)) |
 | Run macros against your own objects          | `createInterpreter` with host objects such as `Range` ([guide](https://christophervr.github.io/vba-interpreter/guide/host-objects))                               |
 | Contain untrusted code                       | Step, time, memory and depth limits, cancelling, no file or network access ([guide](https://christophervr.github.io/vba-interpreter/guide/security))              |
+| Let macros read and write files              | `nodePlatform` (one confined folder) or `browserPlatform` (memory or OPFS) ([guide](https://christophervr.github.io/vba-interpreter/guide/platforms))             |
 
 There is no `eval` or `new Function` anywhere: source is parsed and interpreted. Sizes are capped
 per value (one string, one array), not in total, so run untrusted macros in a Worker you can
-terminate. Calls that would
-leave the sandbox (`Shell`, `CreateObject` of anything but `Scripting.Dictionary` and
-`VBScript.RegExp`, `Declare`, file I/O) raise the error a VBA user
-would recognise.
+terminate. Calls that would leave the sandbox (`Shell`, `Declare`, `CreateObject` of a class
+nobody registered, file I/O unless the host granted files) raise the error a VBA user would
+recognise.
+
+## Platforms
+
+A program has no files, environment variables or COM classes unless its host grants them, per
+run, through a platform:
+
+```ts
+import { createInterpreter } from 'vba-interpreter';
+import { MemoryFileSystem, browserPlatform } from 'vba-interpreter/browser';
+
+// The macro's files: an in-memory folder it sees as C:\ (use nodePlatform({ root }) in Node).
+const files = new MemoryFileSystem({ files: { 'in.txt': 'hello\r\n' } });
+const program = createInterpreter({
+	modules: [
+		{
+			name: 'Module1',
+			kind: 'standard',
+			source: [
+				'Sub Main()',
+				'    Dim s As String',
+				'    Open "in.txt" For Input As #1: Line Input #1, s: Close #1',
+				'    Open "out.txt" For Output As #1: Print #1, UCase(s): Close #1',
+				'End Sub',
+			].join('\r\n'),
+		},
+	],
+	session: { platform: browserPlatform({ files }) },
+});
+
+console.log((await program.run('Main')).status, JSON.stringify(files.readText('out.txt')));
+```
+
+`vba-interpreter/node` confines the program to one folder (no `..`, devices, streams or links
+out of it, read-only unless `write: true`); `vba-interpreter/browser` gives it an in-memory or
+OPFS folder. `Open`, `Print #`, `Input #`, `Get`, `Put`, `Dir`, `Kill` and the rest then behave
+as in Excel, and `CreateObject` makes `Scripting.Dictionary`, `VBScript.RegExp` and
+`Scripting.FileSystemObject` on every platform. The network, `Shell`, `Declare` and other COM
+classes stay refused everywhere. See the [platforms guide](https://christophervr.github.io/vba-interpreter/guide/platforms)
+and its [threat model](https://christophervr.github.io/vba-interpreter/guide/security#platforms).
 
 ## Compatibility
 
