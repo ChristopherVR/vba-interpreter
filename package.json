@@ -1,6 +1,6 @@
 {
 	"name": "vba-interpreter",
-	"version": "0.2.1",
+	"version": "0.2.2",
 	"description": "Sandboxed VBA language library: MS-VBAL parser, runtime and interpreter in TypeScript",
 	"keywords": [
 		"excel",
