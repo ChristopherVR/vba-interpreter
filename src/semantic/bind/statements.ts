@@ -5,6 +5,7 @@ import type { Expression, Statement } from '../../lang/index';
 import { VARIANT } from '../types';
 import { bindInvocation, isReference, propertySite } from './calls';
 import type { ExpressionBinder } from './expressions';
+import { JUMP_HANDLERS } from './jumps';
 import { declareLocal, declareLocalConst } from './locals';
 
 /** The statement node of a kind (`GoTo` and `GoSub` share one node type). */
@@ -13,8 +14,11 @@ export type StatementOf<K, S = Statement> = S extends { readonly kind: infer KK 
 		? S
 		: never
 	: never;
-type Handler<K extends Statement['kind']> = (b: StatementBinder, s: StatementOf<K>) => void;
-type Table = { readonly [K in Statement['kind']]: Handler<K> };
+export type Handler<K extends Statement['kind']> = (b: StatementBinder, s: StatementOf<K>) => void;
+/** A handler for each statement kind in `K`. */
+export type Table<K extends Statement['kind'] = Statement['kind']> = {
+	readonly [P in K]: Handler<P>;
+};
 
 /** Expression-valued fields of the file statements (which raise error 445 when run). */
 const FILE_FIELDS = [
@@ -96,60 +100,7 @@ const HANDLERS: Table = {
 		b.block(s.body);
 		ctx.withStack.pop();
 	},
-	Exit: (b, s) => {
-		const p = b.expr.ctx.procedure;
-		if (s.target === 'Do' || s.target === 'For') {
-			if (!b.expr.ctx.loopStack.includes(s.target))
-				b.expr.ctx.report('exit-not-in-loop', s.span, s.target);
-			return;
-		}
-		if (!p) return;
-		const kind = p.declaration.procedureKind;
-		const fits =
-			s.target === 'Sub'
-				? kind === 'Sub'
-				: s.target === 'Function'
-					? kind === 'Function'
-					: kind.startsWith('Property');
-		if (!fits) b.expr.ctx.report('exit-not-allowed', s.span, s.target);
-	},
-	GoTo: (b, s) => {
-		const f = b.facts();
-		if (f) {
-			if (s.kind === 'GoSub') f.hasGoSub = true;
-			else f.hasGoTo = true;
-		}
-		b.label(s.label);
-	},
-	GoSub: (b, s) => HANDLERS.GoTo(b, s),
-	Return: () => undefined,
-	Stop: (b) => {
-		const f = b.facts();
-		if (f) f.hasEnd = true;
-	},
-	End: (b) => {
-		const f = b.facts();
-		if (f) f.hasEnd = true;
-	},
-	OnError: (b, s) => {
-		const f = b.facts();
-		if (f) f.hasOnError = true;
-		if (s.action === 'goto' && s.label) b.label(s.label);
-	},
-	Resume: (b, s) => {
-		const f = b.facts();
-		if (f) f.hasResume = true;
-		if (s.action === 'label' && s.label) b.label(s.label);
-	},
-	OnGoTo: (b, s) => {
-		const f = b.facts();
-		if (f) {
-			f.hasOnGoTo = true;
-			if (s.gosub) f.hasGoSub = true;
-		}
-		b.expr.value(s.selector);
-		for (const l of s.labels) b.label(l);
-	},
+	...JUMP_HANDLERS,
 	ReDim: (b, s) => {
 		for (const clause of s.clauses) {
 			if (clause.target.kind === 'Name' && !b.expr.ctx.scope.lookup(clause.target.name.name))
@@ -243,19 +194,6 @@ export class StatementBinder {
 
 	facts() {
 		return this.expr.ctx.procedure?.facts;
-	}
-
-	/** Reports a jump to a label the procedure does not define. */
-	label(l: {
-		readonly name: string;
-		readonly span: Statement['span'];
-		readonly isLineNumber: boolean;
-	}): void {
-		const p = this.expr.ctx.procedure;
-		if (!p) return;
-		if (l.isLineNumber && (l.name === '0' || l.name === '-1')) return;
-		if (!p.labels.has(l.name.toLowerCase()))
-			this.expr.ctx.report('label-not-defined', l.span, l.name);
 	}
 
 	/** `target = value` / `Set target = value`, including Property Let/Set targets. */

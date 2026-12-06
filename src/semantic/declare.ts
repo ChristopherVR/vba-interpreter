@@ -2,40 +2,37 @@
 // user-defined types, events, Declare statements, procedures and class attributes. Runs in two
 // passes over the project: `collectTypes` first registers every type name (a declaration may name
 // a type declared later or in another module), then `declareMembers` resolves everything else.
-import type {
-	AttributeStatement,
-	ModuleMember,
-	NameRef,
-	Parameter,
-	ProcedureDeclaration,
-	Span,
-} from '../lang/index';
+// Procedures are declared by `ProcedureDeclarer` (declare-procedure.ts).
+import type { AttributeStatement, ModuleMember, NameRef, Span } from '../lang/index';
+import { ProcedureDeclarer } from './declare-procedure';
 import type { DiagnosticSink } from './diagnostics';
 import type { BoundModule, ModuleMemberSymbol } from './module';
-import { BoundProcedure, PropertyGroup } from './procedure';
 import {
 	UsageFacts,
 	type ConstSymbol,
 	type EnumMemberSymbol,
 	type EnumSymbol,
 	type IdSource,
-	type ParamSymbol,
 	type UdtSymbol,
 	type VariableSymbol,
 } from './symbols';
 import type { TypeIndex, TypeResolver } from './types-resolve';
-import { scalarType, VARIANT, type ScalarTypeName } from './types';
+import { scalarType, type ScalarTypeName } from './types';
 
 const isPublicScope = (scope: string | null, standardDefault: boolean): boolean =>
 	scope === null ? standardDefault : scope === 'Public' || scope === 'Global';
 
 export class ModuleDeclarer {
+	private readonly procedures: ProcedureDeclarer;
+
 	constructor(
 		private readonly ids: IdSource,
 		private readonly index: TypeIndex,
 		private readonly types: TypeResolver,
 		private readonly diagnostics: DiagnosticSink,
-	) {}
+	) {
+		this.procedures = new ProcedureDeclarer(ids, types, diagnostics);
+	}
 
 	/** Pass 1: options, DefType, UDT and Enum names. */
 	collectTypes(m: BoundModule): void {
@@ -213,7 +210,7 @@ export class ModuleDeclarer {
 					break;
 				}
 				case 'ProcedureDeclaration':
-					this.declareProcedure(m, member);
+					this.procedures.declare(m, member);
 					break;
 				case 'ImplementsStatement': {
 					const name = member.type.parts.at(-1)?.name ?? member.type.name;
@@ -242,80 +239,6 @@ export class ModuleDeclarer {
 				bounds,
 			});
 		}
-	}
-
-	private declareProcedure(m: BoundModule, decl: ProcedureDeclaration): void {
-		const returns =
-			decl.procedureKind === 'Function' || decl.procedureKind === 'PropertyGet'
-				? this.types.declared(decl.name, decl.returnType, null, m)
-				: null;
-		const p = new BoundProcedure(this.ids.take(), m, decl, returns);
-		decl.parameters.forEach((param, i) => p.params.push(this.param(m, param, i)));
-		if (returns) {
-			p.result = {
-				kind: 'variable',
-				id: this.ids.take(),
-				name: decl.name.name,
-				scope: 'result',
-				module: m.name,
-				isPublic: false,
-				type: returns,
-				bounds: null,
-				isNew: false,
-				withEvents: false,
-				implicit: false,
-				slot: p.params.length,
-				declaration: null,
-				usage: new UsageFacts(),
-			};
-		}
-		m.procedures.push(p);
-		const key = decl.name.name.toLowerCase();
-		const existing = m.members.get(key);
-		let group = existing instanceof PropertyGroup ? existing : undefined;
-		if (!group) {
-			group = new PropertyGroup(decl.name.name, m);
-			if (existing)
-				this.diagnostics.add(m.name, 'duplicate-declaration', decl.name.span, decl.name.name);
-			else m.members.set(key, group);
-			m.groups.set(key, group);
-		}
-		if (!group.add(p))
-			this.diagnostics.add(m.name, 'ambiguous-name', decl.name.span, decl.name.name);
-		for (const a of decl.attributes) this.memberAttribute(m, group, a);
-	}
-
-	private param(m: BoundModule, param: Parameter, index: number): ParamSymbol {
-		const type = param.paramArray
-			? { kind: 'array' as const, element: VARIANT, rank: null, fixed: false }
-			: this.types.declared(param.name, param.asClause, null, m, param.isArray);
-		return {
-			kind: 'param',
-			id: this.ids.take(),
-			name: param.name.name,
-			index,
-			slot: index,
-			passing: param.passing === 'ByVal' ? 'ByVal' : 'ByRef',
-			optional: param.optional,
-			defaultValue: param.defaultValue,
-			paramArray: param.paramArray,
-			type,
-			declaration: param,
-			usage: new UsageFacts(),
-		};
-	}
-
-	private memberAttribute(m: BoundModule, group: PropertyGroup, a: AttributeStatement): void {
-		if (!a.name.toLowerCase().endsWith('.vb_usermemid')) return;
-		const v = a.values[0];
-		const n =
-			v?.kind === 'NumberLiteral'
-				? v.value
-				: v?.kind === 'Unary' && v.operator === '-' && v.operand.kind === 'NumberLiteral'
-					? -v.operand.value
-					: undefined;
-		if (n === 0) m.defaultMember = group;
-		else if (n === -4) m.newEnum = group;
 	}
 
 	/** Records a module-level name, reporting a duplicate. */
