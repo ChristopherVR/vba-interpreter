@@ -2,9 +2,9 @@
 // platform. The path functions work everywhere (they only read text); everything that touches
 // files raises 445 without a platform file system. Drives, special folders, standard streams and
 // file versions are refused honestly (445). Behaviour captured from Excel (file_fso_* cases).
-import { VbaRuntimeError, notSupported } from '../errors';
+import { notSupported, raise } from '../errors';
 import { displayPath } from '../files/paths';
-import { andThen } from '../files/table';
+import { andThen, type FileWork } from '../files/work';
 import { hostClass } from '../host-class';
 import type { MaybePromise } from '../host';
 import type { VbaFilePath, VbaObjectFactory } from '../platform';
@@ -19,17 +19,7 @@ import {
 	parentOf,
 	tempName,
 } from './fso-paths';
-import {
-	copyFile,
-	copyTree,
-	deleteFile,
-	deleteTree,
-	each,
-	matches,
-	move,
-	statOf,
-	targetOf,
-} from './fso-ops';
+import { copyFile, copyTree, deleteFile, deleteTree, matches, move, targetOf } from './fso-ops';
 import {
 	createFolder,
 	createTextFile,
@@ -41,20 +31,25 @@ import {
 	stat,
 	text,
 	textStream,
+	work,
 } from './fso-items';
 
-/** Every file (or folder) a name or pattern matches, or `none` when there is none. */
+/** Runs `f` on every file (or folder) a name or pattern matches; `none` when there is none. */
 function each1(
 	s: VbaSession,
 	what: string,
 	spec: string,
 	kind: 'file' | 'directory',
 	none: number,
-	f: (p: VbaFilePath) => MaybePromise<void>,
+	f: (w: FileWork, p: VbaFilePath) => MaybePromise<void>,
 ) {
-	return andThen(matches(s, what, spec, kind), (list) => {
-		if (list.length === 0) throw new VbaRuntimeError(none);
-		return andThen(each(list, f), done);
+	const w = work(s, what);
+	return andThen(matches(s, w, spec, kind), (list) => {
+		if (list.length === 0) raise(none);
+		return andThen(
+			w.each(list, (p) => f(w, p)),
+			done,
+		);
 	});
 }
 
@@ -80,7 +75,7 @@ const exists = (
 	} catch {
 		return vBool(false);
 	}
-	return andThen(statOf(st.session, 'FileExists', path), (s) => vBool(s?.kind === kind));
+	return andThen(work(st.session, 'FileExists').stat(path), (s) => vBool(s?.kind === kind));
 };
 
 const makeFso = hostClass<FsoState>({
@@ -165,25 +160,25 @@ const makeFso = hostClass<FsoState>({
 			params: ['FileSpec', 'Force'],
 			required: 1,
 			call: (st, [p, f]) =>
-				each1(st.session, 'DeleteFile', text(st.session, p), 'file', 53, (path) =>
-					deleteFile(st.session, path, flag(st.session, f, false)),
+				each1(st.session, 'DeleteFile', text(st.session, p), 'file', 53, (w, path) =>
+					deleteFile(st.session, w, path, flag(st.session, f, false)),
 				),
 		},
 		DeleteFolder: {
 			params: ['FolderSpec', 'Force'],
 			required: 1,
 			call: (st, [p, f]) =>
-				each1(st.session, 'DeleteFolder', text(st.session, p), 'directory', 76, (path) =>
-					deleteTree(st.session, path, flag(st.session, f, false)),
+				each1(st.session, 'DeleteFolder', text(st.session, p), 'directory', 76, (w, path) =>
+					deleteTree(st.session, w, path, flag(st.session, f, false)),
 				),
 		},
 		CopyFile: {
 			params: ['Source', 'Destination', 'OverWriteFiles'],
 			required: 2,
 			call: (st, [p, d, o]) =>
-				each1(st.session, 'CopyFile', text(st.session, p), 'file', 53, (from) =>
-					andThen(targetOf(st.session, 'CopyFile', from, text(st.session, d)), (to) =>
-						copyFile(st.session, from, to, flag(st.session, o, true)),
+				each1(st.session, 'CopyFile', text(st.session, p), 'file', 53, (w, from) =>
+					andThen(targetOf(st.session, w, from, text(st.session, d)), (to) =>
+						copyFile(st.session, w, from, to, flag(st.session, o, true)),
 					),
 				),
 		},
@@ -191,9 +186,9 @@ const makeFso = hostClass<FsoState>({
 			params: ['Source', 'Destination'],
 			required: 2,
 			call: (st, [p, d]) =>
-				each1(st.session, 'MoveFile', text(st.session, p), 'file', 53, (from) =>
-					andThen(targetOf(st.session, 'MoveFile', from, text(st.session, d)), (to) =>
-						move(st.session, from, to),
+				each1(st.session, 'MoveFile', text(st.session, p), 'file', 53, (w, from) =>
+					andThen(targetOf(st.session, w, from, text(st.session, d)), (to) =>
+						move(st.session, w, from, to),
 					),
 				),
 		},
@@ -201,9 +196,9 @@ const makeFso = hostClass<FsoState>({
 			params: ['Source', 'Destination', 'OverWriteFiles'],
 			required: 2,
 			call: (st, [p, d, o]) =>
-				each1(st.session, 'CopyFolder', text(st.session, p), 'directory', 76, (from) =>
-					andThen(targetOf(st.session, 'CopyFolder', from, text(st.session, d)), (to) =>
-						copyTree(st.session, from, to, flag(st.session, o, true)),
+				each1(st.session, 'CopyFolder', text(st.session, p), 'directory', 76, (w, from) =>
+					andThen(targetOf(st.session, w, from, text(st.session, d)), (to) =>
+						copyTree(st.session, w, from, to, flag(st.session, o, true)),
 					),
 				),
 		},
@@ -211,9 +206,9 @@ const makeFso = hostClass<FsoState>({
 			params: ['Source', 'Destination'],
 			required: 2,
 			call: (st, [p, d]) =>
-				each1(st.session, 'MoveFolder', text(st.session, p), 'directory', 76, (from) =>
-					andThen(targetOf(st.session, 'MoveFolder', from, text(st.session, d)), (to) =>
-						move(st.session, from, to),
+				each1(st.session, 'MoveFolder', text(st.session, p), 'directory', 76, (w, from) =>
+					andThen(targetOf(st.session, w, from, text(st.session, d)), (to) =>
+						move(st.session, w, from, to),
 					),
 				),
 		},

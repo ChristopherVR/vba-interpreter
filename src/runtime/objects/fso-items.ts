@@ -1,23 +1,23 @@
 // The File, Folder, Files and Folders objects of Scripting.FileSystemObject, and the helpers the
 // FileSystemObject itself shares with them (argument conversion, CreateFolder, CreateTextFile).
 import { toLng, toStr } from '../coerce';
-import { VbaRuntimeError, notSupported } from '../errors';
-import { displayPath } from '../files/paths';
-import { andThen } from '../files/table';
+import { VbaRuntimeError, notSupported, raise } from '../errors';
+import { makeFolder as makeFolderEntry } from '../files/changes';
+import { fileDate } from '../files/ops';
+import { childPath, displayPath } from '../files/paths';
+import { andThen, type FileWork } from '../files/work';
 import { hostClass } from '../host-class';
 import type { MaybePromise, VbaObject } from '../host';
 import type { VbaFilePath } from '../platform';
 import type { VbaSession } from '../session';
-import { EMPTY, NOTHING, given, vBool, vDate, vLng, vObj, vStr, type Value } from '../value';
+import { EMPTY, NOTHING, given, vBool, vLng, vObj, vStr, type Value } from '../value';
 import {
-	changing,
+	DENIED,
 	copyFile,
 	copyTree,
 	deleteFile,
 	deleteTree,
-	listOf,
 	move,
-	statOf,
 	targetOf,
 	treeSize,
 } from './fso-ops';
@@ -36,15 +36,14 @@ export const num = (s: VbaSession, v: Value | undefined, otherwise: number): num
 	v === undefined || !given(v) ? otherwise : toLng(v, s);
 export const done = (): Value => EMPTY;
 const pathText = (it: Item): string => displayPath(it.path, it.session.files.drive);
-const dateOf = (s: VbaSession, d: Date): Value =>
-	vDate(Math.round((d.getTime() + s.utcOffset(d) * 60000) / 1000) / 86400 + 25569);
+const dateOf = fileDate;
+
+/** The platform as one member of a Scripting object uses it. */
+export const work = (s: VbaSession, what = 'FileSystemObject'): FileWork => s.files.work(what);
 
 /** The item's stat, or `missing` when it is not there (or is the other kind). */
 export function stat(it: Item, kind: 'file' | 'directory', missing: number) {
-	return andThen(statOf(it.session, 'FileSystemObject', it.path), (st) => {
-		if (st?.kind !== kind) throw new VbaRuntimeError(missing);
-		return st;
-	});
+	return andThen(work(it.session).stat(it.path), (st) => (st?.kind === kind ? st : raise(missing)));
 }
 
 export function textStream(
@@ -65,8 +64,8 @@ export function createTextFile(
 	overwrite: boolean,
 	unicode: boolean,
 ): MaybePromise<Value> {
-	changing(s, 'CreateTextFile');
-	return andThen(statOf(s, 'CreateTextFile', path), (st) => {
+	const w = s.files.change('CreateTextFile', DENIED);
+	return andThen(w.stat(path), (st) => {
 		if (st && !overwrite) throw new VbaRuntimeError(58);
 		return textStream(s, path, 2, true, unicode ? -1 : 0);
 	});
@@ -119,25 +118,25 @@ export const makeFile: (it: Item) => VbaObject = hostClass<Item>({
 		Copy: {
 			params: ['Destination', 'OverWriteFiles'],
 			required: 1,
-			call: (it, [d, o]) =>
-				andThen(targetOf(it.session, 'Copy', it.path, text(it.session, d)), (to) =>
-					andThen(copyFile(it.session, it.path, to, flag(it.session, o, true)), done),
-				),
+			call: (it, [d, o]) => {
+				const w = work(it.session, 'Copy');
+				return andThen(targetOf(it.session, w, it.path, text(it.session, d)), (to) =>
+					andThen(copyFile(it.session, w, it.path, to, flag(it.session, o, true)), done),
+				);
+			},
 		},
 		Move: {
 			params: ['Destination'],
 			required: 1,
-			call: (it, [d]) =>
-				andThen(targetOf(it.session, 'Move', it.path, text(it.session, d)), (to) =>
-					andThen(move(it.session, it.path, to), () => {
-						it.path = to;
-						return EMPTY;
-					}),
-				),
+			call: (it, [d]) => moveItem(it, d),
 		},
 		Delete: {
 			params: ['Force'],
-			call: (it, [f]) => andThen(deleteFile(it.session, it.path, flag(it.session, f, false)), done),
+			call: (it, [f]) =>
+				andThen(
+					deleteFile(it.session, work(it.session), it.path, flag(it.session, f, false)),
+					done,
+				),
 		},
 		OpenAsTextStream: {
 			params: ['IOMode', 'Format'],
@@ -153,12 +152,12 @@ interface Listing extends Item {
 }
 
 function entries(l: Listing): MaybePromise<VbaFilePath[]> {
-	return andThen(statOf(l.session, 'Files', l.path), (st) => {
-		if (st?.kind !== 'directory') throw new VbaRuntimeError(76);
-		return andThen(listOf(l.session, 'Files', l.path), (list) =>
-			list.filter((e) => e.kind === l.kind && !e.hidden).map((e) => [...l.path, e.name]),
-		);
-	});
+	const w = work(l.session, 'Files');
+	return andThen(w.needFolder(l.path), () =>
+		andThen(w.list(l.path), (list) =>
+			list.filter((e) => e.kind === l.kind && !e.hidden).map((e) => childPath(l.path, e.name)),
+		),
+	);
 }
 
 function itemOf(l: Listing, path: VbaFilePath): Value {
@@ -189,7 +188,7 @@ function listing(name: 'Files' | 'Folders') {
 							params: ['Name'],
 							required: 1,
 							get: (l: Listing, [n]: readonly Value[]) =>
-								createFolder(l.session, [...l.path, text(l.session, n)]),
+								createFolder(l.session, l.session.files.resolve(text(l.session, n), false, l.path)),
 						},
 					}
 				: {}),
@@ -207,15 +206,23 @@ function listing(name: 'Files' | 'Folders') {
 const makeFiles = listing('Files');
 const makeFolders = listing('Folders');
 
+/** `CreateFolder`: 58 when something is there, 76 without its parent. */
 export function createFolder(s: VbaSession, path: VbaFilePath): MaybePromise<Value> {
-	const fs = changing(s, 'CreateFolder');
-	return andThen(fs.stat(path), (st) => {
-		if (st) throw new VbaRuntimeError(58);
-		return andThen(fs.stat(path.slice(0, -1)), (parent) => {
-			if (parent?.kind !== 'directory') throw new VbaRuntimeError(76);
-			return andThen(fs.makeDirectory(path), () => vObj(makeFolder({ session: s, path })));
-		});
-	});
+	const w = s.files.change('CreateFolder', DENIED);
+	return andThen(makeFolderEntry(w, path, 58, DENIED), () =>
+		vObj(makeFolder({ session: s, path })),
+	);
+}
+
+/** `Move` of a File or Folder: the object then names its new place. */
+function moveItem(it: Item, d: Value | undefined): MaybePromise<Value> {
+	const w = work(it.session, 'Move');
+	return andThen(targetOf(it.session, w, it.path, text(it.session, d)), (to) =>
+		andThen(move(it.session, w, it.path, to), () => {
+			it.path = to;
+			return EMPTY;
+		}),
+	);
 }
 
 export const makeFolder: (it: Item) => VbaObject = hostClass<Item>({
@@ -225,7 +232,9 @@ export const makeFolder: (it: Item) => VbaObject = hostClass<Item>({
 		...common('directory', 76),
 		Size: {
 			get: (it) =>
-				andThen(stat(it, 'directory', 76), () => andThen(treeSize(it.session, it.path), vLng)),
+				andThen(stat(it, 'directory', 76), () =>
+					andThen(treeSize(work(it.session), it.path), vLng),
+				),
 		},
 		IsRootFolder: { get: (it) => vBool(it.path.length === 0) },
 		Files: {
@@ -239,25 +248,25 @@ export const makeFolder: (it: Item) => VbaObject = hostClass<Item>({
 		Copy: {
 			params: ['Destination', 'OverWriteFiles'],
 			required: 1,
-			call: (it, [d, o]) =>
-				andThen(targetOf(it.session, 'Copy', it.path, text(it.session, d)), (to) =>
-					andThen(copyTree(it.session, it.path, to, flag(it.session, o, true)), done),
-				),
+			call: (it, [d, o]) => {
+				const w = work(it.session, 'Copy');
+				return andThen(targetOf(it.session, w, it.path, text(it.session, d)), (to) =>
+					andThen(copyTree(it.session, w, it.path, to, flag(it.session, o, true)), done),
+				);
+			},
 		},
 		Move: {
 			params: ['Destination'],
 			required: 1,
-			call: (it, [d]) =>
-				andThen(targetOf(it.session, 'Move', it.path, text(it.session, d)), (to) =>
-					andThen(move(it.session, it.path, to), () => {
-						it.path = to;
-						return EMPTY;
-					}),
-				),
+			call: (it, [d]) => moveItem(it, d),
 		},
 		Delete: {
 			params: ['Force'],
-			call: (it, [f]) => andThen(deleteTree(it.session, it.path, flag(it.session, f, false)), done),
+			call: (it, [f]) =>
+				andThen(
+					deleteTree(it.session, work(it.session), it.path, flag(it.session, f, false)),
+					done,
+				),
 		},
 		CreateTextFile: {
 			params: ['FileName', 'Overwrite', 'Unicode'],
@@ -265,7 +274,7 @@ export const makeFolder: (it: Item) => VbaObject = hostClass<Item>({
 			get: (it, [n, o, u]) =>
 				createTextFile(
 					it.session,
-					[...it.path, text(it.session, n)],
+					it.session.files.resolve(text(it.session, n), false, it.path),
 					flag(it.session, o, true),
 					flag(it.session, u, false),
 				),

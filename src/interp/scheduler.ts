@@ -176,6 +176,8 @@ export class RunScheduler {
 
 	private finish(run: RunContext): void {
 		run.guard.close();
+		// File work the run started and left waiting on the platform stops at its next call.
+		this.core.session.files.endWork();
 		if (this.core.current === run) this.core.current = null;
 	}
 

@@ -2,7 +2,7 @@
 // reach a platform as anything but names under its root.
 import { describe, expect, it } from 'vitest';
 import { VbaRuntimeError } from '../errors';
-import { displayPath, resolvePath, wildcardMatcher } from './paths';
+import { childPath, displayPath, isValidName, resolvePath, wildcardMatcher } from './paths';
 
 const at = (text: string, cwd: string[] = ['work']) => {
 	try {
@@ -81,6 +81,51 @@ describe('resolvePath', () => {
 	it('shows paths on the program drive', () => {
 		expect(displayPath([], 'C')).toBe('C:\\');
 		expect(displayPath(['a', 'b.txt'], 'd')).toBe('D:\\a\\b.txt');
+	});
+
+	it('resolves from a folder given as the base (Folder.CreateTextFile, Folders.Add)', () => {
+		const from = (text: string) => at(text, ['data', 'sub']);
+		expect(from('new.txt')).toEqual(['data', 'sub', 'new.txt']);
+		expect(from('..\\..\\escape.txt')).toEqual(['escape.txt']);
+		expect(from('..\\..\\..\\escape.txt')).toBe(76);
+		expect(from('x\\..\\..\\..\\..\\up.txt')).toBe(76);
+		expect(from('C:\\abs.txt')).toEqual(['abs.txt']);
+		for (const name of ['CON', 'a.txt:ads', 'trail.', 'trail ', '*?', 'a|b', '\\\\srv\\share'])
+			expect([name, from(name)]).toEqual([name, 52]);
+		expect(from('D:\\x.txt')).toBe(68);
+	});
+
+	it('refuses a path longer than Windows allows', () => {
+		expect(at(`${'a'.repeat(200)}\\${'b'.repeat(60)}`)).toBe(52);
+		expect(at(`${'a'.repeat(200)}\\${'b'.repeat(40)}`)).toEqual([
+			'work',
+			'a'.repeat(200),
+			'b'.repeat(40),
+		]);
+	});
+});
+
+describe('names the runtime builds', () => {
+	const child = (folder: string[], name: string) => {
+		try {
+			return childPath(folder, name);
+		} catch (e) {
+			if (e instanceof VbaRuntimeError) return e.number;
+			throw e;
+		}
+	};
+
+	it('checks a name added to a folder as the program wrote it', () => {
+		expect(child(['a'], 'b.txt')).toEqual(['a', 'b.txt']);
+		for (const name of ['..', '.', 'CON', 'nul.txt', 'a:b', 'a.', 'a\\b', 'a/b', '*', ''])
+			expect([name, child(['a'], name)]).toEqual([name, 52]);
+		expect(child(['x'.repeat(250)], 'y'.repeat(10))).toBe(52);
+	});
+
+	it('hides listed names a platform must not receive', () => {
+		expect(isValidName('report.txt')).toBe(true);
+		for (const name of ['CON', 'a:b', 'trail.', '..', 'a\\b', 'x'.repeat(256)])
+			expect([name, isValidName(name)]).toEqual([name, false]);
 	});
 });
 

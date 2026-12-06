@@ -122,6 +122,8 @@ class Interpreter implements VbaProgram {
 
 	dispose(): void {
 		this.scheduler.disposed = true;
+		// File work in progress stops at its next platform call; what is open is written back.
+		this.core.session.files.endWork();
 		try {
 			const r = this.core.reset();
 			if (r instanceof Promise) r.catch(() => undefined);

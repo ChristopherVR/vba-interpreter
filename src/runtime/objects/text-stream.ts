@@ -3,7 +3,8 @@
 // open file of the session's table (no number), so it is written back with the others and Kill or
 // Name see it open. Behaviour captured from Excel (the file_fso_text case).
 import { VbaRuntimeError } from '../errors';
-import { decodeAnsi, encodeAnsi, type OpenFile } from '../files/table';
+import { denying } from '../files/changes';
+import { decodeAnsi, encodeAnsi, type OpenFile } from '../files/open-file';
 import { hostClass } from '../host-class';
 import type { MaybePromise, VbaObject } from '../host';
 import { checkStringLength } from '../limits';
@@ -11,7 +12,7 @@ import type { VbaFilePath } from '../platform';
 import type { VbaSession } from '../session';
 import { toLng, toStr } from '../coerce';
 import { EMPTY, vBool, vLng, vStr, given, type Value } from '../value';
-import { andThen } from '../files/table';
+import { andThen } from '../files/work';
 
 /** `IOMode`: ForReading 1, ForWriting 2, ForAppending 8. */
 export type IoMode = 1 | 2 | 8;
@@ -147,19 +148,6 @@ const makeStream = hostClass<StreamState>({
 	},
 });
 
-/** Runs `work`, turning error 75 into 70 (Permission denied), as the Scripting objects report it. */
-export function permissionDenied<T>(work: () => MaybePromise<T>): MaybePromise<T> {
-	const map = (e: unknown): never => {
-		throw e instanceof VbaRuntimeError && e.number === 75 ? new VbaRuntimeError(70) : e;
-	};
-	try {
-		const r = work();
-		return r instanceof Promise ? r.catch(map) : r;
-	} catch (e) {
-		return map(e);
-	}
-}
-
 /**
  * Opens `path` as a TextStream. `format`: 0 ANSI, -1 Unicode (UTF-16 LE; a new file starts with
  * its byte order mark), -2 the system default (ANSI). Error 53 when reading a missing file that
@@ -174,12 +162,11 @@ export function openTextStream(
 ): MaybePromise<VbaObject> {
 	const t = s.files;
 	const unicode = format === -1;
-	const fs = t.fs('OpenTextFile');
-	return andThen(fs.stat(path), (stat) => {
+	return andThen(t.work('OpenTextFile').stat(path), (stat) => {
 		if (stat?.kind === 'directory') throw new VbaRuntimeError(70);
 		if (!stat && (mode === 1 || !create)) throw new VbaRuntimeError(53);
 		const fileMode = mode === 1 ? 'Input' : mode === 2 ? 'Output' : 'Append';
-		const loaded = permissionDenied(() => t.load(path, fileMode, null, null, 0, 70));
+		const loaded = denying(70, () => t.load(path, fileMode, null, null, 0, 70));
 		return andThen(loaded, (file) => {
 			t.streams.add(file);
 			const st: StreamState = {

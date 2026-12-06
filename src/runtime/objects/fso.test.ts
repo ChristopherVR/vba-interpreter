@@ -3,7 +3,9 @@
 import { describe, expect, it } from 'vitest';
 import { MemoryFileSystem, browserPlatform } from '../../browser/index';
 import { createInterpreter } from '../../interp/program';
+import { isValidName } from '../files/paths';
 import { hostClass } from '../host-class';
+import type { VbaFilePath } from '../platform';
 import { vStr } from '../value';
 import {
 	baseNameOf,
@@ -85,6 +87,55 @@ describe('FileSystemObject in the sandbox', () => {
 			platform,
 		);
 		expect(out).toEqual(['hiFileSystemObject']);
+	});
+});
+
+describe('names a program gives a Folder object', () => {
+	it('reach the platform only as checked paths under its root', async () => {
+		const files = new MemoryFileSystem({ files: { 'sub\\keep.txt': 'k' } });
+		const seen: VbaFilePath[] = [];
+		const recording = new Proxy(files, {
+			get(target, key, receiver) {
+				const value = Reflect.get(target, key, receiver);
+				if (typeof value !== 'function') return value;
+				return (...args: unknown[]) => {
+					for (const a of args) if (Array.isArray(a)) seen.push(a as VbaFilePath);
+					return value.apply(target, args);
+				};
+			},
+		});
+		const names = [
+			'..\\escape.txt',
+			'x\\..\\..\\..\\up.txt',
+			'CON',
+			'a.txt:ads',
+			'trail.',
+			'*?',
+			'C:\\abs.txt',
+			'\\\\server\\share\\x',
+			'D:\\other.txt',
+		];
+		const { out } = await run(
+			[
+				'  On Error Resume Next',
+				'  Dim fo: Set fo = fso.GetFolder("sub")',
+				...names.flatMap((n) => [
+					`  Err.Clear: fo.CreateTextFile("${n}").Close: Debug.Print Err.Number`,
+					`  Err.Clear: fo.SubFolders.Add "${n}F": Debug.Print Err.Number`,
+				]),
+			],
+			browserPlatform({ files: recording }),
+		);
+		expect(out.map(Number)).toEqual([
+			0, 0, 76, 76, 52, 0, 52, 52, 52, 0, 52, 52, 0, 0, 52, 52, 68, 68,
+		]);
+		for (const path of seen)
+			for (const name of path) expect([name, isValidName(name)]).toEqual([name, true]);
+		expect(Object.keys(files.snapshot()).sort()).toEqual([
+			'abs.txt',
+			'escape.txt',
+			'sub\\keep.txt',
+		]);
 	});
 });
 

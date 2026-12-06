@@ -2,8 +2,7 @@
 // table per session. An open file's bytes live here; they are read when the file is opened and
 // written back on `Close`, at the end of a run and on `Reset`/`End`, so the statements between are
 // synchronous and only opening, closing and folder operations wait on the platform.
-import { ansiChar, ansiCode } from '../ansi';
-import { VbaRuntimeError, notSupported } from '../errors';
+import { VbaRuntimeError, notSupported, raise } from '../errors';
 import type { MaybePromise } from '../host';
 import {
 	DEFAULT_FILE_LIMITS,
@@ -11,113 +10,12 @@ import {
 	type VbaFilePath,
 	type VbaFileSystem,
 } from '../platform';
+import { BufferBudget, OpenFile, type FileMode } from './open-file';
 import { resolvePath, samePath } from './paths';
+import { andThen, FileWork, type WorkScope } from './work';
 
-export type FileMode = 'Input' | 'Output' | 'Append' | 'Binary' | 'Random';
-
-/** `FileAttr(n, 1)`: the mode as a number. */
-export const MODE_NUMBER: Readonly<Record<FileMode, number>> = {
-	Input: 1,
-	Output: 2,
-	Random: 4,
-	Append: 8,
-	Binary: 32,
-};
-
-/** One open file: its bytes, the position and what the statements on it need to remember. */
-export class OpenFile {
-	bytes: Uint8Array;
-	size: number;
-	/** 0-based byte position of the next read or write. */
-	pos = 0;
-	dirty = false;
-	/** The output column, for `Print #` zones and `Tab` (0-based). */
-	column = 0;
-	/** `Width #n`: 0 is unlimited. */
-	width = 0;
-	/** The last record read or written (Random), for `Loc`. */
-	lastRecord = 0;
-	/** The last byte position read or written (1-based), for `Loc` in Binary. */
-	lastByte = 0;
-	/** Where an Append file was opened: its `Seek` and `Loc` count from there (Excel). */
-	base = 0;
-	/** The last Get read past the end: `EOF` of a Binary or Random file. */
-	pastEnd = false;
-
-	constructor(
-		readonly number: number,
-		readonly path: VbaFilePath,
-		readonly mode: FileMode,
-		readonly canRead: boolean,
-		readonly canWrite: boolean,
-		readonly recordLength: number,
-		data: Uint8Array,
-		private readonly maxBytes: number,
-	) {
-		this.bytes = data;
-		this.size = data.length;
-	}
-
-	/** Sequential files are at the end when nothing is left; Binary and Random after a short Get. */
-	get eof(): boolean {
-		return this.mode === 'Binary' || this.mode === 'Random' ? this.pastEnd : this.pos >= this.size;
-	}
-
-	/** Writes `data` at the position, growing the file (error 61 past the platform's size limit). */
-	writeBytes(data: Uint8Array): void {
-		if (!this.canWrite) throw new VbaRuntimeError(54);
-		const end = this.pos + data.length;
-		if (end > this.maxBytes) throw new VbaRuntimeError(61);
-		if (end > this.bytes.length) {
-			const grown = new Uint8Array(
-				Math.min(this.maxBytes, Math.max(end, this.bytes.length * 2, 256)),
-			);
-			grown.set(this.bytes.subarray(0, this.size));
-			this.bytes = grown;
-		}
-		this.bytes.set(data, this.pos);
-		this.pos = end;
-		this.size = Math.max(this.size, end);
-		this.lastByte = end;
-		this.dirty = true;
-	}
-
-	/** Reads `n` bytes from the position; error 62 (Input past end of file) when fewer remain. */
-	readBytes(n: number): Uint8Array {
-		if (!this.canRead) throw new VbaRuntimeError(54);
-		if (this.pos + n > this.size) throw new VbaRuntimeError(62);
-		const out = this.bytes.slice(this.pos, this.pos + n);
-		this.pos += n;
-		this.lastByte = this.pos;
-		return out;
-	}
-
-	/** Writes text as ANSI bytes, keeping the output column. */
-	writeText(text: string): void {
-		this.writeBytes(encodeAnsi(text));
-		const lastBreak = Math.max(text.lastIndexOf('\n'), text.lastIndexOf('\r'));
-		this.column = lastBreak >= 0 ? text.length - lastBreak - 1 : this.column + text.length;
-	}
-
-	/** The file's content as written. */
-	content(): Uint8Array {
-		return this.bytes.slice(0, this.size);
-	}
-}
-
-/** A string as ANSI (Windows-1252) bytes; characters outside it take their best fit or "?". */
-export function encodeAnsi(text: string): Uint8Array {
-	const out = new Uint8Array(text.length);
-	for (let i = 0; i < text.length; i++) out[i] = ansiCode(text.charCodeAt(i));
-	return out;
-}
-
-/** ANSI bytes as a string. */
-export function decodeAnsi(bytes: Uint8Array): string {
-	let out = '';
-	for (const b of bytes) out += ansiChar(b);
-	return out;
-}
+export { andThen } from './work';
+export { decodeAnsi, encodeAnsi, MODE_NUMBER, OpenFile, type FileMode } from './open-file';
 
 /** What `Open` was asked for, after its expressions are evaluated. */
 export interface OpenRequest {
@@ -137,9 +35,17 @@ export class FileTable {
 	/** Files open through objects (TextStream), without a number. */
 	readonly streams = new Set<OpenFile>();
 	readonly limits: VbaFileLimits;
+	/** The bytes the open files hold, against `maxOpenBytes`. */
+	private readonly buffers: BufferBudget;
+	private scope: WorkScope = { ended: false };
 
-	constructor(private readonly system: VbaFileSystem | undefined) {
+	constructor(
+		private readonly system: VbaFileSystem | undefined,
+		/** Throws when the run in progress is out of time or cancelled (the session's meter). */
+		private readonly poll?: () => void,
+	) {
 		this.limits = { ...DEFAULT_FILE_LIMITS, ...system?.limits };
+		this.buffers = new BufferBudget(this.limits.maxOpenBytes);
 	}
 
 	/** The platform's file system, or error 445 naming the statement when there is none. */
@@ -148,12 +54,36 @@ export class FileTable {
 		return this.system;
 	}
 
+	/**
+	 * The platform as one operation uses it: every call checked against the run that started it
+	 * (error 445 naming the statement when there is no file system).
+	 */
+	work(what: string): FileWork {
+		return new FileWork(this.fs(what), this.scope, this.poll);
+	}
+
+	/** {@link work} for a change: `denied` (75, or 70 for the Scripting objects) when read-only. */
+	change(what: string, denied: number): FileWork {
+		return this.work(what).changing(denied);
+	}
+
+	/**
+	 * Ends the file work of the run in progress: an executor calls it when a run ends and when
+	 * its program is disposed, so an operation still waiting on the platform stops at its next
+	 * call instead of going on after the run.
+	 */
+	endWork(): void {
+		this.scope.ended = true;
+		this.scope = { ended: false };
+	}
+
 	get drive(): string {
 		return this.system?.drive ?? 'C';
 	}
 
-	resolve(text: string, wildcards = false): VbaFilePath {
-		return resolvePath(text, { drive: this.drive, cwd: this.cwd, wildcards });
+	/** A path as the program wrote it, from the current folder (or from `base`). */
+	resolve(text: string, wildcards = false, base: VbaFilePath = this.cwd): VbaFilePath {
+		return resolvePath(text, { drive: this.drive, cwd: base, wildcards });
 	}
 
 	/** The open file `n`; error 52 (Bad file name or number) when it is not open. */
@@ -204,7 +134,7 @@ export class FileTable {
 		number: number,
 		conflict: number,
 	): MaybePromise<OpenFile> {
-		const fs = this.fs('Open');
+		const fs = this.work('Open');
 		if (this.files.size + this.streams.size >= this.limits.maxOpenFiles)
 			throw new VbaRuntimeError(67);
 		if (path.length === 0) throw new VbaRuntimeError(75);
@@ -224,6 +154,8 @@ export class FileTable {
 		if (canWrite && !fs.writable) throw new VbaRuntimeError(75);
 		const length = recordLength ?? (req.mode === 'Random' ? 128 : 0);
 		const start = (data: Uint8Array): OpenFile => {
+			// The bytes read count against the open files' budget (error 7 past it).
+			if (!this.buffers.take(data.length)) raise(7);
 			const f = new OpenFile(
 				number,
 				path,
@@ -233,6 +165,7 @@ export class FileTable {
 				length,
 				data,
 				this.limits.maxFileBytes,
+				this.buffers,
 			);
 			if (req.mode === 'Append') f.pos = f.base = f.size;
 			return f;
@@ -240,6 +173,7 @@ export class FileTable {
 		return andThen(fs.stat(path), (stat) => {
 			if (stat?.kind === 'directory') throw new VbaRuntimeError(75);
 			if (stat && stat.size > this.limits.maxFileBytes) throw new VbaRuntimeError(7);
+			if (stat && this.buffers.used + stat.size > this.buffers.max) raise(7);
 			if (req.mode === 'Output' || !stat) {
 				if (!canWrite) throw new VbaRuntimeError(53);
 				if (stat?.readOnly) throw new VbaRuntimeError(75);
@@ -262,7 +196,7 @@ export class FileTable {
 						return f ? [f] : [];
 					});
 		for (const f of list) this.files.delete(f.number);
-		return this.writeBack(list);
+		return this.writeBack(list, true);
 	}
 
 	/** Writes every changed open file back, keeping them open (end of a run). */
@@ -273,7 +207,7 @@ export class FileTable {
 	/** Closes a TextStream's file. */
 	closeStream(f: OpenFile): MaybePromise<void> {
 		if (!this.streams.delete(f)) return undefined;
-		return this.writeBack([f]);
+		return this.writeBack([f], true);
 	}
 
 	/** `Reset`, `End` and the VBE's Reset: closes every file, streams included. */
@@ -281,27 +215,30 @@ export class FileTable {
 		this.dirRest = null;
 		const streams = [...this.streams];
 		this.streams.clear();
-		return andThen(this.close(null), () => this.writeBack(streams));
+		return andThen(this.close(null), () => this.writeBack(streams, true));
 	}
 
-	private writeBack(list: readonly OpenFile[]): MaybePromise<void> {
+	/**
+	 * Writes the changed files back; `closing` gives their bytes back to the budget too. Not
+	 * held to the run's time limit (a run out of time still leaves its files written), only to
+	 * the run having ended.
+	 */
+	private writeBack(list: readonly OpenFile[], closing = false): MaybePromise<void> {
 		const dirty = list.filter((f) => f.dirty);
-		if (dirty.length === 0) return undefined;
-		const fs = this.fs('Close');
-		const next = (i: number): MaybePromise<void> => {
-			const f = dirty[i];
-			if (!f) return undefined;
-			f.dirty = false;
-			return andThen(fs.write(f.path, f.content()), () => next(i + 1));
-		};
-		return next(0);
+		const done = closing ? () => list.forEach((f) => f.release()) : () => undefined;
+		if (dirty.length === 0 || !this.system) return done();
+		const w = new FileWork(this.system, this.scope, undefined);
+		let written: MaybePromise<void>;
+		try {
+			written = w.each(dirty, (f) => {
+				f.dirty = false;
+				return w.write(f.path, f.content());
+			});
+		} catch (e) {
+			done();
+			throw e;
+		}
+		if (!(written instanceof Promise)) return done();
+		return written.finally(done);
 	}
-}
-
-/** Applies `f` now, or when `x` settles (not named `then`: a module exporting `then` is a thenable). */
-export function andThen<T, R>(
-	x: MaybePromise<T>,
-	f: (value: T) => MaybePromise<R>,
-): MaybePromise<R> {
-	return x instanceof Promise ? x.then(f) : f(x);
 }

@@ -23,6 +23,11 @@ export interface VbaFileStat {
 	readonly hidden?: boolean;
 	/** The archive flag of a file (`GetAttr` 32); absent means set, as on a new file. */
 	readonly archive?: boolean;
+	/**
+	 * What the entry is whatever name reaches it (a device and inode number), when names can
+	 * alias (8.3 short names, other casings): lets the runtime refuse to copy a folder into itself.
+	 */
+	readonly id?: string;
 }
 
 /** The flags `SetAttr` sets. */
@@ -44,11 +49,17 @@ export interface VbaFileLimits {
 	readonly maxFileBytes: number;
 	/** Most files open at once (default 64; VBA itself allows 511). */
 	readonly maxOpenFiles: number;
+	/**
+	 * Most bytes all open files together may hold in memory (default 64 MiB): opening past it
+	 * raises 7 (Out of memory), writing past it 61 (Disk full).
+	 */
+	readonly maxOpenBytes: number;
 }
 
 export const DEFAULT_FILE_LIMITS: VbaFileLimits = Object.freeze({
 	maxFileBytes: 16 * 1024 * 1024,
 	maxOpenFiles: 64,
+	maxOpenBytes: 64 * 1024 * 1024,
 });
 
 /**
