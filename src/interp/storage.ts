@@ -15,6 +15,8 @@ import {
 	vStr,
 	vUdt,
 	VT,
+	letPlaceOf,
+	type LetPlace,
 	type Ref,
 	type Udt,
 	type UdtType,
@@ -226,12 +228,14 @@ export class AutoNewArray extends VbaArray {
 }
 
 /**
- * Whether a place is declared as an object (a Let assigns its object's default member): an object
- * variable, an element of an object array or an object field of a UDT.
+ * How a place takes a Let (runtime `letInto`): an object variable, element or UDT field assigns
+ * its object's default member, a Variant one keeps an object's default member read once, any other
+ * converts.
  */
-export function holdsObject(ref: Ref): boolean {
-	if (ref instanceof ObjectCell) return true;
-	if (ref instanceof ElementRef) return ref.array.elemVt === VT.Object;
-	if (ref instanceof FieldRef) return ref.udt.type.fields[ref.index]?.vt === VT.Object;
-	return false;
+export function letPlaceOfRef(ref: Ref): LetPlace {
+	if (ref instanceof ObjectCell) return 'object';
+	if (ref instanceof VariantCell) return 'variant';
+	if (ref instanceof ElementRef) return letPlaceOf(ref.array.elemVt);
+	if (ref instanceof FieldRef) return letPlaceOf(ref.udt.type.fields[ref.index]?.vt ?? VT.Variant);
+	return 'typed';
 }

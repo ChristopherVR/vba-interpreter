@@ -10,6 +10,7 @@ import {
 	letMember,
 	toLng,
 	vObj,
+	type LetPlace,
 	type LetPort,
 	type NamedArgs,
 	type Ref,
@@ -24,7 +25,7 @@ import type { RunContext } from '../run-context';
 import { ClassInstance, type Access } from './class-instance';
 import { InterfaceView } from './interface-view';
 import { escape } from './lifetime';
-import { ElementRef, holdsObject } from '../storage';
+import { ElementRef, letPlaceOfRef } from '../storage';
 
 /** The object a value holds: error 91 for Nothing, 424 for a value that is not an object. */
 export function objectOf(v: Value): VbaObject {
@@ -96,21 +97,20 @@ function letPort(run: RunContext, named: NamedArgs | undefined): LetPort<Ref | n
 }
 
 /**
- * `place = value` ([MS-VBAL] 5.4.3.8): through the default member of the object a place declared
- * as an object holds, else the value's default member read once, stored at the place's own type.
- * `objectTyped` defaults to what the place itself says (an object variable, element or field).
+ * `place = value` ([MS-VBAL] 5.4.3.8) by the runtime's rules for the kind of place (`letInto`),
+ * which defaults to what the place itself says (an object variable, element or field).
  */
 export function letRef(
 	place: Ref,
 	value: Value,
 	run: RunContext,
-	objectTyped = holdsObject(place),
+	kind: LetPlace = letPlaceOfRef(place),
 ): MaybeValue {
-	if (!objectTyped && value.vt !== 9) {
+	if (kind !== 'object' && value.vt !== 9) {
 		place.set(value);
 		return EMPTY_RESULT;
 	}
-	return done(letInto(place, objectTyped, value, letPort(run, undefined)));
+	return done(letInto(place, kind, value, letPort(run, undefined)));
 }
 
 /** `obj.[_NewEnum]`: an object that enumerates what `obj` enumerates. */

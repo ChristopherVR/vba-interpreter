@@ -5,7 +5,7 @@ import { collectionObject } from './collection';
 import { VbaRuntimeError } from './errors';
 import type { VbaObject } from './host';
 import { hostClass } from './host-class';
-import { hostLet, letDefault, letInto, letMember, letValue } from './let-member';
+import { hostLet, letDefault, letInto, letMember, letPlaceOf, letValue } from './let-member';
 import { cell } from './ref';
 import { NOTHING, VT, vLng, vStr, type Value } from './value';
 
@@ -59,20 +59,39 @@ describe('letValue', () => {
 });
 
 describe('letInto and letDefault', () => {
-	it('stores the value read once in a place that is not an object', () => {
+	it('keeps the value read once in a Variant, and converts it in a typed place', () => {
 		const leaf = obj(Leaf({ value: vLng(42) }));
 		const v = cell();
-		void letInto(v, false, obj(Wrap({ inner: leaf })));
+		void letInto(v, 'variant', obj(Wrap({ inner: leaf })));
 		expect(v.get()).toBe(leaf);
 		const s = cell(vStr(''), VT.String);
-		void letInto(s, false, obj(Wrap({ inner: leaf })));
+		void letInto(s, 'typed', obj(Wrap({ inner: leaf })));
 		expect(s.get()).toEqual(vStr('42'));
+		expect([letPlaceOf(VT.Object), letPlaceOf(VT.Variant), letPlaceOf(VT.Long)]).toEqual([
+			'object',
+			'variant',
+			'typed',
+		]);
+	});
+
+	it('awaits a default member that answers later before a typed place converts', async () => {
+		const later: VbaObject = {
+			...hostClass<null>({
+				name: 'Later',
+				defaultMember: 'Value',
+				members: { Value: { get: async () => vLng(8) } },
+			})(null),
+			async: true,
+		};
+		const s = cell(vStr(''), VT.String);
+		await letInto(s, 'typed', obj(Wrap({ inner: obj(later) })));
+		expect(s.get()).toEqual(vStr('8'));
 	});
 
 	it("gives an object place's default member the value as it is", () => {
 		const target = Leaf({ value: vLng(0) });
 		const wrap = obj(Wrap({ inner: obj(Leaf({ value: vLng(1) })) }));
-		void letInto(cell(obj(target)), true, wrap);
+		void letInto(cell(obj(target)), 'object', wrap);
 		expect(target.get('', [])).toBe(wrap);
 		expect(failure(() => letDefault(NOTHING, vLng(1)))).toBe(91);
 		expect(failure(() => letDefault(vLng(1), vLng(1)))).toBe(424);

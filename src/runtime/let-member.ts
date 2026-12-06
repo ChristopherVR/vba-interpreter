@@ -15,8 +15,19 @@
 import { VbaRuntimeError } from './errors';
 import type { MaybePromise, VbaObject } from './host';
 import type { Ref } from './ref';
-import { MAX_DEFAULT_DEPTH } from './scalar';
-import type { Value } from './value';
+import { MAX_DEFAULT_DEPTH, resolveDefaultMaybe } from './scalar';
+import { VT, type Value } from './value';
+
+/**
+ * How a place takes a Let: declared as an object (its object's default member is assigned), as a
+ * Variant (it keeps an object's default member read once), or as any other type (it converts the
+ * value to its simple value).
+ */
+export type LetPlace = 'object' | 'variant' | 'typed';
+
+/** The {@link LetPlace} of a declared `VT.*` type. */
+export const letPlaceOf = (vt: number): LetPlace =>
+	vt === VT.Object ? 'object' : vt === VT.Variant ? 'variant' : 'typed';
 
 /**
  * How `letMember` reaches an object's members. Executors whose own objects take something other
@@ -117,17 +128,22 @@ export function letDefault<A = Value>(
 }
 
 /**
- * A Let into a place: through the default member of its object when the place is declared as an
- * object (`objectTyped`), else its {@link letValue}, which the place converts to its own type.
+ * A Let into a place of the given kind: through the default member of its object, the value's
+ * {@link letValue}, or its simple value (default members that answer later are awaited, so the
+ * place's own conversion never meets one).
  */
 export function letInto<A = Value>(
 	place: Ref,
-	objectTyped: boolean,
+	kind: LetPlace,
 	value: Value,
 	port?: LetPort<A>,
 ): MaybePromise<void> {
-	if (objectTyped) return letDefault<A>(place.get(), value, port);
-	const v = letValue(value);
+	if (kind === 'object') return letDefault<A>(place.get(), value, port);
+	if (value.vt !== 9) {
+		place.set(value);
+		return undefined;
+	}
+	const v = kind === 'variant' ? letValue(value) : resolveDefaultMaybe(value);
 	if (v instanceof Promise)
 		return v.then((x) => {
 			place.set(x);

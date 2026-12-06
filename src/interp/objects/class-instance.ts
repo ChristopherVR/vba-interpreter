@@ -4,6 +4,7 @@
 import {
 	MISSING,
 	letDefault,
+	letInto,
 	letValue,
 	scalar,
 	toLng,
@@ -19,7 +20,7 @@ import { PropertyGroup, type BoundModule, type BoundProcedure } from '../../sema
 import { andThen, type MaybePromise, type MaybeValue } from '../async';
 import type { RunContext } from '../run-context';
 import type { Services } from '../services';
-import { holdsObject, TempCell } from '../storage';
+import { letPlaceOfRef, TempCell } from '../storage';
 import { counted, type Counted } from './lifetime';
 
 export type Access = 'get' | 'let' | 'set' | 'call';
@@ -209,17 +210,14 @@ export class ClassInstance implements VbaObject, Counted {
 }
 
 /**
- * `obj.Field = value`: a field takes the value's default member read once (as a Property Let
- * would), and an object field passes that on to its own object's default member.
+ * `obj.Field = value`: a field takes the value as a variable would, except that an object field
+ * passes the value's default member read once on to its own object's default member (Office calls
+ * the field's Let with that value).
  */
 function letField(ref: Ref, value: Value): MaybeValue {
-	return andThen(letValue(value), (v): MaybeValue => {
-		if (!holdsObject(ref)) {
-			ref.set(v);
-			return EMPTY;
-		}
-		return andThen(letDefault(ref.get(), v), () => EMPTY);
-	});
+	const kind = letPlaceOfRef(ref);
+	if (kind !== 'object') return andThen(letInto(ref, kind, value), () => EMPTY);
+	return andThen(letValue(value), (v) => andThen(letDefault(ref.get(), v), () => EMPTY));
 }
 
 /** Places positional and named arguments (and a Let/Set value) on a procedure's parameters. */

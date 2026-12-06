@@ -3,8 +3,15 @@
 // at run time. Let follows the rules of the place it stores to (runtime/let-member.ts), Set
 // requires an object.
 import type { Expression, DictionaryAccess, MemberAccess } from '../../lang/index';
-import { EMPTY, VbaRuntimeError, vStr, type Ref, type Value } from '../../runtime/index';
-import type { VariableSymbol, ParamSymbol } from '../../semantic/index';
+import {
+	EMPTY,
+	VbaRuntimeError,
+	vStr,
+	type LetPlace,
+	type Ref,
+	type Value,
+} from '../../runtime/index';
+import { isVariant, type VariableSymbol, type ParamSymbol } from '../../semantic/index';
 import type { MaybeValue } from '../async';
 import type { Frame } from '../frame';
 import { letRef, member, objectOf } from '../objects/members';
@@ -57,11 +64,12 @@ function variableStore(
 ): Eval {
 	const ref = variableRef(x.ctx, sym);
 	if (kind === 'let') {
-		const objectTyped = sym.type.kind === 'object';
+		const kind: LetPlace =
+			sym.type.kind === 'object' ? 'object' : isVariant(sym.type) ? 'variant' : 'typed';
 		return (f) => {
 			const v = value(f);
-			if (v instanceof Promise) return v.then((val) => letRef(ref(f), val, f.run, objectTyped));
-			return letRef(ref(f), v, f.run, objectTyped);
+			if (v instanceof Promise) return v.then((val) => letRef(ref(f), val, f.run, kind));
+			return letRef(ref(f), v, f.run, kind);
 		};
 	}
 	return (f) => {
