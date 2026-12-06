@@ -48,7 +48,7 @@
 		"registry": "https://registry.npmjs.org/"
 	},
 	"scripts": {
-		"build": "node scripts/clean.mjs && tsdown",
+		"build": "node scripts/clean.mjs && tsdown --config-loader native",
 		"typecheck": "tsc -p tsconfig.json --noEmit",
 		"test": "vitest run",
 		"test:package": "node scripts/package-smoke.mjs",
