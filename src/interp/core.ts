@@ -29,19 +29,22 @@ import type {
 	StaticType,
 	UdtSymbol,
 } from '../semantic/index';
-import { andThen, type MaybeValue } from './async';
+import { andThen, type MaybePromise, type MaybeValue } from './async';
 import type { CompiledProcedure } from './compile/types';
 import { execute } from './executor';
 import { Frame } from './frame';
 import { LibraryDispatch } from './library';
-import { LimitGuard } from './limits';
+import { LimitGuard, type CancelSources } from '../exec/limit-guard';
 import { ModuleRuntime } from './module-runtime';
 import { ModuleState } from './module-state';
 import { ClassInstance } from './objects/class-instance';
 import { InterfaceView } from './objects/interface-view';
 import { defaultInterface, release } from './objects/lifetime';
 import { debugObject, errObject } from './objects/library-objects';
-import { RunContext } from './run-context';
+import { RunContext, type Terminable } from './run-context';
+import { RunScheduler } from './scheduler';
+import type { CompileGate } from './compile-gate';
+import { VbaCompileError } from '../exec/outcome';
 import type { HostScope, Services } from './services';
 import { TempCell, VariantCell } from './storage';
 import type { VbaExecLimits } from '../exec/contract';
@@ -50,8 +53,11 @@ export class InterpreterCore implements Services {
 	readonly library = new LibraryDispatch();
 	readonly err: VbaObject;
 	readonly debug: VbaObject;
-	/** The run in progress (runs are serialised by the program). */
+	/** The run in progress (runs are serialised by the scheduler). */
 	current: RunContext | null = null;
+	readonly scheduler: RunScheduler;
+	/** Connected WithEvents variables, disconnected by `End`, Reset and dispose. */
+	readonly connections = new Set<{ detach(): void }>();
 	private readonly runtimes = new Map<BoundModule, ModuleRuntime>();
 	private readonly states = new Map<BoundModule, ModuleState>();
 	private readonly code = new Map<BoundProcedure, CompiledProcedure>();
@@ -65,7 +71,10 @@ export class InterpreterCore implements Services {
 		readonly session: VbaSession,
 		readonly host: HostScope,
 		private readonly limits: VbaExecLimits,
+		cancel: CancelSources = {},
+		private readonly gate: CompileGate | null = null,
 	) {
+		this.scheduler = new RunScheduler(this, cancel);
 		this.err = errObject(session);
 		this.debug = debugObject(session);
 	}
@@ -93,8 +102,13 @@ export class InterpreterCore implements Services {
 		for (const m of this.program.modules) if (!m.perInstance) this.moduleState(m).ensure();
 	}
 
-	/** `End`: every module variable and Static local back to its initial value. */
-	resetModules(): void {
+	/**
+	 * `End` and the VBE's Reset: every module variable and Static local back to its initial value,
+	 * default instances dropped, WithEvents disconnected. No Class_Terminate runs.
+	 */
+	reset(): void {
+		for (const c of [...this.connections]) c.detach();
+		this.connections.clear();
 		for (const s of this.states.values()) s.reset();
 		this.defaults.clear();
 	}
@@ -108,12 +122,26 @@ export class InterpreterCore implements Services {
 		return c;
 	}
 
-	newRun(signal?: AbortSignal): RunContext {
-		return new RunContext(this.session, new LimitGuard(this.limits, signal), this);
+	newRun(cancel: CancelSources = {}): RunContext {
+		return new RunContext(this.session, new LimitGuard(this.limits, cancel), this);
 	}
 
 	activeRun(): RunContext {
 		return this.current ?? this.newRun();
+	}
+
+	enter<T>(work: (run: RunContext) => MaybePromise<T>, halted: T): MaybePromise<T> {
+		return this.scheduler.enter(work, halted);
+	}
+
+	lastReleased(o: Terminable): void {
+		if (this.current) {
+			this.current.queue(o);
+			return;
+		}
+		// The host dropped the last reference outside a run: Class_Terminate runs as a callback.
+		const r = this.scheduler.enter((run) => run.queue(o), undefined);
+		if (r instanceof Promise) r.catch(() => undefined);
 	}
 
 	invoke(
@@ -123,6 +151,8 @@ export class InterpreterCore implements Services {
 		instance: ClassInstance | null,
 		run: RunContext,
 	): MaybeValue {
+		const broken = this.gate?.moduleError(p.module);
+		if (broken) throw new VbaCompileError(broken);
 		const code = this.compiled(p);
 		run.guard.enter();
 		const n = p.params.length;
@@ -311,7 +341,7 @@ export class InterpreterCore implements Services {
 			if (instance.module === target) return vObj(instance);
 			if (!instance.module.implements.includes(target)) throw new VbaRuntimeError(13);
 			if (o instanceof InterfaceView && o.iface === target) return v;
-			return vObj(new InterfaceView(instance, target, () => this.activeRun()));
+			return vObj(new InterfaceView(instance, target));
 		};
 	}
 }

@@ -74,18 +74,18 @@ const vStrOf = (v: Value, s: VbaSession): Value => runtime.vStr(runtime.toStr(sc
 
 export class LibraryDispatch {
 	private readonly cache = new Map<string, LibraryCall>();
-
-	compile(entry: LibraryFunction, module: BoundModule): LibraryCall {
-		const key = `${module.name}\u0000${entry.name}`;
+	/** `typed`: a conversion whose argument has a static type (the invocation's `typedArgument`). */
+	compile(entry: LibraryFunction, module: BoundModule, typed = false): LibraryCall {
+		const key = `${module.name}\u0000${entry.name}\u0000${typed}`;
 		let call = this.cache.get(key);
 		if (!call) {
-			call = this.build(entry, module);
+			call = this.build(entry, module, typed);
 			this.cache.set(key, call);
 		}
 		return call;
 	}
 
-	private build(entry: LibraryFunction, module: BoundModule): LibraryCall {
+	private build(entry: LibraryFunction, module: BoundModule, typed: boolean): LibraryCall {
 		if (entry.convention === 'special') return special(entry, module);
 		const fn = entry.runtime ? exports[entry.runtime] : undefined;
 		if (typeof fn !== 'function')
@@ -104,6 +104,8 @@ export class LibraryDispatch {
 		switch (entry.convention) {
 			case 'env':
 				return (args, _rest, fr) => result(f(...pad(args), fr.session));
+			case 'conversion':
+				return (args, _rest, fr) => result(f(args[0], fr.session, typed));
 			case 'compare':
 				return (args, _rest, fr) => result(f(...pad(args), compareText, fr.session));
 			case 'session':

@@ -43,8 +43,10 @@ describe('interop', () => {
 		expect(o.typeName()).toBe('Counter');
 		await o.call('Add', [vLng(5)]);
 		expect(await o.get('Total', [])).toEqual(vLng(7));
+		// Outside a run the call is a callback run of its own; its failure carries the result.
 		await expect(Promise.resolve().then(() => o.get('Nope', []))).rejects.toMatchObject({
-			number: 438,
+			name: 'VbaCallbackFailure',
+			result: { status: 'runtime', error: { number: 438 } },
 		});
 	});
 

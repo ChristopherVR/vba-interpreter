@@ -13,22 +13,27 @@ export class WithEventsCell extends ObjectCell {
 	constructor(
 		cast: (v: Value) => Value,
 		private readonly sink: EventSink,
+		/** Every connected WithEvents variable of the program, for `End`, Reset and dispose. */
+		private readonly connections: Set<{ detach(): void }>,
 	) {
 		super(cast);
 	}
 
 	override set(v: Value): void {
 		super.set(v);
-		this.disconnect?.();
-		this.disconnect = null;
+		this.detach();
 		const o = this.value.v;
-		if (o && o.connect) this.disconnect = o.connect(this.sink);
+		if (o && o.connect) {
+			this.disconnect = o.connect(this.sink);
+			this.connections.add(this);
+		}
 	}
 
-	/** Disconnects without changing the value (when the program is disposed). */
+	/** Disconnects without changing the value. */
 	detach(): void {
 		this.disconnect?.();
 		this.disconnect = null;
+		this.connections.delete(this);
 	}
 }
 
@@ -43,7 +48,10 @@ export function handlerSink(
 			const h = handlers.get(event.toLowerCase());
 			if (!h) return undefined;
 			const params = args.slice(0, h.params.length);
-			return andThen(services.invoke(h, params, [], owner, services.activeRun()), () => undefined);
+			return services.enter(
+				(run) => andThen(services.invoke(h, params, [], owner, run), () => undefined),
+				undefined,
+			);
 		},
 	};
 }

@@ -4,7 +4,6 @@
 import type { NamedArgs, Value, VbaObject, VObj } from '../../runtime/index';
 import type { BoundModule } from '../../semantic/index';
 import { andThen, type MaybePromise, type MaybeValue } from '../async';
-import { TempCell } from '../storage';
 import type { ClassInstance } from './class-instance';
 import { VIEW, counted, type Counted } from './lifetime';
 
@@ -12,7 +11,6 @@ export class InterfaceView implements VbaObject, Counted {
 	constructor(
 		readonly instance: ClassInstance,
 		readonly iface: BoundModule,
-		private readonly activeRun: () => import('../run-context').RunContext,
 	) {
 		counted(this);
 		(this as unknown as Record<symbol, unknown>)[VIEW] = instance;
@@ -33,53 +31,21 @@ export class InterfaceView implements VbaObject, Counted {
 	}
 
 	get(name: string, args: readonly Value[], named?: NamedArgs): MaybeValue {
-		return this.instance.dispatch(
-			this.member(name),
-			'get',
-			args.map((a) => new TempCell(a)),
-			named,
-			undefined,
-			this.activeRun(),
-			true,
-		);
+		return this.instance.external(this.member(name), 'get', args, named, undefined, true);
 	}
 
 	let(name: string, args: readonly Value[], value: Value): MaybePromise<void> {
-		const r = this.instance.dispatch(
-			this.member(name),
-			'let',
-			args.map((a) => new TempCell(a)),
-			undefined,
-			value,
-			this.activeRun(),
-			true,
-		);
+		const r = this.instance.external(this.member(name), 'let', args, undefined, value, true);
 		return andThen(r, () => undefined);
 	}
 
 	set(name: string, args: readonly Value[], value: VObj): MaybePromise<void> {
-		const r = this.instance.dispatch(
-			this.member(name),
-			'set',
-			args.map((a) => new TempCell(a)),
-			undefined,
-			value,
-			this.activeRun(),
-			true,
-		);
+		const r = this.instance.external(this.member(name), 'set', args, undefined, value, true);
 		return andThen(r, () => undefined);
 	}
 
 	call(name: string, args: readonly Value[], named?: NamedArgs): MaybeValue {
-		return this.instance.dispatch(
-			this.member(name),
-			'call',
-			args.map((a) => new TempCell(a)),
-			named,
-			undefined,
-			this.activeRun(),
-			true,
-		);
+		return this.instance.external(this.member(name), 'call', args, named, undefined, true);
 	}
 
 	retain(): void {

@@ -10,12 +10,12 @@ import type {
 	StaticType,
 	UdtSymbol,
 } from '../semantic/index';
-import type { MaybeValue } from './async';
+import type { MaybePromise, MaybeValue } from './async';
 import type { CompiledProcedure } from './compile/types';
 import type { LibraryDispatch } from './library';
 import type { ClassInstance } from './objects/class-instance';
 import type { ModuleState } from './module-state';
-import type { RunContext } from './run-context';
+import type { RunContext, Terminable } from './run-context';
 
 export interface HostScope {
 	/** `options.globals`, by lower-case name. */
@@ -55,6 +55,15 @@ export interface Services {
 	defaultInstance(m: BoundModule, run: RunContext): MaybeValue;
 	/** Converts an object to what a variable of `type` holds (an interface view, or the instance). */
 	castObject(type: StaticType): (v: Value) => Value;
-	/** The run a host's call into a VBA object belongs to (a new one outside any run). */
+	/** The run in progress (compile-time constant evaluation outside a run gets a fresh one). */
 	activeRun(): RunContext;
+	/**
+	 * A host's call into an object of the program: joins the run in progress, or runs as a
+	 * callback run of its own (see `RunScheduler.enter`).
+	 */
+	enter<T>(work: (run: RunContext) => MaybePromise<T>, halted: T): MaybePromise<T>;
+	/** An object's last counted reference went: queue its Class_Terminate. */
+	lastReleased(o: Terminable): void;
+	/** Connected WithEvents variables (`End`, Reset and dispose disconnect them). */
+	readonly connections: Set<{ detach(): void }>;
 }

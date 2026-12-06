@@ -142,6 +142,11 @@ export type Invocation =
 			 * in bytes the call returns (`lenOfType` of the runtime) instead of the text's length.
 			 */
 			readonly typedLength?: number;
+			/**
+			 * A `conversion` (CDate, CLng, ...) whose argument is a literal, a constant or of a declared
+			 * non-Variant type: pass `typed` true to the runtime export (out of range raises 6, not 13).
+			 */
+			readonly typedArgument?: boolean;
 	  }
 	| { readonly kind: 'index'; readonly elementType: StaticType }
 	| { readonly kind: 'dynamic' }

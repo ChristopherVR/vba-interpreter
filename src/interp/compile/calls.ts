@@ -66,7 +66,11 @@ export function invocationValue(
 				const size = lenOfType(inv.typedLength);
 				return () => size;
 			}
-			const call = x.ctx.services.library.compile(inv.entry, x.ctx.module);
+			const call = x.ctx.services.library.compile(
+				inv.entry,
+				x.ctx.module,
+				inv.typedArgument ?? false,
+			);
 			const values = libraryArgs(x, inv.site);
 			return (f) => {
 				const a = values(f);

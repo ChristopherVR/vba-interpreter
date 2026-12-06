@@ -55,3 +55,29 @@ export function typedLengthVt(
 	const t = model.typeOf(argument);
 	return t.kind === 'scalar' && t.vt !== 8 ? t.vt : null;
 }
+
+/**
+ * Whether a conversion's argument has a type known before it runs: a literal, a constant, or an
+ * expression of a declared non-Variant type. Office raises 6 for an out-of-range value of such an
+ * argument (`CDate(3000000)`), 13 for one held in a Variant.
+ */
+export function isStaticallyTyped(model: BoundLookup, e: Expression): boolean {
+	switch (e.kind) {
+		case 'NumberLiteral':
+		case 'StringLiteral':
+		case 'DateLiteral':
+		case 'BooleanLiteral':
+			return true;
+		case 'Paren':
+			return isStaticallyTyped(model, e.expression);
+		case 'Unary':
+			return isStaticallyTyped(model, e.operand);
+		case 'Name': {
+			const k = model.binding(e)?.kind;
+			if (k === 'const' || k === 'enumMember' || k === 'libraryConstant') return true;
+			return !isVariant(model.typeOf(e));
+		}
+		default:
+			return !isVariant(model.typeOf(e));
+	}
+}

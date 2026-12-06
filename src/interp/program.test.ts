@@ -70,7 +70,7 @@ describe('createInterpreter', () => {
 		]);
 		expect((await p.run('Count')).value).toEqual(vLng(1));
 		expect((await p.run('Count')).value).toEqual(vLng(2));
-		expect(await p.run('Quit')).toMatchObject({ ok: true, aborted: 'end' });
+		expect(await p.run('Quit')).toMatchObject({ ok: true, status: 'end' });
 		expect((await p.run('Count')).value).toEqual(vLng(1));
 	});
 
@@ -78,7 +78,7 @@ describe('createInterpreter', () => {
 		const { p, printed } = program([
 			std('Sub Main()\n  Debug.Print 1\n  Stop\n  Debug.Print 2\nEnd Sub\n'),
 		]);
-		expect(await p.run('Main')).toMatchObject({ ok: true, aborted: 'stop' });
+		expect(await p.run('Main')).toMatchObject({ ok: true, status: 'stop' });
 		expect(printed).toEqual([' 1 ']);
 	});
 

@@ -1,13 +1,14 @@
 // Calls and indexes ([MS-VBAL] 5.6.13, 5.4.2.2): decides whether `target(args)` is a procedure
 // call, a library call, an array index, a run-time member or a default member, and matches the
 // arguments of compiled procedures and library functions to their parameters.
-import { typedLengthVt } from '../operands';
+import { isStaticallyTyped, typedLengthVt, type BoundLookup } from '../operands';
 import type { Argument, Expression, Statement } from '../../lang/index';
 import type { ArgumentPassing, Binding, BoundArgument, CallSite, Invocation } from '../bindings';
 import type { LibraryFunction } from '../library/index';
 import type { BoundProcedure, PropertyGroup } from '../procedure';
 import type { ParamSymbol } from '../symbols';
 import { VARIANT, type StaticType } from '../types';
+import type { BindContext } from './context';
 import type { ExpressionBinder } from './expressions';
 import { bindName, bindingType } from './names';
 
@@ -42,15 +43,8 @@ export function bindInvocation(
 	if (invocation.kind === 'call' || invocation.kind === 'library') {
 		bindSite(binder, invocation.site, args);
 		if (invocation.kind === 'call') return invocation.group.reader?.returnType ?? VARIANT;
-		const sized = typedLengthVt(
-			{
-				binding: (e) => ctx.table.bindings.get(e),
-				typeOf: (e) => ctx.table.types.get(e) ?? VARIANT,
-			},
-			invocation.entry.name,
-			invocation.site.params[0]?.expression ?? undefined,
-		);
-		if (sized !== null) ctx.invoke(node, { ...invocation, typedLength: sized });
+		const facts = libraryFacts(ctx, invocation);
+		if (facts) ctx.invoke(node, { ...invocation, ...facts });
 		return invocation.entry.returns;
 	}
 	for (const a of args) if (a.value) binder.value(a.value);
@@ -261,4 +255,21 @@ export function propertySite(
 	const proc: BoundProcedure | null = assignment === 'Set' ? group.set : group.let;
 	if (!proc) return null;
 	return matchArgs(binder, proc.params, args, at, true);
+}
+
+/** Facts of a library call that depend on its first argument's type (typed Len, conversions). */
+function libraryFacts(
+	ctx: BindContext,
+	invocation: Extract<Invocation, { kind: 'library' }>,
+): { typedLength?: number; typedArgument?: boolean } | null {
+	const first = invocation.site.params[0]?.expression ?? undefined;
+	if (!first) return null;
+	const model: BoundLookup = {
+		binding: (e) => ctx.table.bindings.get(e),
+		typeOf: (e) => ctx.table.types.get(e) ?? VARIANT,
+	};
+	if (invocation.entry.convention === 'conversion')
+		return isStaticallyTyped(model, first) ? { typedArgument: true } : null;
+	const sized = typedLengthVt(model, invocation.entry.name, first);
+	return sized === null ? null : { typedLength: sized };
 }

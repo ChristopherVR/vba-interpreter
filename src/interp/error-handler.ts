@@ -1,7 +1,7 @@
 // The `On Error` state of one procedure activation ([MS-VBAL] 5.4.4) and the transitions of
 // On Error, Resume and a trapped error.
 import { VbaRuntimeError, type ErrObject } from '../runtime/index';
-import { isTrappable } from './signals';
+import { isTrappable } from '../exec/index';
 
 export class ErrorHandlerState {
 	/** `goto0` errors propagate, `next` is Resume Next, `label` jumps to `target`. */

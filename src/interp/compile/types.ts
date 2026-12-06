@@ -16,6 +16,7 @@ export interface Instr {
 	readonly run: Step;
 	/** The 1-based source line of the statement, for error reports. */
 	readonly line: number;
+	readonly column: number;
 	/** Where Resume Next continues after an error here, when not the next instruction. */
 	skip?: { readonly pc: number };
 }

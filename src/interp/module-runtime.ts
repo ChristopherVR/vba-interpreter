@@ -51,6 +51,7 @@ export class ModuleRuntime {
 			return new WithEventsCell(
 				this.services.castObject(v.type),
 				handlerSink(this.services, handlers, owner),
+				this.services.connections,
 			);
 		}
 		return this.factory(v)();

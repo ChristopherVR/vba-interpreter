@@ -23,6 +23,7 @@ import { counted, type Counted } from './lifetime';
 export type Access = 'get' | 'let' | 'set' | 'call';
 
 const temps = (args: readonly Value[]): Ref[] => args.map((a) => new TempCell(a));
+const EMPTY: Value = { vt: 0 };
 
 export class ClassInstance implements VbaObject, Counted {
 	readonly vars: Ref[] = [];
@@ -48,31 +49,25 @@ export class ClassInstance implements VbaObject, Counted {
 	}
 
 	get(name: string, args: readonly Value[], named?: NamedArgs): MaybeValue {
-		return this.dispatch(name, 'get', temps(args), named, undefined, this.services.activeRun());
+		return this.external(name, 'get', args, named, undefined, false);
 	}
 
 	let(name: string, args: readonly Value[], value: Value): MaybePromise<void> {
-		return andThen(
-			this.dispatch(name, 'let', temps(args), undefined, value, this.services.activeRun()),
-			() => undefined,
-		);
+		return andThen(this.external(name, 'let', args, undefined, value, false), () => undefined);
 	}
 
 	set(name: string, args: readonly Value[], value: VObj): MaybePromise<void> {
-		return andThen(
-			this.dispatch(name, 'set', temps(args), undefined, value, this.services.activeRun()),
-			() => undefined,
-		);
+		return andThen(this.external(name, 'set', args, undefined, value, false), () => undefined);
 	}
 
 	call(name: string, args: readonly Value[], named?: NamedArgs): MaybeValue {
-		return this.dispatch(name, 'call', temps(args), named, undefined, this.services.activeRun());
+		return this.external(name, 'call', args, named, undefined, false);
 	}
 
 	enumerate(): Iterable<Value> | AsyncIterable<Value> {
 		const g = this.module.newEnum;
 		if (!g) throw new VbaRuntimeError(438);
-		const r = this.dispatch(g.name, 'get', [], undefined, undefined, this.services.activeRun());
+		const r = this.external(g.name, 'get', [], undefined, undefined, true);
 		const items = (v: Value): Iterable<Value> | AsyncIterable<Value> => {
 			if (v.vt !== 9 || v.v === null || !v.v.enumerate) throw new VbaRuntimeError(438);
 			return v.v.enumerate();
@@ -83,6 +78,25 @@ export class ClassInstance implements VbaObject, Counted {
 				yield* items(await r);
 			},
 		};
+	}
+
+	/**
+	 * A call through the host object protocol (by the host, a runtime operation or late binding):
+	 * it joins the run in progress or runs as a callback of its own (`Services.enter`).
+	 * `internal` reaches private members (an interface's implementation).
+	 */
+	external(
+		name: string,
+		access: Access,
+		args: readonly Value[],
+		named: NamedArgs | undefined,
+		value: Value | undefined,
+		internal: boolean,
+	): MaybeValue {
+		return this.services.enter(
+			(run) => this.dispatch(name, access, temps(args), named, value, run, internal),
+			EMPTY,
+		);
 	}
 
 	connect(sink: EventSink): () => void {
@@ -162,7 +176,7 @@ export class ClassInstance implements VbaObject, Counted {
 
 	release(): void {
 		if (--this.refs > 0 || this.escaped || this.terminated) return;
-		this.services.activeRun().queue(this);
+		this.services.lastReleased(this);
 	}
 
 	escape(): void {

@@ -2,25 +2,41 @@
 // Promise moves the rest of the activation onto an async loop (and its callers with it, as their
 // call expressions then see a Promise). An error goes to the frame's On Error state, which either
 // gives the instruction to continue at or rethrows to the caller.
-import { VbaAbort, toVbaError } from '../runtime/index';
+import { toVbaError } from '../runtime/index';
 import type { MaybePromise } from './async';
 import { nextOf } from './error-handler';
 import type { Frame } from './frame';
 import type { RunContext } from './run-context';
-import { StopSignal } from './signals';
+import { isTrappable } from '../exec/index';
 
-/** Notes where an error that leaves this frame was raised, unless a callee already did. */
+/** Adds this frame to the call stack of an error that leaves it. */
 function note(f: Frame, e: unknown, pc: number): void {
-	if (typeof e !== 'object' || e === null || f.run.origins.has(e)) return;
+	if (typeof e !== 'object' || e === null) return;
 	const instr = f.code.code[pc];
-	f.run.origins.set(e, { module: f.code.bound.module.name, line: instr?.line ?? 0 });
+	let stack = f.run.stacks.get(e);
+	if (!stack) {
+		stack = [];
+		f.run.stacks.set(e, stack);
+	}
+	stack.push({
+		module: f.code.bound.module.name,
+		procedure: f.code.bound.name,
+		line: instr?.line ?? 0,
+		column: instr?.column ?? 0,
+	});
 }
 
 /** The instruction to continue at after an error, or a rethrow. */
 function recover(f: Frame, e: unknown, pc: number): number {
-	if (e instanceof VbaAbort || e instanceof StopSignal) throw e;
+	if (!isTrappable(e)) throw e;
 	try {
 		if (f.handler.mode === 'goto0' || f.handler.handling) throw e;
+		if (typeof e === 'object' && e !== null) {
+			// Errors VBA does not let this frame trap: recursive GoSub out of stack space, an error
+			// that left an event handler.
+			const only = f.run.untrappable.get(e);
+			if (only === null || only === f) throw e;
+		}
 		f.erl = f.line;
 		return f.handler.trap(
 			e instanceof RangeError ? toVbaError(e) : e,
@@ -36,32 +52,47 @@ function recover(f: Frame, e: unknown, pc: number): number {
 
 /**
  * Runs Class_Terminate of the objects whose last reference went during the statement that just
- * ended in a frame at call depth `depth` (or in its callees).
+ * ended in a frame at call depth `depth` (or in its callees). A Terminate that waits on its host
+ * makes the caller wait too; its errors do not reach the caller.
  */
-export function collectGarbage(run: RunContext, depth = 0): void {
+export function collectGarbage(run: RunContext, depth = 0): MaybePromise<void> {
 	const queue = run.terminations;
 	const due = queue.filter((t) => t.depth >= depth);
-	if (due.length === 0) return;
+	if (due.length === 0) return undefined;
 	const keep = queue.filter((t) => t.depth < depth);
 	queue.length = 0;
 	queue.push(...keep);
-	for (const { o } of due) {
-		try {
-			const r = o.terminate(run);
-			if (r instanceof Promise) r.catch(() => undefined);
-		} catch (e) {
-			if (e instanceof VbaAbort || e instanceof StopSignal) throw e;
+	const next = (i: number): MaybePromise<void> => {
+		for (; i < due.length; i++) {
+			let r: unknown;
+			try {
+				r = (due[i] as (typeof due)[number]).o.terminate(run);
+			} catch (e) {
+				if (!isTrappable(e)) throw e;
+				continue;
+			}
+			if (r instanceof Promise)
+				return r.then(
+					() => next(i + 1),
+					(e: unknown) => {
+						if (!isTrappable(e)) throw e;
+						return next(i + 1);
+					},
+				);
 		}
-	}
+		return undefined;
+	};
+	return next(0);
 }
 
-export function execute(f: Frame): MaybePromise<void> {
+/** Runs a frame's instructions from `from`. */
+export function execute(f: Frame, from = 0): MaybePromise<void> {
 	const code = f.code.code;
 	const run = f.run;
 	const guard = run.guard;
-	let pc = 0;
+	let pc = from;
 	while (pc < code.length) {
-		guard.step();
+		if (guard.step()) return resume(f, pc);
 		let r: MaybePromise<number | undefined>;
 		try {
 			r = (code[pc] as (typeof code)[number]).run(f);
@@ -70,10 +101,24 @@ export function execute(f: Frame): MaybePromise<void> {
 			continue;
 		}
 		if (r instanceof Promise) return continueAsync(f, pc, r);
-		if (run.terminations.length > 0) collectGarbage(run, f.depth);
+		if (run.terminations.length > 0) {
+			const g = collectGarbage(run, f.depth);
+			if (g instanceof Promise)
+				return continueAsync(
+					f,
+					pc,
+					g.then(() => r),
+				);
+		}
 		pc = r === undefined ? pc + 1 : r;
 	}
 	return undefined;
+}
+
+/** Yields to the event loop, then goes on at `pc`. */
+async function resume(f: Frame, pc: number): Promise<void> {
+	await pause(f.run);
+	return execute(f, pc);
 }
 
 async function continueAsync(
@@ -88,18 +133,23 @@ async function continueAsync(
 	let r: MaybePromise<number | undefined> = pending;
 	for (;;) {
 		try {
-			const next = r instanceof Promise ? await guard.wait(r) : r;
-			if (run.terminations.length > 0) collectGarbage(run, f.depth);
+			const next = r instanceof Promise ? await run.park(guard.wait(r)) : r;
+			if (run.terminations.length > 0) await collectGarbage(run, f.depth);
 			pc = next === undefined ? pc + 1 : next;
 		} catch (e) {
 			pc = recover(f, e, pc);
 		}
 		if (pc >= code.length) return;
-		guard.step();
 		try {
+			if (guard.step()) await pause(run);
 			r = (code[pc] as (typeof code)[number]).run(f);
 		} catch (e) {
 			r = Promise.reject(e);
 		}
 	}
+}
+
+/** Yields to the event loop; cancel and the time limit end the run (On Error cannot trap them). */
+function pause(run: RunContext): Promise<void> {
+	return run.park(run.guard.pause());
 }

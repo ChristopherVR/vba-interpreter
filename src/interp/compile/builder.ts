@@ -21,6 +21,8 @@ export class CodeBuilder {
 	readonly end = new Target();
 	/** The 1-based line of the statement being compiled. */
 	line = 0;
+	/** The 1-based column where that statement starts. */
+	column = 0;
 	private nextLoop = 0;
 
 	get pc(): number {
@@ -28,7 +30,7 @@ export class CodeBuilder {
 	}
 
 	emit(run: Step): number {
-		this.code.push({ run, line: this.line });
+		this.code.push({ run, line: this.line, column: this.column });
 		return this.code.length - 1;
 	}
 

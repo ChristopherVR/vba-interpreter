@@ -18,8 +18,8 @@ const run = (source: string, limits: Partial<VbaExecLimits> = {}, entry = 'Main'
 describe('limits', () => {
 	it('stops an endless loop at the step limit', async () => {
 		const r = await run('Sub Main()\n  Do\n  Loop\nEnd Sub\n', { maxSteps: 10_000 });
-		expect(r).toMatchObject({ ok: false, aborted: 'limit' });
-		expect(r.error?.description).toContain('Step limit');
+		expect(r).toMatchObject({ ok: false, status: 'limit' });
+		expect(r.message).toContain('Step limit');
 	});
 
 	it('stops an endless loop at the time limit', async () => {
@@ -30,26 +30,26 @@ describe('limits', () => {
 				maxMillis: 50,
 			},
 		);
-		expect(r).toMatchObject({ ok: false, aborted: 'limit' });
-		expect(r.error?.description).toContain('Time limit');
+		expect(r).toMatchObject({ ok: false, status: 'limit' });
+		expect(r.message).toContain('Time limit');
 		expect(Date.now() - started).toBeLessThan(5_000);
 	});
 
 	it('stops an endless GoTo loop and an endless error handler loop', async () => {
 		const goto = await run('Sub Main()\nTop:\n  GoTo Top\nEnd Sub\n', { maxSteps: 10_000 });
-		expect(goto.aborted).toBe('limit');
+		expect(goto.status).toBe('limit');
 		const resume = await run(
 			'Sub Main()\n  On Error GoTo H\n  Err.Raise 5\n  Exit Sub\nH:\n  Resume\nEnd Sub\n',
 			{
 				maxSteps: 10_000,
 			},
 		);
-		expect(resume.aborted).toBe('limit');
+		expect(resume.status).toBe('limit');
 	});
 
 	it('raises Out of stack space (28) at the call depth limit, trappable by a caller', async () => {
 		const deep = await run('Sub Main()\n  Main\nEnd Sub\n', { maxCallDepth: 200 });
-		expect(deep).toMatchObject({ ok: false, aborted: 'limit', error: { number: 28 } });
+		expect(deep).toMatchObject({ ok: false, status: 'runtime', error: { number: 28 } });
 		const trapped = await run(
 			'Function Down(n As Long) As Long\n  Down = Down(n + 1)\nEnd Function\nFunction Main() As Long\n  On Error Resume Next\n  Main = Down(0)\n  Main = Err.Number\nEnd Function\n',
 			{ maxCallDepth: 200 },
@@ -102,7 +102,7 @@ describe('limits', () => {
 		});
 		const pending = p.run('Main');
 		setTimeout(() => controller.abort(), 30);
-		expect(await pending).toMatchObject({ ok: false, aborted: 'cancel' });
+		expect(await pending).toMatchObject({ ok: false, status: 'cancel' });
 	});
 
 	it('stops waiting for a host that never answers at the time limit', async () => {
@@ -115,7 +115,7 @@ describe('limits', () => {
 			globals: { Host: never },
 			limits: { maxMillis: 50 },
 		});
-		expect(await p.run('Main')).toMatchObject({ ok: false, aborted: 'limit' });
+		expect(await p.run('Main')).toMatchObject({ ok: false, status: 'limit' });
 	});
 
 	it('cancels a synchronous loop at the next check', async () => {
@@ -125,6 +125,40 @@ describe('limits', () => {
 			modules: [module('Sub Main()\n  Do\n  Loop\nEnd Sub\n')],
 			signal: controller.signal,
 		});
-		expect(await p.run('Main')).toMatchObject({ ok: false, aborted: 'cancel' });
+		expect(await p.run('Main')).toMatchObject({ ok: false, status: 'cancel' });
+	});
+
+	it('cancels a loop that never waits when the same thread aborts the signal', async () => {
+		const controller = new AbortController();
+		const p = createInterpreter({
+			modules: [module('Sub Main()\n  Dim i As Long\n  Do\n    i = i + 1\n  Loop\nEnd Sub\n')],
+			signal: controller.signal,
+			yieldMillis: 10,
+		});
+		const started = Date.now();
+		setTimeout(() => controller.abort(), 30);
+		expect(await p.run('Main')).toMatchObject({ ok: false, status: 'cancel' });
+		expect(Date.now() - started).toBeLessThan(2_000);
+	});
+
+	it('cancels through isCancelled without yielding', async () => {
+		let polls = 0;
+		const p = createInterpreter({
+			modules: [module('Sub Main()\n  Do\n  Loop\nEnd Sub\n')],
+			isCancelled: () => ++polls > 3,
+			yieldMillis: 0,
+		});
+		expect(await p.run('Main')).toMatchObject({ ok: false, status: 'cancel' });
+	});
+
+	it('keeps the time limit across big runtime operations', async () => {
+		const started = Date.now();
+		const r = await run(
+			'Sub Main()\n  Dim s As String\n  Do\n    s = Replace(Space(2000000), " ", "ab")\n  Loop\nEnd Sub\n',
+			{ maxMillis: 100 },
+		);
+		expect(r).toMatchObject({ ok: false, status: 'limit' });
+		// One Replace of two million characters takes a few tens of milliseconds at most.
+		expect(Date.now() - started).toBeLessThan(600);
 	});
 });

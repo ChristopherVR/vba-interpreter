@@ -13,7 +13,20 @@ import { scalarType, VARIANT, type ScalarTypeName, type StaticType } from '../ty
  * - `list`: `fn(...fixed, rest, env)`: the ParamArray tail as one array (Choose, Switch, CallByName);
  * - `special`: the executor implements it (Array, LBound, UBound, IsMissing on frames, Erl, ...).
  */
-export type LibraryConvention = 'env' | 'compare' | 'session' | 'pure' | 'list' | 'special';
+/**
+ * How a runtime export is called: `env` (args, env), `conversion` (the one argument, env, typed:
+ * whether it is a literal or of a declared non-Variant type, see the invocation's `typedArgument`),
+ * `compare` (args, Option Compare mode, env), `session` (session, args), `pure` (args), `list`
+ * (args, ParamArray values, env), `special` (the executor implements it).
+ */
+export type LibraryConvention =
+	| 'env'
+	| 'conversion'
+	| 'compare'
+	| 'session'
+	| 'pure'
+	| 'list'
+	| 'special';
 
 export interface LibraryFunction {
 	readonly kind: 'function';

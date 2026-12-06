@@ -2,7 +2,7 @@
 // Return, On...GoTo, Exit, End, Stop, On Error and Resume.
 import { VbaAbort, VbaRuntimeError, scalar, toLng } from '../../runtime/index';
 import { nextOf } from '../error-handler';
-import { StopSignal } from '../signals';
+import { VbaStop } from '../../exec/index';
 import type { StatementHandlers } from './statement-types';
 
 export const FLOW: Pick<
@@ -74,7 +74,7 @@ export const FLOW: Pick<
 	},
 	Stop: (c) => {
 		c.b.emit(() => {
-			throw new StopSignal();
+			throw new VbaStop();
 		});
 	},
 	OnError: (c, s) => {

@@ -125,20 +125,20 @@ export async function runConformanceCase(
 	try {
 		const run = await program.run('Conformance.Main');
 		let result: string | null = null;
-		if (run.ok && c.isFunction && run.aborted === undefined) {
+		if (run.status === 'completed' && c.isFunction) {
 			const shown = await program.run('Harness.Show', [run.value ?? EMPTY]);
 			result = shown.ok && shown.value ? toStr(shown.value as Value) : `<Show failed>`;
 		}
 		const error =
-			!run.ok && run.error && run.aborted === undefined
+			run.status === 'runtime' && run.error
 				? { number: run.error.number, description: run.error.description }
 				: !run.ok
 					? {
 							number: -1,
-							description: `aborted: ${run.aborted ?? '?'} ${run.error?.description ?? ''}`,
+							description: `${run.status}: ${run.error?.description ?? run.message ?? ''}`,
 						}
 					: null;
-		return { output: lines, result, error, ended: run.aborted === 'end', diagnostics };
+		return { output: lines, result, error, ended: run.status === 'end', diagnostics };
 	} finally {
 		program.dispose();
 	}

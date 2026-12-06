@@ -1,6 +1,6 @@
 // Compiles a procedure body into its instruction list: one handler per statement kind, merged from
 // the structured (control), jump and error (flow) and remaining (simple) tables.
-import type { Statement } from '../../lang/index';
+import type { Span, Statement } from '../../lang/index';
 import { CodeBuilder } from './builder';
 import { CONTROL } from './control';
 import type { ExpressionCompiler } from './expressions';
@@ -24,8 +24,9 @@ export class StatementCompiler implements StatementCompilerLike {
 		(HANDLERS[s.kind] as StatementHandler<Statement['kind']>)(this, s as never);
 	}
 
-	at(node: { readonly span: { readonly start: { readonly line: number } } }): void {
+	at(node: { readonly span: Span }): void {
 		this.b.line = node.span.start.line;
+		this.b.column = node.span.start.column;
 	}
 
 	/** Compiles a body and closes it: the procedure end is the instruction after the last. */
