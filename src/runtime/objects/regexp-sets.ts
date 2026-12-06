@@ -2,6 +2,9 @@
 // character with IgnoreCase). A set is a short sorted list of ranges when it has few, else one bit
 // per code unit; both kinds are Uint32Arrays, told apart by length, so the engine reads one type.
 // The sets of one pattern are shared: a pattern of a million dots builds one set, not a million.
+// A bitmap takes 8 KiB, so one pattern may hold at most MAX_BITMAPS distinct ones (4 MiB); past
+// that compiling raises error 7 (Out of memory), as a pattern past its length limit does.
+import { VbaRuntimeError } from '../errors';
 import { complement, rangeSet, withFolds, type Range } from './regexp-charset';
 
 /**
@@ -14,6 +17,8 @@ export type UnitSet = Uint32Array;
 const BITMAP = 2048;
 /** Sets with more ranges than this are bitmaps: a list stays quick to scan. */
 const MAX_LIST = 16;
+/** The most distinct bitmap sets one compiled pattern may hold: 4 MiB. */
+export const MAX_BITMAPS = 512;
 
 export const inSet = (set: UnitSet, unit: number): boolean => {
 	if (set.length === BITMAP) return ((set[unit >>> 5]! >>> (unit & 31)) & 1) === 1;
@@ -46,6 +51,7 @@ function build(ranges: readonly Range[]): UnitSet {
 /** The sets of one pattern, each built once however often the pattern repeats it. */
 export class SetTable {
 	private readonly sets = new Map<string, UnitSet>();
+	private bitmaps = 0;
 
 	constructor(private readonly fold: boolean) {}
 
@@ -56,7 +62,9 @@ export class SetTable {
 		if (!set) {
 			const sorted = rangeSet(ranges);
 			const units = this.fold ? rangeSet(withFolds(sorted)) : sorted;
-			set = build(negated ? complement(units) : units);
+			const members = negated ? complement(units) : units;
+			if (members.length > MAX_LIST && ++this.bitmaps > MAX_BITMAPS) throw new VbaRuntimeError(7);
+			set = build(members);
 			this.sets.set(key, set);
 		}
 		return set;

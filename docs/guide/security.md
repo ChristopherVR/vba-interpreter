@@ -95,7 +95,8 @@ refuses groups nested more than 200 deep (445). Patterns whose matching may diff
 VBScript's are refused with 445 rather than run with JavaScript's meaning (`(a*)*b` is one).
 Compiling a pattern takes time and memory in proportion to its length (each distinct class is
 built once, however often it repeats) and counts as work; a pattern longer than 262,144 code units
-raises 7 (Out of memory).
+raises 7 (Out of memory). A class of more than 16 ranges is kept as an 8 KiB bitmap, and one
+pattern may hold at most 512 distinct ones (4 MiB); one more raises 7 as well.
 
 ::: code-group
 <<< @/examples/limits.ts [limits.ts]

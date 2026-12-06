@@ -4,6 +4,7 @@ import { VbaAbort, VbaRuntimeError } from '../errors';
 import { makeLimits } from '../limits';
 import { findMatches, testPattern, type MatchData } from './regexp-match';
 import { compilePattern } from './regexp-program';
+import { MAX_BITMAPS } from './regexp-sets';
 
 const plain = { ignoreCase: false, multiLine: false };
 
@@ -212,5 +213,17 @@ describe('compiling a RegExp', () => {
 		expect(
 			(abort(() => compilePattern('.'.repeat(300_000), plain)) as VbaRuntimeError).number,
 		).toBe(7);
+	});
+
+	it('refuses a pattern with more distinct bitmap classes than the cap with error 7', () => {
+		// Class k holds 17 single units from its own block of code units: a bitmap of 8 KiB.
+		const bitmapClass = (k: number) =>
+			`[${Array.from({ length: 17 }, (_, j) => String.fromCharCode(0x400 + k * 40 + j * 2)).join('')}]`;
+		const classes = (n: number) => Array.from({ length: n }, (_, k) => bitmapClass(k)).join('');
+		expect(() => compilePattern(classes(MAX_BITMAPS), plain)).not.toThrow();
+		// Repeating one class builds it once: it counts once.
+		expect(() => compilePattern(bitmapClass(0).repeat(MAX_BITMAPS * 2), plain)).not.toThrow();
+		const tooMany = abort(() => compilePattern(classes(MAX_BITMAPS + 1), plain));
+		expect((tooMany as VbaRuntimeError).number).toBe(7);
 	});
 });
