@@ -28,6 +28,10 @@ const loaded = await Promise.all(
  * keep failing (`it.fails`), so fixing one forces its removal from this list.
  */
 const KNOWN: Record<string, string> = {
+	'numbers/cdate.variant.edge':
+		'Office shows 2958465.9 as 9:35:59 PM where rounding the time gives 9:36:00 PM; the same open time rounding question as datetime/second.half',
+	'numbers/cdbl.0e308':
+		'Office reads CDbl("0E308") as 1.28822975391943E-231 although 0E307 and 0E50 are 0; no rule found',
 	'datetime/second.half.0.5':
 		'Office reads 0.5 s as 1 but 10.5 s as 10; no rounding rule found that fits both',
 };

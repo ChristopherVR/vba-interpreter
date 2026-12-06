@@ -111,7 +111,7 @@ export const probes: readonly Probe[] = [
 	p('str.hex.llng.32', 'CLngLng("&HFFFFFFFF")', as(VT.LongLong, s('&HFFFFFFFF'))),
 	p('str.hex.add', '!Dim a As Variant: a = "&HFFFF": v = a + 0', () => add(s('&HFFFF'), vInt(0))),
 	p('str.hex.dec', 'CDec("&HFFFFFFFF")', as(VT.Decimal, s('&HFFFFFFFF'))),
-	p('cdate.overflow', 'CDate(3000000)', as(VT.Date, vLng(3_000_000))),
+	p('cdate.overflow', 'CDate(3000000)', () => convert(VT.Date, vLng(3_000_000), L, true)),
 	p('cdate.str.num', 'CDate("2.5")', as(VT.Date, s('2.5'))),
 	p('null.int', 'CInt(Null)', as(VT.Integer, NULL)),
 	p('empty.str', 'CStr(Empty)', as(VT.String, EMPTY)),

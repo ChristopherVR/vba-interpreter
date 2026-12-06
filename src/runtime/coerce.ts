@@ -74,10 +74,12 @@ export function toBool(v: Value, env: VbaEnv = DEFAULT_ENV): boolean {
 
 /**
  * A Date serial. A String reads as a date or time (a date without a year takes the current year
- * of the environment's clock), else as a number within the Date range (error 13 when it is
- * outside: CDate("3000000") is 13, CDate(3000000) is 6).
+ * of the environment's clock), else as a number within the Date range. Outside it, a String or a
+ * Variant number raises 13 and a `typed` number (a literal or a variable of a declared numeric
+ * type) raises 6: CDate("3000000") and CDate(x) with `x = 3000000` in a Variant are 13,
+ * CDate(3000000) is 6.
  */
-export function toDate(v: Value, env: VbaEnv = DEFAULT_ENV): number {
+export function toDate(v: Value, env: VbaEnv = DEFAULT_ENV, typed = false): number {
 	switch (v.vt) {
 		case 7:
 			return v.v;
@@ -92,9 +94,13 @@ export function toDate(v: Value, env: VbaEnv = DEFAULT_ENV): number {
 			return isDateSerial(x) ? x : mismatch();
 		}
 		case 9:
-			return toDate(scalar(v), env);
-		default:
-			return checkDate(toDbl(v, env));
+			return toDate(scalar(v), env, typed);
+		default: {
+			const x = toDbl(v, env);
+			if (isDateSerial(x)) return x;
+			// Office raises 13 for a Variant number outside the Date range, 6 for a typed one.
+			return typed ? checkDate(x) : mismatch();
+		}
 	}
 }
 
@@ -143,7 +149,7 @@ export function toErr(v: Value, env: VbaEnv = DEFAULT_ENV): Value {
 }
 
 /** Coerces a non-Error value to a scalar `VT.*` type. */
-function coerceTo(vt: number, v: Value, env: VbaEnv): Value {
+function coerceTo(vt: number, v: Value, env: VbaEnv, typed: boolean): Value {
 	switch (vt) {
 		case VT.Integer:
 			return vInt(toInt(v, env));
@@ -164,7 +170,7 @@ function coerceTo(vt: number, v: Value, env: VbaEnv): Value {
 			return vDec(d.m, d.s);
 		}
 		case VT.Date:
-			return vDate(toDate(v, env));
+			return vDate(toDate(v, env, typed));
 		case VT.String: {
 			const s = toStr(v, env);
 			return s === '' ? EMPTY_STR : vStr(s);
@@ -182,18 +188,20 @@ function coerceTo(vt: number, v: Value, env: VbaEnv): Value {
  * Let-coerces a value to a declared scalar type (`VT.*`): assignment to a typed variable, field
  * or element, and operand conversion. `VT.Variant` returns the value itself (an object reads
  * through its default member). An Error value only goes to Variant or Error; any other type,
- * String included, raises 13.
+ * String included, raises 13. `typed` is true when the source has a declared type other than
+ * Variant (a literal, a typed variable or expression); it only changes the error a number outside
+ * the Date range raises (6 typed, 13 from a Variant).
  */
-export function letAs(vt: number, v: Value, env: VbaEnv = DEFAULT_ENV): Value {
+export function letAs(vt: number, v: Value, env: VbaEnv = DEFAULT_ENV, typed = false): Value {
 	if (vt === VT.Variant) return v.vt === 9 ? scalar(v) : v;
 	if (vt === VT.Object) {
 		if (v.vt !== 9) throw new VbaRuntimeError(424);
 		return v;
 	}
 	if (v.vt === vt) return v;
-	if (v.vt === 9) return letAs(vt, scalar(v), env);
+	if (v.vt === 9) return letAs(vt, scalar(v), env, typed);
 	if (v.vt === 10 && vt !== VT.Error) return mismatch();
-	return coerceTo(vt, v, env);
+	return coerceTo(vt, v, env, typed);
 }
 
 /** Types the C* functions read an Error value's code into. */
@@ -213,14 +221,14 @@ const ERROR_AS_NUMBER: ReadonlySet<number> = new Set([
  * its code for the numeric types and Boolean and to "Error n" for String, while CDec and CDate of
  * an Error raise 13 (observed in Office).
  */
-export function convert(vt: number, v: Value, env: VbaEnv = DEFAULT_ENV): Value {
+export function convert(vt: number, v: Value, env: VbaEnv = DEFAULT_ENV, typed = false): Value {
 	const x = scalar(v);
 	if (x.vt === 10 && vt !== VT.Error && vt !== VT.Variant) {
 		if (vt === VT.String) return vStr(toStr(x, env));
 		if (!ERROR_AS_NUMBER.has(vt)) return mismatch();
-		return coerceTo(vt, vLng(x.v), env);
+		return coerceTo(vt, vLng(x.v), env, typed);
 	}
-	return letAs(vt, x, env);
+	return letAs(vt, x, env, typed);
 }
 
 /** A Double that is out of Double range raises 6 (for results of float arithmetic). */
@@ -230,5 +238,8 @@ export function checkDbl(x: number): number {
 }
 
 /** Pads or truncates a string to a fixed length (`String * n`, [MS-VBAL] 5.5.1.2.5). */
+/** The initial value of a `String * n`: n NUL characters (Office: Asc(s) is 0, Len(s) is n). */
+export const fixedInit = (n: number): string => String.fromCharCode(0).repeat(n);
+
 export const fixLen = (s: string, n: number): string =>
 	s.length >= n ? s.slice(0, n) : s.padEnd(n, ' ');

@@ -1,7 +1,7 @@
 // User-defined types ([MS-VBAL] 5.2.3.3): records with value semantics. A `UdtType` is built once
 // per `Type` declaration; each value is a `Udt` whose fields are coerced to their declared types.
 import { defaultFor, type VbaArray } from './array';
-import { fixLen, letAs } from './coerce';
+import { fixedInit, fixLen, letAs } from './coerce';
 import { copyValue, type CopySlots } from './copy';
 import { DEFAULT_ENV, type VbaEnv } from './env';
 import { VbaRuntimeError } from './errors';
@@ -50,7 +50,9 @@ export class UdtType {
 function initial(f: UdtField): Value {
 	if (f.vt === VT.UserDefinedType && f.type) return vUdt(f.type.create());
 	if (f.vt === VT.Array && f.array) return { vt: 8192, v: f.array() };
-	if (f.vt === VT.String && f.fixedLength !== undefined) return vStr(' '.repeat(f.fixedLength));
+	// A fixed-length String starts as NUL characters (Asc 0), as Office's do; assignment pads with
+	// spaces (fixLen).
+	if (f.vt === VT.String && f.fixedLength !== undefined) return vStr(fixedInit(f.fixedLength));
 	return defaultFor(f.vt);
 }
 

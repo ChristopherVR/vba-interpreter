@@ -24,14 +24,17 @@ export class Cell implements Ref {
 
 	constructor(
 		value: Value = EMPTY,
-		readonly vt?: number,
+		/** The declared type, or undefined for a Variant (named so a Cell never looks like a Value). */
+		readonly declaredVt?: number,
 		private readonly env: VbaEnv = DEFAULT_ENV,
 	) {
 		this.value = this.store(value);
 	}
 
 	private store(value: Value): Value {
-		return this.vt === undefined ? copyValue(value) : letAs(this.vt, value, this.env);
+		return this.declaredVt === undefined
+			? copyValue(value)
+			: letAs(this.declaredVt, value, this.env);
 	}
 
 	get(): Value {

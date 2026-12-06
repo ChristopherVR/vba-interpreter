@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { arrayOf, VbaArray } from './array';
+import { collectionObject } from './collection';
 import { copyValue } from './copy';
 import { VbaRuntimeError } from './errors';
 import { cell, elemRef, fieldRef, tempRef } from './ref';
 import { defineUdt } from './udt';
+import { lsetRecord } from './udt-lset';
 import { VT, vArr, vDbl, vInt, vLng, vStr, vUdt, type Value } from './value';
 
 const code = (f: () => unknown): number | undefined => {
@@ -179,5 +181,123 @@ describe('ByRef cells', () => {
 		const t = tempRef(vInt(1));
 		t.set(vInt(2));
 		expect(t.get()).toEqual(vInt(2));
+	});
+});
+
+describe('review regressions: indexes, copies and collections', () => {
+	it('rounds a fractional index half to even, as Office does', () => {
+		const a = new VbaArray(VT.Long, [{ lo: 0, hi: 3 }]);
+		a.set([2], vLng(7));
+		a.set([0], vLng(5));
+		expect(a.get([1.5])).toEqual(vLng(7));
+		expect(a.get([0.5])).toEqual(vLng(5));
+		expect(a.get1(2.5)).toEqual(vLng(7));
+		a.set([1.5], vLng(9));
+		expect(a.get([2])).toEqual(vLng(9));
+		expect(Object.keys(a.data)).toEqual(['0', '1', '2', '3']);
+	});
+
+	it('the stores copy arrays on assignment; executors never copy', () => {
+		const a = arrayOf([vInt(1)]);
+		const c = collectionObject();
+		c.call('Add', [vArr(a)]);
+		a.set([0], vInt(2));
+		const held = c.get('', [vInt(1)]) as Value;
+		expect(held.vt === 8192 && held.v.get([0])).toEqual(vInt(1));
+		const outer = new VbaArray(VT.Variant, [{ lo: 0, hi: 0 }]);
+		outer.set([0], vArr(a));
+		a.set([0], vInt(3));
+		const inner = outer.get([0]);
+		expect(inner.vt === 8192 && inner.v.get([0])).toEqual(vInt(2));
+		const v = cell(vArr(a));
+		a.set([0], vInt(4));
+		const kept = v.get();
+		expect(kept.vt === 8192 && kept.v.get([0])).toEqual(vInt(3));
+	});
+
+	it('copies self-containing and deeply nested arrays without recursion', () => {
+		const loop = new VbaArray(VT.Variant, [{ lo: 0, hi: 0 }]);
+		loop.data[0] = vArr(loop);
+		const copied = copyValue(vArr(loop));
+		expect(copied.vt === 8192 && copied.v !== loop).toBe(true);
+		let deep: Value = vInt(1);
+		for (let i = 0; i < 20_000; i++) {
+			const a = new VbaArray(VT.Variant, [{ lo: 0, hi: 0 }]);
+			a.data[0] = deep;
+			deep = vArr(a);
+		}
+		expect(() => copyValue(deep)).not.toThrow();
+	});
+
+	it('a Variant array may move the last lower bound under ReDim Preserve; a typed one may not', () => {
+		const v = arrayOf([vInt(1), vInt(2), vInt(3)]);
+		v.redim([{ lo: -1, hi: 1 }], true, true);
+		expect([v.lbound(1), v.get([-1])]).toEqual([-1, vInt(1)]);
+		const typed = new VbaArray(VT.Long, [{ lo: 1, hi: 3 }]);
+		expect(code(() => typed.redim([{ lo: 0, hi: 3 }], true))).toBe(9);
+	});
+
+	it('finds Collection keys in constant time, folding case, width and ß', () => {
+		const c = collectionObject();
+		for (let i = 0; i < 50_000; i++) c.call('Add', [vInt(i), vStr(`k${i}`)]);
+		const start = performance.now();
+		for (let i = 0; i < 50_000; i++) c.get('', [vStr(`K${i}`)]);
+		expect(performance.now() - start).toBeLessThan(1000);
+		c.call('Add', [vInt(1), vStr('straße')]);
+		expect(c.get('', [vStr('STRASSE')])).toEqual(vInt(1));
+		expect(code(() => c.get('', [vStr('straßeé')]))).toBe(5);
+	});
+
+	it('reports wrong argument counts as 450 and a Let on an item as 424', () => {
+		const c = collectionObject();
+		expect(code(() => c.call('Add', []))).toBe(450);
+		expect(code(() => c.call('Add', [vInt(1), vStr('k'), vInt(1), vInt(2), vInt(3)]))).toBe(450);
+		c.call('Add', [vInt(1)]);
+		expect(code(() => c.let('', [vInt(1)], vInt(5)))).toBe(424);
+		expect(code(() => c.get('Nope', []))).toBe(438);
+	});
+
+	it('starts a fixed-length String field as NULs and pads assignments with spaces', () => {
+		const T = defineUdt('T', [{ name: 'Zip', vt: VT.String, fixedLength: 5 }]);
+		const u = T.create();
+		expect(u.get('Zip')).toEqual(vStr('\u0000'.repeat(5)));
+		u.set('Zip', vStr('ab'));
+		expect(u.get('Zip')).toEqual(vStr('ab   '));
+	});
+});
+
+describe('LSet between records', () => {
+	it('copies the source image, padded with spaces or cut to the target', () => {
+		const Short = defineUdt('Short', [{ name: 'A', vt: VT.String, fixedLength: 3 }]);
+		const Long2 = defineUdt('Long2', [
+			{ name: 'A', vt: VT.String, fixedLength: 2 },
+			{ name: 'B', vt: VT.String, fixedLength: 4 },
+		]);
+		const s = Short.create();
+		s.set('A', vStr('xyz'));
+		const t = Long2.create();
+		lsetRecord(t, vUdt(s));
+		expect([t.get('A'), t.get('B')]).toEqual([vStr('xy'), vStr('z   ')]);
+		const n = defineUdt('N', [{ name: 'X', vt: VT.Long }]).create();
+		expect(code(() => lsetRecord(n, vUdt(s)))).toBe(445);
+	});
+});
+
+describe('review regressions: UDT array fields', () => {
+	it('a fixed Long(1 To 3) field refuses a Variant() array (Office: 13)', () => {
+		const T = defineUdt('Arr', [
+			{
+				name: 'A',
+				vt: VT.Array,
+				array: () => new VbaArray(VT.Long, [{ lo: 1, hi: 3 }], { fixed: true }),
+			},
+		]);
+		const u = T.create();
+		expect(code(() => u.set('A', vArr(arrayOf([vInt(1), vInt(2), vInt(3)], 1))))).toBe(13);
+		const same = new VbaArray(VT.Long, [{ lo: 1, hi: 3 }]);
+		same.set([2], vLng(7));
+		u.set('A', vArr(same));
+		const a = u.get('A');
+		expect(a.vt === 8192 && a.v.get([2])).toEqual(vLng(7));
 	});
 });

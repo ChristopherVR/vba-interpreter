@@ -1,4 +1,6 @@
 // Windows-1252, the ANSI code page of an en-US Office: Asc, Chr, StrConv's ANSI round trips.
+import { bestFit } from './ansi-bestfit';
+
 /** Windows-1252 bytes 0x80..0x9F; other bytes are Latin-1. */
 const CP1252_HIGH = [
 	0x20ac, 0x81, 0x201a, 0x0192, 0x201e, 0x2026, 0x2020, 0x2021, 0x02c6, 0x2030, 0x0160, 0x2039,
@@ -12,29 +14,19 @@ export function ansiChar(code: number): string {
 	return String.fromCharCode(code);
 }
 
-/** The ANSI (Windows-1252) code of a character, or 63 ("?") when it has none. */
+/**
+ * The ANSI code Windows gives a code unit: its Windows-1252 code, else its best fit
+ * ("Ā" is 65, "A"; "Σ" is 83, "S"), else 63 ("?").
+ */
 export function ansiCode(unit: number): number {
 	if (unit < 0x80 || (unit >= 0xa0 && unit <= 0xff)) return unit;
 	const index = CP1252_HIGH.indexOf(unit);
-	return index >= 0 ? 0x80 + index : 63;
+	return index >= 0 ? 0x80 + index : (bestFit(unit) ?? 63);
 }
 
-/**
- * A string as it survives a round trip through the ANSI code page: a character Windows-1252 lacks
- * becomes its unaccented base letter when that exists there ("Ā" to "A"), else "?". Office's own
- * best-fit table also maps some Greek letters (StrConv("Σ", vbLowerCase) is "s"); those read as
- * "?" here.
- */
+/** A string as it survives a round trip through the ANSI code page (StrConv's case modes). */
 export function ansiRoundTrip(s: string): string {
 	let out = '';
-	for (let i = 0; i < s.length; i++) {
-		const u = s.charCodeAt(i);
-		if (u === 63 || ansiCode(u) !== 63) {
-			out += s[i];
-			continue;
-		}
-		const base = String.fromCharCode(u).normalize('NFD').charCodeAt(0);
-		out += base !== u && ansiCode(base) !== 63 ? String.fromCharCode(base) : '?';
-	}
+	for (let i = 0; i < s.length; i++) out += ansiChar(ansiCode(s.charCodeAt(i)));
 	return out;
 }

@@ -27,7 +27,7 @@ export interface ParsedNum {
 
 /** Parses `&Hffff` / `&O777` (any number of leading zeros, an optional trailing `&`). */
 function parseRadix(text: string): ParsedNum | undefined {
-	const match = /^&([HO])([0-9A-F]+)&?$/i.exec(text);
+	const match = /^&([HO])([0-9A-F]+)$/i.exec(text);
 	if (!match) return undefined;
 	const hex = match[1]?.toUpperCase() === 'H';
 	const digits = (match[2] ?? '').replace(/^0+/, '');

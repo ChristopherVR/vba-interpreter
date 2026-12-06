@@ -58,13 +58,27 @@ export function curCheck(v: bigint): bigint {
 	return v;
 }
 
-/** Currency from a double, rounded half to even to four decimals. */
+/**
+ * A finite double times 10^places, rounded half to even from the double's exact binary value
+ * (1.23465 is 1.23465000000000002522..., so it rounds up at four places, as Office does).
+ */
+export function scaleExact(x: number, places: number): bigint {
+	const view = new DataView(new ArrayBuffer(8));
+	view.setFloat64(0, x);
+	const hi = view.getUint32(0);
+	const biased = (hi >>> 20) & 0x7ff;
+	let m = (BigInt(hi & 0xfffff) << 32n) | BigInt(view.getUint32(4));
+	if (biased !== 0) m |= 1n << 52n;
+	const exp = (biased === 0 ? 1 : biased) - 1075;
+	const n = m * pow10(places);
+	const r = exp >= 0 ? n << BigInt(exp) : divRoundEven(n, 1n << BigInt(-exp));
+	return hi >>> 31 ? -r : r;
+}
+
+/** Currency from a double, rounded half to even to four decimals from its exact value. */
 export function curFromNumber(x: number): bigint {
-	if (!Number.isFinite(x)) overflow();
-	const scaled = x * 10_000;
-	if (Math.abs(scaled) > 9.3e18) overflow();
-	// Past 2^53 a double has no fraction left to round.
-	return curCheck(BigInt(Math.abs(scaled) < 2 ** 53 ? roundEven(scaled) : scaled));
+	if (!Number.isFinite(x) || Math.abs(x) > 1e15) overflow();
+	return curCheck(scaleExact(x, 4));
 }
 
 export const curToNumber = (v: bigint): number => Number(v) / 10_000;

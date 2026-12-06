@@ -6,15 +6,23 @@ import { describe, expect, it } from 'vitest';
 import { VbaArray } from './array';
 import { cat } from './arith';
 import { collectionObject } from './collection';
-import { letAs, toDbl } from './coerce';
+import { letAs, scalar, toDbl } from './coerce';
 import { parseDate } from './date-text';
 import { VbaAbort, VbaRuntimeError } from './errors';
+import { formatValue } from './format';
+import { formatNumber } from './format-fn';
+import type { VbaObject } from './host';
+import { isNumeric } from './information';
+import { environ } from './interaction';
 import { likeMatch } from './like';
+import { LikePatternCache } from './like-cache';
 import { makeLimits } from './limits';
 import { DEFAULT_ENV, makeEnv } from './env';
-import { space, stringS } from './strings';
+import { createSession } from './session';
+import { lCase, space, stringS, uCase } from './strings';
+import { strConv } from './strings-conv';
 import { replace, split } from './strings-search';
-import { VT, vInt, vLng, vStr } from './value';
+import { fromJs, VT, vDbl, vInt, vLng, vObj, vStr } from './value';
 
 const small = {
 	...DEFAULT_ENV,
@@ -113,5 +121,72 @@ describe('bounded work', () => {
 		const { ms } = timed(() => parseDate(`${'1/'.repeat(100_000)}1`));
 		expect(parseDate(`${'1/'.repeat(100_000)}1`)).toBeUndefined();
 		expect(ms).toBeLessThan(200);
+	});
+});
+
+describe('review regressions: safety', () => {
+	it('a default member that returns its own object stops at depth 16 with error 443', () => {
+		const self: VbaObject = {
+			typeName: () => 'Loop',
+			get: () => vObj(self),
+			let: () => undefined,
+			set: () => undefined,
+			call: () => vObj(self),
+		};
+		const { result, ms } = timed(() => scalar(vObj(self)));
+		expect(result).toBe('error 443');
+		expect(ms).toBeLessThan(200);
+	});
+
+	it('the Like cache is bounded, keeps no long pattern, and charges compile work', () => {
+		const cache = new LikePatternCache(4, 16);
+		const env = makeEnv({ likeCache: cache });
+		for (let i = 0; i < 10; i++) likeMatch('x', `x${i}*`, 0, env);
+		expect(cache.size).toBe(4);
+		cache.clear();
+		likeMatch('x', `x${'?'.repeat(100)}`, 0, env);
+		expect(cache.size).toBe(0);
+		const tight = makeEnv({ limits: makeLimits({ maxIterations: 1000 }) });
+		expect(outcome(() => likeMatch('x', 'x'.repeat(5000), 0, tight))).toBe('abort limit');
+	});
+
+	it('string results check their length while they are built', () => {
+		expect(outcome(() => uCase(vStr('x'.repeat(2000)), small))).toBe('error 14');
+		expect(outcome(() => lCase(vStr('x'.repeat(2000)), small))).toBe('error 14');
+		expect(outcome(() => strConv(vStr('x'.repeat(600)), vInt(64), small))).toBe('error 14');
+		const { result, ms } = timed(() =>
+			formatValue(vDbl(1), 'ttttt'.repeat(1_000_000), 1, 1, small),
+		);
+		expect(result).toBe('error 14');
+		expect(ms).toBeLessThan(1500);
+		expect(outcome(() => formatValue(vStr('x'), '@'.repeat(5000), 1, 1, small))).toBe('error 14');
+	});
+
+	it('FormatNumber takes its digit count modulo 256, as Office does', () => {
+		const text = formatNumber(vInt(1), vInt(300)) as { v: string };
+		expect(text.v).toBe(`1.${'0'.repeat(44)}`);
+		expect(formatNumber(vDbl(1.5), vInt(256))).toEqual(vStr('2.'));
+	});
+
+	it('reads numeric text in linear time, keeping the order of very long numbers', () => {
+		const million = '1'.repeat(1_000_000);
+		const { result, ms } = timed(() => toDbl(vStr(million)));
+		expect(result).toBe('error 6');
+		expect(ms).toBeLessThan(1000);
+		expect(timed(() => isNumeric(vStr(`0.${million}`))).ms).toBeLessThan(1000);
+		expect(outcome(() => toDbl(vStr('9'.repeat(4_000_000))))).toBe('error 6');
+		expect(toDbl(vStr(`6${'0'.repeat(300)}e-300`))).toBe(6);
+	});
+
+	it('values from the host are checked: unknown objects and environment results', () => {
+		expect(outcome(() => fromJs({}))).toBe('error 458');
+		expect(outcome(() => fromJs(2n ** 70n))).toBe('error 6');
+		const plain: Record<string, string> = {};
+		const s = createSession({ environ: (name) => plain[name] });
+		expect(environ(s, vStr('toString'))).toEqual(vStr(''));
+		const hostile = createSession({
+			environ: () => (() => 'x') as unknown as string,
+		});
+		expect(environ(hostile, vStr('PATH'))).toEqual(vStr(''));
 	});
 });

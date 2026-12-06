@@ -464,7 +464,7 @@ export const probes: readonly Probe[] = [
 	...[10.6, 11.5, 12.5, 59.5, 59.7, 0.5, 1.5].map((x) =>
 		p(`second.half.${x}`, `Second(CDate(${x} / 86400))`, () => second(vDbl(x / 86_400), env)),
 	),
-	p('year.cdate.big', 'CDate(3000000)', () => letAs(VT.Date, vDbl(3_000_000), L)),
+	p('year.cdate.big', 'CDate(3000000)', () => letAs(VT.Date, vDbl(3_000_000), L, true)),
 	p('hour.dbl', 'Hour(0.75)', () => hour(vDbl(0.75), env)),
 	p('year.null', 'Year(Null)', () => year(NULL, env)),
 	p('year.empty', '!Dim e As Variant: v = Year(e)', () => year({ vt: 0 }, env)),

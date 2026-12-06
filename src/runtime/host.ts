@@ -55,12 +55,12 @@ export interface VbaObject {
 	identity?(): unknown;
 }
 
-/** Error 438 for a member an object does not have. */
-export function noMember(name: string): never {
-	throw new VbaRuntimeError(
-		438,
-		`Object doesn't support this property or method${name ? ` (${name})` : ''}`,
-	);
+/**
+ * Error 438 for a member an object does not have, with Office's description (which does not name
+ * the member). `member` is accepted for callers that have it.
+ */
+export function noMember(_member?: string): never {
+	throw new VbaRuntimeError(438);
 }
 
 /** The default member's value. Hosts without one raise 438 from `get('')`. */

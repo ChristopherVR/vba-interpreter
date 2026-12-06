@@ -49,7 +49,8 @@ export function strConv(s: Value, conversion: Value, env: VbaEnv = DEFAULT_ENV):
 	if (mode & (4 | 8 | 16 | 32)) throw new VbaRuntimeError(5);
 	if ((mode & 64) !== 0 && (mode & 128) !== 0) throw new VbaRuntimeError(5);
 	if (mode & 128) {
-		const bytes = [...out].map((ch) => ansiCode(ch.charCodeAt(0)));
+		const bytes: number[] = [];
+		for (let i = 0; i < out.length; i++) bytes.push(ansiCode(out.charCodeAt(i)));
 		let packed = '';
 		for (let i = 0; i < bytes.length; i += 2)
 			packed += String.fromCharCode((bytes[i] ?? 0) | ((bytes[i + 1] ?? 0) << 8));

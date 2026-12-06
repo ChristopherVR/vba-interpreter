@@ -1,0 +1,32 @@
+{
+    "comment":  "Captured from Excel VBA by capture-excel.ps1; regenerate, never edit by hand.",
+    "excel":  "16.0",
+    "culture":  "en-US",
+    "shortDate":  "yyyy-MM-dd",
+    "longTime":  "h:mm:ss tt",
+    "decimal":  ".",
+    "capturedOn":  "2026-12-06",
+    "results":  {
+                    "redim.variant.array.lower":  "String|-1|1|123",
+                    "redim.variant.array.shift":  "String|5|123|True",
+                    "redim.variant.lower":  "String|0|7|",
+                    "redim.variant.2d.last":  "String|0|56|",
+                    "redim.variant.2d.shift":  "String|5|8",
+                    "redim.variant.2d.first":  "ERR:9",
+                    "redim.variant.typed.copy":  "String|0|40",
+                    "redim.typed.long.lower":  "ERR:9",
+                    "redim.typed.string.lower":  "ERR:9",
+                    "redim.typed.variant.lower":  "ERR:9",
+                    "redim.typed.rank":  "ERR:9",
+                    "collection.add.none":  "ERR:450",
+                    "collection.add.too.many":  "ERR:450",
+                    "collection.add.missing.item":  "Long|1",
+                    "collection.item.none":  "ERR:450",
+                    "collection.remove.none":  "ERR:450",
+                    "collection.unknown.member":  "ERR:438",
+                    "collection.unknown.member.text":  "String|438|Object doesn\u0027t support this property or method",
+                    "collection.let.item":  "ERR:424",
+                    "fixed.string.initial":  "String|0|5",
+                    "fixed.string.assigned":  "String|[ab   ]"
+                }
+}

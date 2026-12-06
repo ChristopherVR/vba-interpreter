@@ -197,8 +197,13 @@ export class VbaArray implements CopySlots {
 		return b.hi;
 	}
 
-	/** `ReDim [Preserve]` ([MS-VBAL] 5.4.3.3). */
-	redim(bounds: readonly Bound[], preserve = false): void {
+	/**
+	 * `ReDim [Preserve]` ([MS-VBAL] 5.4.3.3). Preserve keeps the elements in storage order and may
+	 * change only the last dimension: its upper bound, and also its lower bound when the array is
+	 * held in a Variant (`inVariant`; Office allows `v = Array(1, 2, 3): ReDim Preserve v(-1 To 1)`
+	 * but raises 9 for a typed array, `Variant()` included).
+	 */
+	redim(bounds: readonly Bound[], preserve = false, inVariant = false): void {
 		if (this.fixed || this.locked > 0) throw new VbaRuntimeError(10);
 		if (!preserve || this.bounds.length === 0) {
 			this.allocate(bounds);
@@ -209,7 +214,9 @@ export class VbaArray implements CopySlots {
 		for (let i = 0; i < rank; i++) {
 			const now = this.bounds[i] as Bound;
 			const next = bounds[i] as Bound;
-			if (next.lo !== now.lo || (i < rank - 1 && next.hi !== now.hi)) throw new VbaRuntimeError(9);
+			const last = i === rank - 1;
+			if ((next.lo !== now.lo && !(last && inVariant)) || (!last && next.hi !== now.hi))
+				throw new VbaRuntimeError(9);
 		}
 		const last = bounds[rank - 1] as Bound;
 		if (last.hi < last.lo) throw new VbaRuntimeError(9);

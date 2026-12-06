@@ -80,7 +80,7 @@ function formatScalar(
 		case 'string': {
 			const text = nothing ? '' : toStr(v, env);
 			const chars = text === '' && lexed.length > 1 ? lexed[1] : lexed[0];
-			return renderString(text, chars ?? []);
+			return renderString(text, chars ?? [], env.limits);
 		}
 		case 'date': {
 			if (nothing) return '';
@@ -89,7 +89,7 @@ function formatScalar(
 			const pick = (i: number): string | undefined => (sections[i] ? sections[i] : undefined);
 			const section =
 				(serial < 0 ? pick(1) : serial === 0 ? pick(2) : undefined) ?? sections[0] ?? '';
-			return renderDate(serial, section, loc, { firstDay, firstWeek });
+			return renderDate(serial, section, loc, { firstDay, firstWeek, limits: env.limits });
 		}
 		default:
 			return formatNumberSections(v, sections, env);

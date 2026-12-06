@@ -69,6 +69,7 @@ export * from './logical';
 export * from './like';
 export * from './array';
 export * from './udt';
+export * from './udt-lset';
 export * from './ref';
 export * from './copy';
 export * from './host';
