@@ -1,0 +1,9 @@
+{
+    "output":  [
+                   "[\"name\",\"with \\\"quotes\\\" and \\\\ and\\ttab\",3.25,\"2024-03-15T13:02:03\",[1,[\"a\",\"b\",[true,false]],null],null,[],[]]",
+                   "42 \"x\" null 1.5 0.1"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

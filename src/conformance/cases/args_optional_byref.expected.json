@@ -1,0 +1,13 @@
+{
+    "output":  [
+                   "3 2",
+                   "4",
+                   "True 42",
+                   "False 7",
+                   "omitted outputs are fine",
+                   "True then False False then False"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}
