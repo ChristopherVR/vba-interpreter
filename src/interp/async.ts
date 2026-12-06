@@ -10,8 +10,14 @@ export type MaybeValue = MaybePromise<Value>;
 
 export const isPromise = <T>(x: MaybePromise<T>): x is Promise<T> => x instanceof Promise;
 
-/** Applies `f` to a value now, or when its Promise settles. */
-export function then<T, R>(x: MaybePromise<T>, f: (value: T) => MaybePromise<R>): MaybePromise<R> {
+/**
+ * Applies `f` to a value now, or when its Promise settles. Not named `then`: a module exporting
+ * `then` is a thenable namespace, which dynamic `import()` would call.
+ */
+export function andThen<T, R>(
+	x: MaybePromise<T>,
+	f: (value: T) => MaybePromise<R>,
+): MaybePromise<R> {
 	return x instanceof Promise ? x.then(f) : f(x);
 }
 

@@ -2,7 +2,7 @@
 // `<variable>_<event>` handlers to it, and replacing it disconnects them.
 import type { EventSink, Ref, Value } from '../../runtime/index';
 import type { BoundProcedure } from '../../semantic/index';
-import { then } from '../async';
+import { andThen } from '../async';
 import type { Services } from '../services';
 import { ObjectCell } from '../storage';
 import type { ClassInstance } from './class-instance';
@@ -43,7 +43,7 @@ export function handlerSink(
 			const h = handlers.get(event.toLowerCase());
 			if (!h) return undefined;
 			const params = args.slice(0, h.params.length);
-			return then(services.invoke(h, params, [], owner, services.activeRun()), () => undefined);
+			return andThen(services.invoke(h, params, [], owner, services.activeRun()), () => undefined);
 		},
 	};
 }

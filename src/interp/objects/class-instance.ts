@@ -14,7 +14,7 @@ import {
 	type VObj,
 } from '../../runtime/index';
 import { PropertyGroup, type BoundModule, type BoundProcedure } from '../../semantic/index';
-import { then, type MaybePromise, type MaybeValue } from '../async';
+import { andThen, type MaybePromise, type MaybeValue } from '../async';
 import type { RunContext } from '../run-context';
 import type { Services } from '../services';
 import { TempCell } from '../storage';
@@ -52,14 +52,14 @@ export class ClassInstance implements VbaObject, Counted {
 	}
 
 	let(name: string, args: readonly Value[], value: Value): MaybePromise<void> {
-		return then(
+		return andThen(
 			this.dispatch(name, 'let', temps(args), undefined, value, this.services.activeRun()),
 			() => undefined,
 		);
 	}
 
 	set(name: string, args: readonly Value[], value: VObj): MaybePromise<void> {
-		return then(
+		return andThen(
 			this.dispatch(name, 'set', temps(args), undefined, value, this.services.activeRun()),
 			() => undefined,
 		);
@@ -133,7 +133,7 @@ export class ClassInstance implements VbaObject, Counted {
 		if (reading && takes === 0 && args.length > 0) {
 			// `obj.Items(1)` where Items takes no arguments: index what it returns.
 			const r = this.services.invoke(proc, [], [], this, run);
-			return then(r, (v) => applyArgs(v, args, run));
+			return andThen(r, (v) => applyArgs(v, args, run));
 		}
 		const placed = place(proc, args, named, value);
 		return this.services.invoke(proc, placed.args, placed.rest, this, run);
@@ -186,7 +186,7 @@ export class ClassInstance implements VbaObject, Counted {
 			return undefined;
 		};
 		if (!p) return done();
-		return then(this.services.invoke(p, [], [], this, run), done) as MaybeValue | undefined;
+		return andThen(this.services.invoke(p, [], [], this, run), done) as MaybeValue | undefined;
 	}
 }
 

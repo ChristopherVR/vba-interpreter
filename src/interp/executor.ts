@@ -88,7 +88,7 @@ async function continueAsync(
 	let r: MaybePromise<number | undefined> = pending;
 	for (;;) {
 		try {
-			const next = r instanceof Promise ? await r : r;
+			const next = r instanceof Promise ? await guard.wait(r) : r;
 			if (run.terminations.length > 0) collectGarbage(run, f.depth);
 			pc = next === undefined ? pc + 1 : next;
 		} catch (e) {

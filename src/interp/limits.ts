@@ -19,7 +19,6 @@ export class LimitGuard {
 		private readonly now: () => number = Date.now,
 	) {
 		this.deadline = now() + limits.maxMillis;
-		this.checkSignal();
 	}
 
 	/** Counts one statement; checks the step budget, and the clock and signal now and then. */
@@ -42,6 +41,39 @@ export class LimitGuard {
 		if (this.signal?.aborted) throw new VbaAbort('cancel', 'The run was cancelled');
 	}
 
+	/**
+	 * Waits for a host's Promise, but no longer than the run may: a cancelled signal or the time
+	 * limit rejects at once, so a host that never answers cannot hang the run.
+	 */
+	wait<T>(pending: Promise<T>): Promise<T> {
+		this.checkSignal();
+		const left = this.deadline - this.now();
+		if (left <= 0) throw new VbaAbort('limit', `Time limit exceeded (${this.limits.maxMillis} ms)`);
+		const signal = this.signal;
+		return new Promise<T>((resolve, reject) => {
+			const cancel = () => reject(new VbaAbort('cancel', 'The run was cancelled'));
+			const timer = setTimeout(
+				() => reject(new VbaAbort('limit', `Time limit exceeded (${this.limits.maxMillis} ms)`)),
+				left,
+			);
+			signal?.addEventListener('abort', cancel, { once: true });
+			const settle = () => {
+				clearTimeout(timer);
+				signal?.removeEventListener('abort', cancel);
+			};
+			pending.then(
+				(v) => {
+					settle();
+					resolve(v);
+				},
+				(e: unknown) => {
+					settle();
+					reject(e);
+				},
+			);
+		});
+	}
+
 	/** Statements executed so far. */
 	get executed(): number {
 		return this.steps + (CHECK_EVERY - this.untilCheck);
@@ -49,6 +81,7 @@ export class LimitGuard {
 
 	/** Enters a procedure: error 28 (Out of stack space) past the call depth limit, as VBA. */
 	enter(): void {
+		this.checkSignal();
 		if (++this.depth > this.limits.maxCallDepth) {
 			this.depth--;
 			this.depthExceeded = true;

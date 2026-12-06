@@ -4,7 +4,7 @@
 // remembered per name, so a local used in a loop asks the host once.
 import { VbaRuntimeError, type NamedArgs, type Ref, type Value } from '../../runtime/index';
 import type { VariableSymbol } from '../../semantic/index';
-import { then, type MaybeValue } from '../async';
+import { andThen, type MaybeValue } from '../async';
 import type { Frame } from '../frame';
 import { indexValue, member } from '../objects/members';
 import type { CompileContext } from './context';
@@ -137,7 +137,7 @@ export class DynamicNames {
 		if (access === 'let' || access === 'set') {
 			if (refs.length > 0) {
 				const target = cell.get();
-				return then(
+				return andThen(
 					indexValue(
 						target,
 						refs.map((r) => r?.get() ?? { vt: 0 }),

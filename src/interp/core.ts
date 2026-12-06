@@ -29,7 +29,7 @@ import type {
 	StaticType,
 	UdtSymbol,
 } from '../semantic/index';
-import { then, type MaybeValue } from './async';
+import { andThen, type MaybeValue } from './async';
 import type { CompiledProcedure } from './compile/types';
 import { execute } from './executor';
 import { Frame } from './frame';
@@ -286,13 +286,13 @@ export class InterpreterCore implements Services {
 		const init = m.groups.get('class_initialize')?.method;
 		const value = vObj(instance);
 		if (!init) return value;
-		return then(this.invoke(init, [], [], instance, run), () => value);
+		return andThen(this.invoke(init, [], [], instance, run), () => value);
 	}
 
 	defaultInstance(m: BoundModule, run: RunContext): MaybeValue {
 		const known = this.defaults.get(m);
 		if (known) return known;
-		return then(this.instantiate(m, run), (v) => {
+		return andThen(this.instantiate(m, run), (v) => {
 			instanceOf(v)?.escape();
 			this.defaults.set(m, v);
 			return v;

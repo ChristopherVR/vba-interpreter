@@ -3,7 +3,7 @@
 // count are the instance's.
 import type { NamedArgs, Value, VbaObject, VObj } from '../../runtime/index';
 import type { BoundModule } from '../../semantic/index';
-import { then, type MaybePromise, type MaybeValue } from '../async';
+import { andThen, type MaybePromise, type MaybeValue } from '../async';
 import { TempCell } from '../storage';
 import type { ClassInstance } from './class-instance';
 import { VIEW, counted, type Counted } from './lifetime';
@@ -54,7 +54,7 @@ export class InterfaceView implements VbaObject, Counted {
 			this.activeRun(),
 			true,
 		);
-		return then(r, () => undefined);
+		return andThen(r, () => undefined);
 	}
 
 	set(name: string, args: readonly Value[], value: VObj): MaybePromise<void> {
@@ -67,7 +67,7 @@ export class InterfaceView implements VbaObject, Counted {
 			this.activeRun(),
 			true,
 		);
-		return then(r, () => undefined);
+		return andThen(r, () => undefined);
 	}
 
 	call(name: string, args: readonly Value[], named?: NamedArgs): MaybeValue {
