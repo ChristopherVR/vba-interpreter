@@ -113,10 +113,7 @@ export class ClassInstance implements VbaObject, Counted {
 	): MaybeValue {
 		const group = name === '' ? this.module.defaultMember : this.module.members.get(name.toLowerCase());
 		if (!group)
-			throw new VbaRuntimeError(
-				438,
-				name === '' ? undefined : `Object doesn't support this property or method (${name})`,
-			);
+			throw new VbaRuntimeError(438);
 		if (!(group instanceof PropertyGroup)) {
 			if (group.kind !== 'variable' || (!group.isPublic && !internal)) throw new VbaRuntimeError(438);
 			return this.field(group.slot, access, args, value, run);

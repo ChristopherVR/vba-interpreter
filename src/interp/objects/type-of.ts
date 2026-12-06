@@ -15,7 +15,7 @@ export function typeOfTest(ctx: CompileContext, type: TypeRef): (v: Value) => bo
 	return (v) => {
 		if (v.vt !== 9) throw new VbaRuntimeError(424);
 		const o = v.v;
-		if (o === null) return false;
+		if (o === null) throw new VbaRuntimeError(91);
 		if (last === 'object') return true;
 		const instance = o instanceof ClassInstance ? o : o instanceof InterfaceView ? o.instance : null;
 		if (instance) return cls !== undefined && (instance.module === cls || instance.module.implements.includes(cls));

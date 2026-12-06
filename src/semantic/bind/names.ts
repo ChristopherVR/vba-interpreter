@@ -67,7 +67,12 @@ export function bindName(
 		ref.name.toLowerCase() === p.name.toLowerCase()
 	)
 		return ctx.bind(node, { kind: 'result', symbol: p.result, procedure: p });
-	const found = ctx.scope.lookup(ref.name);
+	let found = ctx.scope.lookup(ref.name);
+	// `Left$` names the String twin of `Left`: the library keeps both under their own names.
+	if (found && typeof found === 'object' && found.kind === 'libraryFunction' && ref.suffix === '$') {
+		const twin = libraryEntry(`${ref.name}$`);
+		if (twin?.kind === 'function') found = { kind: 'libraryFunction', entry: twin };
+	}
 	if (found === 'ambiguous') {
 		ctx.report('ambiguous-name', ref.span, ref.name);
 		return ctx.bind(node, { kind: 'unresolved', name: ref.name, number: 35 });

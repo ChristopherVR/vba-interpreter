@@ -27,6 +27,7 @@ import { collect, type Part } from './args';
 import { elementVt } from './cells';
 import type { StatementCompilerLike, StatementHandlers } from './statement-types';
 import { assignment } from './stores';
+import { lsetRecord } from './udt-lset';
 
 const unsupported = (what: string) => (c: StatementCompilerLike) => {
 	c.b.emit(() => notSupported(what));
@@ -229,7 +230,10 @@ function padStatement(
 			const r = ref(f);
 			const put = (cell: Ref) => {
 				const cur = cell.get();
-				if (cur.vt === 36) return notSupported('LSet of a user-defined type');
+				if (cur.vt === 36) {
+					lsetRecord(cur.v, v);
+					return undefined;
+				}
 				const n = toStr(scalar(cur), f.session).length;
 				const s = toStr(v, f.session);
 				cell.set(vStr(side === 'left' ? fixLen(s, n) : s.length >= n ? s.slice(0, n) : s.padStart(n, ' ')));
