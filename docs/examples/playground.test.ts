@@ -1,7 +1,8 @@
 // The playground page's engine and starting module: what a visitor sees first must work.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { analyze, runMacro } from '../.vitepress/theme/playground/engine';
+import { analyze, inspect, MAX_TREE_NODES, runMacro } from '../.vitepress/theme/playground/engine';
+import { readShareHash, shareHash } from '../.vitepress/theme/playground/share';
 
 const start = readFileSync(
 	new URL('../.vitepress/theme/playground/start.bas', import.meta.url),
@@ -81,9 +82,41 @@ describe('playground', () => {
 	it('reports a compile error and refuses to run', async () => {
 		const broken = 'Sub Oops()\n    If True Then\nEnd Sub\n';
 		expect(analyze(broken).problems).toEqual([
-			{ line: 2, message: 'Block If without End If', severity: 'error' },
+			expect.objectContaining({ line: 2, message: 'Block If without End If', severity: 'error' }),
 		]);
 		const outcome = await runMacro(broken, 'Oops', { print: () => {}, ui: noUi });
 		expect(outcome.status).toBe('compile');
+	});
+
+	it('times every run and counts its steps', async () => {
+		const outcome = await runMacro(start, 'Squares', { print: () => {}, ui: noUi });
+		expect(outcome.steps).toBeGreaterThan(0);
+		expect(outcome.ms).toBeGreaterThanOrEqual(0);
+	});
+
+	it('shows the parse tree of a module', () => {
+		const { tree, nodes, truncated } = inspect('Sub Hello()\n    Debug.Print "Hi"\nEnd Sub\n');
+		expect(tree.kind).toBe('Module');
+		expect(truncated).toBe(false);
+		expect(nodes).toBeGreaterThan(3);
+		const procedure = tree.children[0]!;
+		expect(procedure.label).toBe('Hello');
+		expect(procedure.line).toBe(1);
+	});
+
+	it('cuts the parse tree of a huge module off', () => {
+		const body = Array.from({ length: 2000 }, (_, i) => `    x = ${i} + 1`).join('\n');
+		const { nodes, truncated } = inspect(`Sub Big()\n${body}\nEnd Sub\n`);
+		expect(truncated).toBe(true);
+		expect(nodes).toBeLessThanOrEqual(MAX_TREE_NODES);
+	});
+
+	it('carries code and macro in a link hash and reads them back', () => {
+		const source = 'Sub Main()\n    Debug.Print "été ✓"\nEnd Sub\n';
+		const hash = shareHash(source, 'Main');
+		expect(hash).toMatch(/^#code=[A-Za-z0-9_-]+&macro=Main$/);
+		expect(readShareHash(hash)).toEqual({ source, macro: 'Main' });
+		expect(readShareHash('#code=%%%')).toBeNull();
+		expect(readShareHash('')).toBeNull();
 	});
 });

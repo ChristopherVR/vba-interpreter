@@ -3,15 +3,15 @@
 //   in vitest.config.ts) and logs its results; `<name>.output.txt` is what it must log. Pages show
 //   both with VitePress snippet imports (`<<< @/examples/<name>.ts`).
 // - `docs/examples/vba/<name>.bas` is a standard module whose `Main` prints with Debug.Print;
-//   `<name>.output.txt` holds the lines it must print.
+//   `<name>.output.txt` holds the lines it must print. Pages show it with a Run button that runs
+//   it through the playground's engine, which this test uses too.
 // - `docs/examples/typecheck-only/` holds snippets that need a browser or Worker; they are only
 //   type-checked (`bun run typecheck`).
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createInterpreter } from '../../src/index';
-import { makeLocale } from '../../src/runtime/index';
+import { analyze, runMacro } from '../.vitepress/theme/playground/engine';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const read = (file: string): string => readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
@@ -22,6 +22,11 @@ function show(value: unknown): string {
 	if (typeof value === 'string') return value;
 	return JSON.stringify(value, (_key, v: unknown) => (typeof v === 'bigint' ? `${v}n` : v));
 }
+
+const noUi = {
+	msgBox: () => Promise.reject(new Error('unexpected MsgBox')),
+	inputBox: () => Promise.reject(new Error('unexpected InputBox')),
+};
 
 const scripts = readdirSync(here)
 	.filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts') && !f.endsWith('.d.ts'))
@@ -54,25 +59,15 @@ describe('documentation examples', () => {
 	}
 
 	for (const file of modules) {
-		it(`vba/${file} prints what its output file shows`, async () => {
+		// Through the engine of the site's Run buttons and playground, so what a Run button
+		// prints is what the page shows next to the code.
+		it(`vba/${file} prints what its output file shows when run on the site`, async () => {
+			const source = read(join(here, 'vba', file));
+			expect(analyze(source).problems.filter((p) => p.severity === 'error')).toEqual([]);
 			const lines: string[] = [];
-			const program = createInterpreter({
-				modules: [
-					{
-						name: 'Example',
-						kind: 'standard',
-						source: read(join(here, 'vba', file)).replace(/\n/g, '\r\n'),
-					},
-				],
-				session: {
-					debug: { print: (line) => lines.push(line) },
-					locale: makeLocale({ shortDate: 'yyyy-mm-dd', dateOrder: 'ymd', dateSep: '-' }),
-				},
-			});
-			const result = await program.run('Example.Main');
-			program.dispose();
-			expect(program.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
-			expect(result.error).toBeUndefined();
+			const outcome = await runMacro(source, 'Main', { print: (l) => lines.push(l), ui: noUi });
+			expect(outcome.detail).toBe('');
+			expect(outcome.status).toBe('completed');
 			expect(lines.join('\n')).toBe(
 				expectedOutput(join(here, 'vba', file.replace(/\.bas$/, '.output.txt'))),
 			);

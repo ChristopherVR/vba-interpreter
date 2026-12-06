@@ -10,6 +10,7 @@ export interface HeroSegment {
 }
 
 export interface HeroData {
+	readonly source: string;
 	readonly lines: readonly (readonly HeroSegment[])[];
 	readonly output: readonly string[];
 }
@@ -46,8 +47,10 @@ export function segment(source: string): HeroSegment[][] {
 export default {
 	watch: ['../../examples/vba/hero.bas', '../../examples/vba/hero.output.txt'],
 	load(): HeroData {
+		const source = example('hero.bas');
 		return {
-			lines: segment(example('hero.bas')),
+			source,
+			lines: segment(source),
 			output: example('hero.output.txt').replace(/\n$/, '').split('\n'),
 		};
 	},

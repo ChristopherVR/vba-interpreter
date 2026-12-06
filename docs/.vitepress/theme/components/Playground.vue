@@ -1,142 +1,126 @@
 <script setup lang="ts">
 // The playground: the visitor's module runs in a Worker, so a runaway macro never freezes the
 // page and Stop can always terminate it. The engine (playground/engine.ts) is tested with the
-// documentation examples; this component only shows what the Worker reports.
+// documentation examples; this component only shows what the Worker reports. The code lives in
+// the link's hash (playground/share.ts), so a link is the whole program and no server is involved.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import start from '../playground/start.bas?raw';
-import type { Analysis, FromWorker, Outcome, Question, ToWorker } from '../playground/protocol';
+import { sharedClient } from '../playground/client';
 import { PLAYGROUND_LIMITS } from '../playground/limits';
+import type { Analysis, Inspection, Outcome, Question } from '../playground/protocol';
+import { SAMPLES } from '../playground/samples';
+import { readShareHash, shareHash } from '../playground/share';
+import TreeView from './TreeView.vue';
+import VbaDialog from './VbaDialog.vue';
 
-const source = ref(start.replace(/\r\n/g, '\n'));
+const client = sharedClient();
+const source = ref(SAMPLES[0]!.source);
+const sample = ref(SAMPLES[0]!.name);
 const analysis = ref<Analysis>({ macros: [], problems: [], tokens: [] });
 const macro = ref('');
+let wantedMacro: string | null = SAMPLES[0]!.macro;
 const running = ref(false);
 const printed = ref<string[]>([]);
 const outcome = ref<Outcome | null>(null);
-const question = ref<(Question & { id: number }) | null>(null);
-const answerText = ref('');
+const question = ref<Question | null>(null);
+const elapsed = ref(0);
+const showInspector = ref(false);
+const inspection = ref<Inspection | null>(null);
+const copied = ref(false);
 const editor = ref<HTMLTextAreaElement | null>(null);
 const highlight = ref<HTMLElement | null>(null);
-const dialogInput = ref<HTMLInputElement | null>(null);
-const dialogFirst = ref<HTMLButtonElement[]>([]);
 
-let worker: Worker | null = null;
-let nextId = 1;
+let answerQuestion: ((value: number | string | null) => void) | null = null;
 let analyzeTimer: ReturnType<typeof setTimeout> | undefined;
-let latestAnalysis = 0;
+let clock: ReturnType<typeof setInterval> | undefined;
+let latest = 0;
 
-function startWorker(): Worker {
-	const w = new Worker(new URL('../playground/worker.ts', import.meta.url), { type: 'module' });
-	w.onmessage = (event: MessageEvent<FromWorker>) => receive(event.data);
-	return w;
-}
-
-function send(message: ToWorker) {
-	worker ??= startWorker();
-	worker.postMessage(message);
-}
-
-function receive(message: FromWorker) {
-	switch (message.type) {
-		case 'analysis':
-			if (message.id !== latestAnalysis) return;
-			analysis.value = message.analysis;
-			if (!message.analysis.macros.some((m) => m.name === macro.value)) {
-				macro.value = message.analysis.macros[0]?.name ?? '';
-			}
-			break;
-		case 'print':
-			printed.value.push(message.line);
-			break;
-		case 'ask':
-			answerText.value = message.question.kind === 'inputbox' ? message.question.defaultText : '';
-			question.value = { ...message.question, id: message.id };
-			void nextTick(() => (dialogInput.value ?? dialogFirst.value[0])?.focus());
-			break;
-		case 'done':
-			outcome.value = message.outcome;
-			running.value = false;
-			break;
-	}
-}
-
-function analyze() {
-	latestAnalysis = nextId++;
-	send({ type: 'analyze', id: latestAnalysis, source: source.value });
+async function analyze() {
+	const ticket = ++latest;
+	const text = source.value;
+	const result = await client.analyze(text);
+	if (ticket !== latest) return;
+	analysis.value = result;
+	const names = result.macros.map((m) => m.name);
+	if (wantedMacro && names.includes(wantedMacro)) macro.value = wantedMacro;
+	else if (!names.includes(macro.value)) macro.value = names[0] ?? '';
+	wantedMacro = null;
+	if (showInspector.value) inspection.value = await client.inspect(text);
 }
 
 watch(source, () => {
 	clearTimeout(analyzeTimer);
-	analyzeTimer = setTimeout(analyze, 150);
+	analyzeTimer = setTimeout(() => void analyze(), 150);
+});
+watch(showInspector, (on) => {
+	if (on) void client.inspect(source.value).then((i) => (inspection.value = i));
 });
 
-function run() {
+function pickSample() {
+	const s = SAMPLES.find((x) => x.name === sample.value);
+	if (!s) return;
+	wantedMacro = s.macro;
+	source.value = s.source;
+	if (location.hash) history.replaceState(null, '', location.pathname);
+	printed.value = [];
+	outcome.value = null;
+}
+
+async function run() {
 	if (!macro.value || running.value) return;
 	printed.value = [];
 	outcome.value = null;
 	running.value = true;
-	send({ type: 'run', id: nextId++, source: source.value, macro: macro.value });
+	const started = performance.now();
+	elapsed.value = 0;
+	clock = setInterval(() => (elapsed.value = performance.now() - started), 100);
+	const result = await client.run(source.value, macro.value, {
+		print: (line) => printed.value.push(line),
+		ask: (q) =>
+			new Promise((resolve) => {
+				question.value = q;
+				answerQuestion = resolve;
+			}),
+	});
+	clearInterval(clock);
+	outcome.value =
+		result.status === 'cancel' && !result.ms
+			? { ...result, ms: performance.now() - started }
+			: result;
+	running.value = false;
 }
 
 function stop() {
-	worker?.terminate();
-	worker = null;
+	client.stop();
 	question.value = null;
-	running.value = false;
-	outcome.value = {
-		status: 'cancel',
-		detail: 'Stopped: the Worker was terminated.',
-		cells: [],
-		steps: 0,
-	};
-	analyze();
+	void analyze();
 }
 
 function answer(value: number | string | null) {
-	const q = question.value;
-	if (!q) return;
 	question.value = null;
-	send({ type: 'answer', id: q.id, value });
+	answerQuestion?.(value);
+	answerQuestion = null;
 }
 
-/** The buttons of a MsgBox, from the button-set part of its Buttons argument. */
-const BUTTON_SETS: readonly (readonly [string, number][])[] = [
-	[['OK', 1]],
-	[
-		['OK', 1],
-		['Cancel', 2],
-	],
-	[
-		['Abort', 3],
-		['Retry', 4],
-		['Ignore', 5],
-	],
-	[
-		['Yes', 6],
-		['No', 7],
-		['Cancel', 2],
-	],
-	[
-		['Yes', 6],
-		['No', 7],
-	],
-	[
-		['Retry', 4],
-		['Cancel', 2],
-	],
-];
-const buttons = computed(() =>
-	question.value?.kind === 'msgbox'
-		? (BUTTON_SETS[question.value.buttons & 7] ?? BUTTON_SETS[0]!)
-		: [],
-);
-/** What Escape answers: Cancel when there is one, else the only button. */
-function escape() {
-	const q = question.value;
-	if (!q) return;
-	if (q.kind === 'inputbox') return answer(null);
-	const set = buttons.value;
-	answer(set.find(([label]) => label === 'Cancel')?.[1] ?? (set.length === 1 ? set[0]![1] : 0));
+/** Puts the code in the address bar and copies the link. */
+async function share() {
+	const hash = shareHash(source.value, macro.value || undefined);
+	history.replaceState(null, '', hash);
+	try {
+		await navigator.clipboard.writeText(location.href);
+		copied.value = true;
+		setTimeout(() => (copied.value = false), 2000);
+	} catch {
+		// The link is in the address bar even when the clipboard is unavailable.
+	}
+}
+
+function loadFromHash() {
+	const shared = readShareHash(location.hash);
+	if (!shared) return false;
+	wantedMacro = shared.macro;
+	sample.value = '';
+	source.value = shared.source;
+	return true;
 }
 
 const escapeHtml = (text: string) =>
@@ -156,6 +140,14 @@ const highlighted = computed(() => {
 	return `${html}${escapeHtml(text.slice(at))}\n`;
 });
 
+/** The tokens with their text, for the inspector (whitespace runs left out). */
+const tokenList = computed(() =>
+	analysis.value.tokens
+		.map((t) => ({ kind: t.kind, text: source.value.slice(t.start, t.end) }))
+		.filter((t) => t.text.trim() !== '')
+		.slice(0, 600),
+);
+
 function syncScroll() {
 	if (editor.value && highlight.value) {
 		highlight.value.scrollTop = editor.value.scrollTop;
@@ -163,11 +155,11 @@ function syncScroll() {
 	}
 }
 
-/** Tab indents four spaces, as the VBA editor does, instead of leaving the editor. */
+/** Tab indents four spaces, as the VBA editor does; Ctrl+Enter runs. */
 function onKeydown(event: KeyboardEvent) {
 	if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
 		event.preventDefault();
-		run();
+		void run();
 		return;
 	}
 	if (event.key !== 'Tab' || event.shiftKey || event.altKey || event.ctrlKey) return;
@@ -187,12 +179,19 @@ const STATUS: Record<Outcome['status'], string> = {
 	limit: 'Stopped by a limit',
 	cancel: 'Cancelled',
 };
+const formatMs = (ms: number) =>
+	ms < 10 ? `${ms.toFixed(1)} ms` : `${Math.round(ms).toLocaleString('en-US')} ms`;
 const statusText = computed(() => {
 	if (running.value) return question.value ? 'Waiting for your answer' : 'Running';
 	const o = outcome.value;
 	if (!o) return 'Ready';
-	const steps = o.steps ? ` after ${o.steps.toLocaleString('en-US')} steps` : '';
-	return `${STATUS[o.status]}${steps}${o.detail ? `: ${o.detail}` : ''}`;
+	return `${STATUS[o.status]}${o.detail ? `: ${o.detail}` : ''}`;
+});
+const counters = computed(() => {
+	if (running.value) return { steps: '...', time: formatMs(elapsed.value) };
+	const o = outcome.value;
+	if (!o) return null;
+	return { steps: o.steps.toLocaleString('en-US'), time: formatMs(o.ms) };
 });
 const failed = computed(
 	() => !!outcome.value && !['completed', 'end', 'stop'].includes(outcome.value.status),
@@ -216,17 +215,34 @@ const limitsText = `${PLAYGROUND_LIMITS.maxSteps.toLocaleString('en-US')} steps,
 	PLAYGROUND_LIMITS.maxMillis / 1000
 } seconds and ${PLAYGROUND_LIMITS.maxCallDepth} nested calls`;
 
-onMounted(analyze);
+function onHashChange() {
+	if (loadFromHash()) void analyze();
+}
+
+onMounted(() => {
+	loadFromHash();
+	void analyze();
+	window.addEventListener('hashchange', onHashChange);
+});
 onBeforeUnmount(() => {
 	clearTimeout(analyzeTimer);
-	worker?.terminate();
+	clearInterval(clock);
+	window.removeEventListener('hashchange', onHashChange);
+	client.stop();
 });
 </script>
 
 <template>
 	<div class="pg">
 		<div class="pg-bar">
-			<label class="pg-macro">
+			<label class="pg-field">
+				<span>Example</span>
+				<select v-model="sample" :disabled="running" @change="pickSample">
+					<option v-if="!sample" value="">Your code</option>
+					<option v-for="s in SAMPLES" :key="s.name" :value="s.name">{{ s.title }}</option>
+				</select>
+			</label>
+			<label class="pg-field">
 				<span>Macro</span>
 				<select v-model="macro" :disabled="running">
 					<option v-for="m in analysis.macros" :key="m.name" :value="m.name">
@@ -235,8 +251,17 @@ onBeforeUnmount(() => {
 				</select>
 			</label>
 			<button class="pg-run" type="button" :disabled="running || !macro" @click="run">Run</button>
-			<button class="pg-stop" type="button" :disabled="!running" @click="stop">Stop</button>
-			<span class="pg-status" :class="{ failed }" role="status">{{ statusText }}</span>
+			<button type="button" :disabled="!running" @click="stop">Stop</button>
+			<span class="pg-spacer" />
+			<button type="button" :aria-pressed="showInspector" @click="showInspector = !showInspector">
+				Inspect
+			</button>
+			<button type="button" @click="share">{{ copied ? 'Link copied' : 'Share link' }}</button>
+		</div>
+		<div class="pg-statusbar" role="status">
+			<span class="pg-status" :class="{ failed }">{{ statusText }}</span>
+			<span v-if="counters" class="pg-counter"><b>{{ counters.steps }}</b> steps</span>
+			<span v-if="counters" class="pg-counter"><b>{{ counters.time }}</b></span>
 		</div>
 
 		<div class="pg-main">
@@ -289,50 +314,50 @@ onBeforeUnmount(() => {
 			</div>
 		</div>
 
+		<div v-if="showInspector" class="pg-inspector">
+			<section>
+				<div class="pg-pane-title">
+					Parse tree<template v-if="inspection">
+						({{ inspection.nodes.toLocaleString('en-US') }} nodes{{
+							inspection.truncated ? ', cut off' : ''
+						}})</template
+					>
+				</div>
+				<div class="pg-inspect-body">
+					<TreeView v-if="inspection" :node="inspection.tree" />
+				</div>
+			</section>
+			<section>
+				<div class="pg-pane-title">Diagnostics ({{ analysis.problems.length }})</div>
+				<div class="pg-inspect-body">
+					<p v-if="!analysis.problems.length" class="pg-empty">No problems.</p>
+					<table v-else class="pg-list">
+						<tbody>
+							<tr v-for="(p, i) in analysis.problems" :key="i" :class="p.severity">
+								<td>{{ p.line }}:{{ p.column }}</td>
+								<td><code>{{ p.code }}</code></td>
+								<td>{{ p.message }}</td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
+			</section>
+			<section>
+				<div class="pg-pane-title">Tokens ({{ tokenList.length }})</div>
+				<div class="pg-inspect-body pg-tokens">
+					<span v-for="(t, i) in tokenList" :key="i" class="pg-token" :title="t.kind">
+						<span :class="`vba-${t.kind}`">{{ t.text }}</span><small>{{ t.kind }}</small>
+					</span>
+				</div>
+			</section>
+		</div>
+
 		<p class="pg-note">
 			Each run gets a fresh workbook and at most {{ limitsText }}. Ctrl+Enter runs the selected
-			macro. Nothing leaves your browser.
+			macro. <b>Share link</b> puts your code in the address: nothing leaves your browser.
 		</p>
 
-		<div v-if="question" class="pg-dialog-backdrop" @keydown.esc="escape">
-			<div
-				class="pg-dialog"
-				role="dialog"
-				aria-modal="true"
-				:aria-label="question.title || 'VBAProject'"
-			>
-				<div class="pg-dialog-title">{{ question.title || 'VBAProject' }}</div>
-				<form
-					class="pg-dialog-body"
-					@submit.prevent="answer(question.kind === 'inputbox' ? answerText : buttons[0]![1])"
-				>
-					<p>{{ question.prompt }}</p>
-					<input
-						v-if="question.kind === 'inputbox'"
-						ref="dialogInput"
-						v-model="answerText"
-						type="text"
-					/>
-					<div class="pg-dialog-buttons">
-						<template v-if="question.kind === 'inputbox'">
-							<button type="submit">OK</button>
-							<button type="button" @click="answer(null)">Cancel</button>
-						</template>
-						<template v-else>
-							<button
-								v-for="([label, value], i) in buttons"
-								:key="label"
-								ref="dialogFirst"
-								:type="i === 0 ? 'submit' : 'button'"
-								@click.prevent="answer(value)"
-							>
-								{{ label }}
-							</button>
-						</template>
-					</div>
-				</form>
-			</div>
-		</div>
+		<VbaDialog v-if="question" :question="question" @answer="answer" />
 	</div>
 </template>
 
@@ -351,13 +376,13 @@ onBeforeUnmount(() => {
 	border-radius: 6px 6px 0 0;
 	background: var(--vi-chrome);
 }
-.pg-macro {
+.pg-field {
 	display: flex;
 	align-items: center;
 	gap: 6px;
 	font-size: 14px;
 }
-.pg-macro select {
+.pg-field select {
 	min-width: 140px;
 	padding: 4px 8px;
 	border: 1px solid var(--vi-rule-strong);
@@ -525,63 +550,87 @@ onBeforeUnmount(() => {
 	color: var(--vi-ink-2);
 	font-size: 13.5px;
 }
-.pg-dialog-backdrop {
-	position: fixed;
-	inset: 0;
-	z-index: 100;
-	display: grid;
-	place-items: center;
-	padding: 16px;
-	background: rgba(10, 20, 45, 0.35);
+.pg-spacer {
+	flex: 1 1 0;
 }
-.pg-dialog {
-	width: min(380px, 100%);
+.pg-bar button[aria-pressed='true'] {
+	border-color: var(--vi-navy);
+	color: var(--vi-navy);
+	box-shadow: inset 0 -2px 0 var(--vi-navy);
+}
+.pg-statusbar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 18px;
+	padding: 4px 10px;
 	border: 1px solid var(--vi-rule-strong);
-	border-radius: 6px;
+	border-bottom: 0;
 	background: var(--vi-paper);
-	box-shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.5);
-	overflow: hidden;
-}
-.pg-dialog-title {
-	padding: 6px 12px;
-	background: var(--vi-titlebar);
-	color: #fff;
 	font-size: 13px;
+}
+.pg-counter {
+	color: var(--vi-ink-2);
+	font-variant-numeric: tabular-nums;
+}
+.pg-counter b {
+	color: var(--vi-ink);
 	font-weight: 500;
 }
-.pg-dialog-body {
-	padding: 14px 16px 14px;
-}
-.pg-dialog-body p {
-	margin: 0 0 12px !important;
-	white-space: pre-wrap;
-}
-.pg-dialog-body input {
-	width: 100%;
-	margin-bottom: 12px;
-	padding: 5px 8px;
+.pg-inspector {
+	display: grid;
+	grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr);
+	margin-top: 12px;
 	border: 1px solid var(--vi-rule-strong);
-	border-radius: 3px;
+	border-radius: 6px;
+	overflow: hidden;
 	background: var(--vi-paper);
-	color: var(--vi-ink);
-	font: inherit;
 }
-.pg-dialog-buttons {
+.pg-inspector section + section {
+	border-left: 1px solid var(--vi-rule-strong);
+}
+.pg-inspect-body {
+	height: 320px;
+	padding: 8px 10px;
+	overflow: auto;
+}
+.pg-list {
+	display: table !important;
+	margin: 0 !important;
+	border-collapse: collapse;
+	font-size: 12.5px;
+}
+.pg-list tr {
+	background: transparent !important;
+}
+.pg-list td {
+	padding: 2px 6px !important;
+	border: 0 !important;
+	vertical-align: top;
+}
+.pg-list .error td:last-child {
+	color: var(--vi-red);
+}
+.pg-tokens {
 	display: flex;
-	justify-content: flex-end;
-	gap: 8px;
+	flex-wrap: wrap;
+	align-content: flex-start;
+	gap: 4px;
 }
-.pg-dialog-buttons button {
-	min-width: 76px;
-	padding: 5px 12px;
-	border: 1px solid var(--vi-rule-strong);
+.pg-token {
+	display: inline-flex;
+	flex-direction: column;
+	padding: 1px 6px;
+	border: 1px solid var(--vi-rule);
 	border-radius: 3px;
-	background: var(--vi-chrome);
-	color: var(--vi-ink);
-	font-size: 14px;
+	font-family: var(--vp-font-family-mono);
+	font-size: 12.5px;
+	line-height: 1.35;
+	white-space: pre;
 }
-.pg-dialog-buttons button:first-child {
-	border-color: var(--vi-navy);
+.pg-token small {
+	color: var(--vi-ink-3);
+	font-family: var(--vp-font-family-base);
+	font-size: 10.5px;
 }
 .pg button:focus-visible,
 .pg select:focus-visible,
@@ -590,8 +639,17 @@ onBeforeUnmount(() => {
 	outline-offset: 2px;
 }
 @media (max-width: 760px) {
-	.pg-main {
+	.pg-main,
+	.pg-inspector {
 		grid-template-columns: minmax(0, 1fr);
+	}
+	.pg-inspector section + section {
+		border-left: 0;
+		border-top: 1px solid var(--vi-rule-strong);
+	}
+	.pg-inspect-body {
+		height: auto;
+		max-height: 260px;
 	}
 	.pg-editor-wrap {
 		border-right: 0;

@@ -3,9 +3,13 @@
 // tested example, coloured by the library's own highlighter), then where to go next.
 import { withBase } from 'vitepress';
 import { data as hero } from '../hero.data';
+import { shareHash } from '../playground/share';
 import { data as status } from '../status.data';
 import PipelineDiagram from './PipelineDiagram.vue';
 import VbeWindow from './VbeWindow.vue';
+
+/** The playground, opened on this page's module. */
+const tryHero = withBase(`/playground${shareHash(hero.source, 'Main')}`);
 
 const uses = [
 	{
@@ -66,7 +70,7 @@ const path = [
 					<a class="home-button primary" :href="withBase('/guide/getting-started')"
 						>Run your first macro</a
 					>
-					<a class="home-button" :href="withBase('/playground')">Try it in the browser</a>
+					<a class="home-button" :href="tryHero">Try it in the browser</a>
 				</div>
 				<p class="home-install"><code>npm install vba-interpreter</code></p>
 			</div>

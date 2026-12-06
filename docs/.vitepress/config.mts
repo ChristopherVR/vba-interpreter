@@ -104,6 +104,19 @@ export default defineConfig({
 	],
 	markdown: {
 		languageAlias: { vba: 'vb', bas: 'vb', cls: 'vb' },
+		config: (md) => {
+			// A complete VBA module from docs/examples/vba gets a Run control under it. The tests
+			// run the same modules through the same engine (theme/playground/engine.ts), so what
+			// Run prints is the output the page shows next to the code.
+			const fence = md.renderer.rules.fence!;
+			md.renderer.rules.fence = (tokens, idx, options, env, self) => {
+				const html = fence(tokens, idx, options, env, self);
+				const src = (tokens[idx] as { src?: [string, string] }).src?.[0] ?? '';
+				if (!/[\\/]examples[\\/]vba[\\/][^\\/]+\.bas$/.test(src)) return html;
+				const code = encodeURIComponent(tokens[idx]!.content);
+				return `<div class="runnable">${html}<RunVba code="${code}" /></div>`;
+			};
+		},
 		theme: { light: vbeLight, dark: vbeDark },
 		container: {
 			tipLabel: 'Tip',

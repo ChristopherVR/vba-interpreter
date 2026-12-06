@@ -280,3 +280,11 @@ body {
 		animation: none !important;
 	}
 }
+
+/* A VBA example with its Run control (RunVba.vue) under it. */
+.vp-doc .runnable > div[class*='language-'] {
+	margin-bottom: 16px;
+}
+.vp-doc .pair > .runnable > div[class*='language-'] {
+	margin-top: 0;
+}
