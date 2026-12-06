@@ -15,6 +15,10 @@
 # VB_Name = <Class>). It writes cases/<name>.expected.json:
 #   { "output": [lines], "result": "TypeName:value" | null, "error": {number, description} | null,
 #     "ended": true when End stopped the program }
+#
+# A case with an End statement runs from Excel's own message loop (Application.OnTime) rather than
+# inside Application.Run: End under a COM client's Run call ends the Excel process. The script then
+# waits for the case to finish (a marker in column B), or for its output to settle after End.
 param(
 	[string[]]$Case = @(),
 	[string]$Cases = (Join-Path $PSScriptRoot 'cases')
@@ -59,6 +63,48 @@ function Get-RunCode([bool]$isFunction) {
 	return "Public Function RunCase() As String`r`n    Dim r As Variant`r`n    On Error GoTo F`r`n$call`r`n    Exit Function`r`nF:`r`n    RunCase = `"ERR|`" & Err.Number & `"|`" & Err.Description`r`nEnd Function`r`n"
 }
 
+# The OnTime runner: Go runs the case and leaves OK or ERR|number|description in B1; after End,
+# B1 stays empty.
+$laterCode = @'
+Public Sub Go()
+    On Error GoTo F
+    Conformance.Main
+    ThisWorkbook.Worksheets(1).Cells(1, 2).Value = "OK"
+    Exit Sub
+F:
+    ThisWorkbook.Worksheets(1).Cells(1, 2).Value = "ERR|" & Err.Number & "|" & Err.Description
+End Sub
+
+Public Function RunCase() As String
+    Application.OnTime Now, "'" & ThisWorkbook.Name & "'!HarnessRun.Go"
+    RunCase = "LATER"
+End Function
+'@
+
+# Reads a cell, retrying while Excel is busy running the case (it rejects calls then).
+function Read-Cell($sheet, [int]$row, [int]$column) {
+	for ($try = 0; $try -lt 200; $try++) {
+		try { return $sheet.Cells.Item($row, $column).Value2 } catch { Start-Sleep -Milliseconds 50 }
+	}
+	throw "Excel stayed busy reading row $row"
+}
+
+# Waits for an OnTime run: the B1 marker, or (after End) column A unchanged for two seconds.
+function Wait-Later($sheet) {
+	$last = -1
+	$stable = 0
+	for ($i = 0; $i -lt 300; $i++) {
+		Start-Sleep -Milliseconds 100
+		$marker = Read-Cell $sheet 1 2
+		if ($null -ne $marker) { return [string]$marker }
+		$count = 0
+		while ($null -ne (Read-Cell $sheet ($count + 1) 1)) { $count++ }
+		if ($count -eq $last) { $stable++ } else { $stable = 0; $last = $count }
+		if ($stable -ge 20) { return '' }
+	}
+	throw 'the case did not finish within 30 seconds'
+}
+
 $harness = Get-Content -Raw -Encoding UTF8 (Join-Path $PSScriptRoot 'harness/Harness.bas')
 $mains = Get-ChildItem -Path $Cases -Filter '*.bas' | Where-Object { $_.BaseName -notmatch '\.' }
 if ($Case.Count -gt 0) { $mains = $mains | Where-Object { $Case -contains $_.BaseName } }
@@ -72,12 +118,15 @@ try {
 		$name = $main.BaseName
 		$source = Get-Content -Raw -Encoding UTF8 $main.FullName
 		$isFunction = $source -match '(?im)^\s*(Public\s+)?Function\s+Main\b'
+		$extras = @(Get-ChildItem -Path $Cases -File | Where-Object { $_.BaseName -like "$name.*" -and $_.Extension -in '.bas', '.cls' })
+		$texts = @($source) + @($extras | ForEach-Object { Get-Content -Raw -Encoding UTF8 $_.FullName })
+		$later = @($texts | Where-Object { $_ -match '(?im)^[ \t]*End[ \t]*(''.*)?\r?$' }).Count -gt 0
 		$wb = $excel.Workbooks.Add()
 		try {
 			$project = $wb.VBProject
 			[void]$project.VBComponents.Import((Write-ModuleFile $harness 'Harness' '.bas'))
 			[void]$project.VBComponents.Import((Write-ModuleFile $source 'Conformance' '.bas'))
-			foreach ($extra in Get-ChildItem -Path $Cases -File | Where-Object { $_.BaseName -like "$name.*" -and $_.Extension -in '.bas', '.cls' }) {
+			foreach ($extra in $extras) {
 				$module = $extra.BaseName.Substring($name.Length + 1)
 				$text = Get-Content -Raw -Encoding UTF8 $extra.FullName
 				[void]$project.VBComponents.Import((Write-ModuleFile $text $module $extra.Extension))
@@ -87,11 +136,15 @@ try {
 			$sink.CodeModule.AddFromString($sinkCode)
 			$runner = $project.VBComponents.Add(1)
 			$runner.Name = 'HarnessRun'
-			$runner.CodeModule.AddFromString((Get-RunCode $isFunction))
+			$runner.CodeModule.AddFromString($(if ($later) { $laterCode } else { Get-RunCode $isFunction }))
 
 			$answer = $null
 			try {
 				$answer = [string]$excel.Run("'$($wb.Name)'!HarnessRun.RunCase")
+				if ($later) {
+					$answer = Wait-Later $wb.Worksheets.Item(1)
+					if ($answer -eq 'OK') { $answer = 'OK|' }
+				}
 			} catch {
 				Write-Warning "$name did not run: $($_.Exception.Message)"
 				continue

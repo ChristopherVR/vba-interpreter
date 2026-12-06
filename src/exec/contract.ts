@@ -173,7 +173,8 @@ export interface VbaRunError {
 /**
  * How a run ended:
  * - `completed`: the procedure returned;
- * - `end`: an `End` statement (every module variable is reset);
+ * - `end`: an `End` statement (every module variable is reset; no Class_Terminate runs, as in
+ *   Office);
  * - `stop`: a `Stop` statement (there is no debugger, so the run halts);
  * - `compile`: the procedure cannot run because of a compile error (`error`);
  * - `runtime`: an unhandled run-time error (`error`), including error 28 at the call depth limit;

@@ -44,7 +44,7 @@ import { debugObject, errObject } from './objects/library-objects';
 import { RunContext, type Terminable } from './run-context';
 import { RunScheduler } from './scheduler';
 import type { CompileGate } from '../exec/compile-gate';
-import { VbaCompileError } from '../exec/outcome';
+import { VbaCompileError, isTrappable } from '../exec/outcome';
 import type { HostScope, Services } from './services';
 import { ArrayCell, ElementRef, TempCell, VariantCell } from './storage';
 import type { VbaExecLimits } from '../exec/contract';
@@ -234,6 +234,9 @@ export class InterpreterCore implements Services {
 		/** An error leaves the procedure: its locals terminate before any caller's handler runs. */
 		const fail = (e: unknown): MaybePromise<never> => {
 			leave();
+			// End, a limit, cancel, Stop and compile errors end the run without Class_Terminate, as
+			// End does in Office (conformance case end_terminate).
+			if (!isTrappable(e)) throw e;
 			const g = collectGarbage(run, f.depth, f.since);
 			if (g instanceof Promise)
 				return g.then(() => {
