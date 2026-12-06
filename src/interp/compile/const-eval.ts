@@ -1,7 +1,7 @@
 // Constant expressions ([MS-VBAL] 5.6.16.2): Const values, Enum values, array bounds, String * n
 // lengths and Optional defaults. Each is evaluated once, synchronously, the first time it is used.
 import type { Expression } from '../../lang/index';
-import { VbaRuntimeError, scalar, toLng, type Value, type VbaLocale } from '../../runtime/index';
+import { VbaRuntimeError, scalar, toLng, type Value, type VbaEnv } from '../../runtime/index';
 
 export class ConstEvaluator {
 	private readonly memo = new Map<Expression, Value>();
@@ -10,7 +10,7 @@ export class ConstEvaluator {
 	constructor(
 		/** Evaluates an expression in its module (compiled with the module-level context). */
 		private readonly evaluate: (e: Expression) => Value | Promise<Value>,
-		private readonly locale: VbaLocale,
+		private readonly env: VbaEnv,
 	) {}
 
 	value(e: Expression): Value {
@@ -30,6 +30,6 @@ export class ConstEvaluator {
 
 	/** A constant used as a count or bound: Let-coerced to Long. */
 	number(e: Expression): number {
-		return toLng(scalar(this.value(e)), this.locale);
+		return toLng(scalar(this.value(e)), this.env);
 	}
 }

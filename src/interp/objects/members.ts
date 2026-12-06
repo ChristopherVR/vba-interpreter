@@ -90,7 +90,7 @@ function enumerator(o: VbaObject): VbaObject {
 /** An array index: each index Let-coerced to Long (error 9 out of range, 13 for a non-number). */
 export function indexOf(v: Value, s: VbaSession): number {
 	if (v.vt === 2 || v.vt === 3) return v.v;
-	return toLng(v, s.locale);
+	return toLng(v, s);
 }
 
 /**

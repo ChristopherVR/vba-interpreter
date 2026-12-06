@@ -3,7 +3,6 @@
 // integral steps take a fast path that falls back to the runtime's operators on overflow.
 import type { ForStatement } from '../../lang/index';
 import {
-	CMP_TYPED,
 	add,
 	cmp,
 	toDbl,
@@ -36,14 +35,14 @@ class ForState {
 		s: VbaSession,
 	) {
 		this.value = start;
-		this.up = toDbl(step, s.locale) >= 0;
+		this.up = toDbl(step, s) >= 0;
 		this.endNum = end.vt === 2 || end.vt === 3 || end.vt === 5 ? end.v : null;
 		this.stepNum = step.vt === 2 || step.vt === 3 ? step.v : null;
 	}
 
 	/** True once the counter has passed the end. */
 	done(v: Value, s: VbaSession): boolean {
-		const c = cmp(v, this.end, CMP_TYPED, s.locale);
+		const c = cmp(v, this.end, 0, true, s);
 		if (c === null) return true;
 		return this.up ? c > 0 : c < 0;
 	}
@@ -84,7 +83,7 @@ export function forNext(c: StatementCompilerLike, s: ForStatement, id: number, b
 			? variableRef(c.x.ctx, b.symbol)
 			: null;
 	const slow = (f: Frame, st: ForState, cur: Value): MaybePromise<number | undefined> => {
-		st.value = add(cur, st.step, strict, f.session.locale);
+		st.value = add(cur, st.step, strict, f.session);
 		const check = (v: Value) => (st.done(v, f.session) ? undefined : body.pc);
 		const r = store(f);
 		return r instanceof Promise ? r.then(() => readBack(counter, f, check)) : readBack(counter, f, check);

@@ -50,18 +50,16 @@ function redimClause(c: StatementCompilerLike, clause: ReDimClause, preserve: bo
 			const dims: { lo: number; hi: number }[] = [];
 			for (let i = 0; i < vals.length; i += 2)
 				dims.push({
-					lo: toLng(scalar(vals[i] as Value), f.session.locale),
-					hi: toLng(scalar(vals[i + 1] as Value), f.session.locale),
+					lo: toLng(scalar(vals[i] as Value), f.session),
+					hi: toLng(scalar(vals[i + 1] as Value), f.session),
 				});
 			const r = ref(f);
 			const put = (cell: Ref) => {
 				const cur = cell.get();
 				if (cur.vt === 8192 && (preserve || cell instanceof ArrayCell)) cur.v.redim(dims, preserve);
 				else {
-					const { limits, locale } = f.session;
 					const a = new VbaArray(cur.vt === 8192 ? cur.v.elemVt : vt, dims, {
-						limits,
-						locale,
+						env: f.session,
 						...(init ? { init } : {}),
 					});
 					if (cell instanceof VariantCell) cell.value = vArr(a);
@@ -165,7 +163,7 @@ export const SIMPLE: Omit<
 		const n = c.x.scalar(s.number);
 		c.b.emit((f) => {
 			const raise = (v: Value): never => {
-				throw new VbaRuntimeError(toLng(v, f.session.locale));
+				throw new VbaRuntimeError(toLng(v, f.session));
 			};
 			const v = n(f);
 			return v instanceof Promise ? v.then(raise) : raise(v);
@@ -178,8 +176,8 @@ export const SIMPLE: Omit<
 			const sep: PrintPart[] = item.separator ? [{ sep: item.separator }] : [];
 			return (f: Frame) => {
 				const make = (v: Value | null): PrintPart[] => {
-					if (item.form === 'spc') return [{ spc: v ? toLng(v, f.session.locale) : 0 }, ...sep];
-					if (item.form === 'tab') return [{ tab: v ? toLng(v, f.session.locale) : undefined }, ...sep];
+					if (item.form === 'spc') return [{ spc: v ? toLng(v, f.session) : 0 }, ...sep];
+					if (item.form === 'tab') return [{ tab: v ? toLng(v, f.session) : undefined }, ...sep];
 					return v ? [{ value: v }, ...sep] : sep;
 				};
 				if (!value) return make(null);
@@ -232,8 +230,8 @@ function padStatement(
 			const put = (cell: Ref) => {
 				const cur = cell.get();
 				if (cur.vt === 36) return notSupported('LSet of a user-defined type');
-				const n = toStr(scalar(cur), f.session.locale).length;
-				const s = toStr(v, f.session.locale);
+				const n = toStr(scalar(cur), f.session).length;
+				const s = toStr(v, f.session);
 				cell.set(vStr(side === 'left' ? fixLen(s, n) : s.length >= n ? s.slice(0, n) : s.padStart(n, ' ')));
 				return undefined;
 			};

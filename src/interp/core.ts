@@ -133,7 +133,7 @@ export class InterpreterCore implements Services {
 				const plan = code.params[i] as CompiledProcedure['params'][number];
 				const a = args[i] ?? null;
 				let cell: Ref;
-				if (plan.paramArray) cell = new VariantCell(vArr(arrayOf(rest, 0, this.session.limits)));
+				if (plan.paramArray) cell = new VariantCell(vArr(arrayOf(rest, 0, this.session)));
 				else if (a === null) {
 					if (!plan.optional) throw new VbaRuntimeError(449);
 					cell = plan.cell();
@@ -204,7 +204,7 @@ export class InterpreterCore implements Services {
 			const m = this.program.module(c.module);
 			if (!m) throw new VbaRuntimeError(51);
 			v = this.runtime(m).consts.value(c.value);
-			if (c.type?.kind === 'scalar') v = letAs(c.type.vt, scalar(v), this.session.locale);
+			if (c.type?.kind === 'scalar') v = letAs(c.type.vt, scalar(v), this.session);
 			this.constants.set(c, v);
 		}
 		return v;
@@ -264,7 +264,7 @@ export class InterpreterCore implements Services {
 		const cls = type.classModule ? this.program.module(type.classModule) : undefined;
 		if (cls && cls.kind === 'class') return this.instantiate(cls, run);
 		if ((type.className ?? '').toLowerCase().replace(/^vba\./, '') === 'collection')
-			return vObj(collectionObject(this.session.limits, this.session.locale));
+			return vObj(collectionObject(this.session));
 		throw new VbaRuntimeError(429, `ActiveX component can't create object (${type.className ?? 'Object'})`);
 	}
 

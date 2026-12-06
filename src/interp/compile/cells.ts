@@ -47,17 +47,17 @@ export class CellFactories {
 
 	/** The factory for a variable of `type`. */
 	make(type: StaticType, options: CellOptions): () => Ref {
-		const { locale, limits } = this.services.session;
+		const env = this.services.session;
 		switch (type.kind) {
 			case 'variant':
 				return () => new VariantCell();
 			case 'scalar': {
 				if (type.fixedLength) {
 					const n = this.consts.number(type.fixedLength);
-					return () => new FixedStringCell(n, locale);
+					return () => new FixedStringCell(n, env);
 				}
 				const vt = type.vt;
-				return () => new ScalarCell(vt, locale);
+				return () => new ScalarCell(vt, env);
 			}
 			case 'object': {
 				const cast = this.services.castObject(type);
@@ -82,9 +82,9 @@ export class CellFactories {
 				if (options.isNew && element.kind === 'object') {
 					const create = this.creator(element);
 					return () =>
-						new ArrayCell(new AutoNewArray(vt, bounds, { fixed, limits, locale }, create), limits);
+						new ArrayCell(new AutoNewArray(vt, bounds, { fixed, env }, create), env);
 				}
-				return () => new ArrayCell(newArray(vt, bounds, fixed, limits, locale, init), limits);
+				return () => new ArrayCell(newArray(vt, bounds, fixed, env, init), env);
 			}
 		}
 	}

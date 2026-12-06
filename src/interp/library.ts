@@ -34,7 +34,7 @@ function bound(which: 'lbound' | 'ubound', args: readonly (Value | undefined)[],
 	const a = args[0];
 	if (!a || a.vt !== 8192) throw new VbaRuntimeError(13);
 	const d = optional(args[1]);
-	const dim = d ? toLng(scalar(d), s.locale) : 1;
+	const dim = d ? toLng(scalar(d), s) : 1;
 	return vLng(which === 'lbound' ? a.v.lbound(dim) : a.v.ubound(dim));
 }
 
@@ -42,7 +42,7 @@ function special(entry: LibraryFunction, module: BoundModule): LibraryCall {
 	switch (entry.name.toLowerCase()) {
 		case 'array': {
 			const base = module.options.base;
-			return (_args, rest, f) => vArr(arrayOf(rest, base, f.session.limits));
+			return (_args, rest, f) => vArr(arrayOf(rest, base, f.session));
 		}
 		case 'lbound':
 			return (args, _rest, f) => bound('lbound', args, f.session);
@@ -66,7 +66,7 @@ function special(entry: LibraryFunction, module: BoundModule): LibraryCall {
 	}
 }
 
-const vStrOf = (v: Value, s: VbaSession): Value => runtime.vStr(runtime.toStr(scalar(v), s.locale));
+const vStrOf = (v: Value, s: VbaSession): Value => runtime.vStr(runtime.toStr(scalar(v), s));
 
 export class LibraryDispatch {
 	private readonly cache = new Map<string, LibraryCall>();
@@ -96,7 +96,7 @@ export class LibraryDispatch {
 			return out;
 		};
 		const result = (r: runtime.MaybePromise<Value> | void): MaybeValue => r ?? runtime.EMPTY;
-		const compareText = module.options.compareText;
+		const compareText: runtime.CompareMode = module.options.compareText ? 1 : 0;
 		switch (entry.convention) {
 			case 'env':
 				return (args, _rest, fr) => result(f(...pad(args), fr.session));

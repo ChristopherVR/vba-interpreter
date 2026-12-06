@@ -8,7 +8,7 @@ import type {
 	SelectCaseStatement,
 
 } from '../../lang/index';
-import { CMP_TEXT, CMP_TYPED, EMPTY, eq, ge, gt, le, lt, ne, type Value } from '../../runtime/index';
+import { EMPTY, eq, ge, gt, le, lt, ne, type CompareMode, type Value } from '../../runtime/index';
 import type { MaybePromise } from '../async';
 import type { Frame } from '../frame';
 import { release, retain } from '../objects/lifetime';
@@ -36,7 +36,7 @@ function jumpIf(b: CodeBuilder, cond: (f: Frame) => MaybePromise<boolean>, targe
 	});
 }
 
-type Compare = (a: Value, b: Value, mode: number, loc: import('../../runtime/index').VbaLocale) => Value;
+type Compare = typeof eq;
 const COMPARE: Record<string, Compare> = { '=': eq, '<>': ne, '<': lt, '>': gt, '<=': le, '>=': ge };
 
 export const CONTROL: Pick<
@@ -185,15 +185,14 @@ function caseTest(
 	id: number,
 	subjectTyped: boolean,
 ): (f: Frame) => MaybePromise<boolean> {
-	const text = c.x.ctx.compareText ? CMP_TEXT : 0;
-	const modeFor = (e: import('../../lang/index').Expression) =>
-		text | (subjectTyped || isTypedOperand(c.x.ctx, e) ? CMP_TYPED : 0);
+	const compare: CompareMode = c.x.ctx.compareText ? 1 : 0;
 	const test = (e: import('../../lang/index').Expression, op: Compare) => {
 		const v = c.x.scalar(e);
-		const mode = modeFor(e);
+		const typed = subjectTyped || isTypedOperand(c.x.ctx, e);
 		return (f: Frame): MaybePromise<boolean> => {
 			const r = v(f);
-			const check = (y: Value) => isTrue(op(f.loops[id] as Value, y, mode, f.session.locale), f.session);
+			const check = (y: Value) =>
+				isTrue(op(f.loops[id] as Value, y, compare, typed, f.session), f.session);
 			return r instanceof Promise ? r.then(check) : check(r);
 		};
 	};

@@ -6,7 +6,7 @@ import type { Frame } from '../frame';
 import type { Eval } from './types';
 
 export const isTrue = (v: Value, s: VbaSession): boolean =>
-	v.vt === 11 ? v.v : v.vt === 1 ? false : toBool(v, s.locale);
+	v.vt === 11 ? v.v : v.vt === 1 ? false : toBool(v, s);
 
 /** A condition: `scalar` must already give the simple value. */
 export function condition(scalar: Eval): (f: Frame) => MaybePromise<boolean> {

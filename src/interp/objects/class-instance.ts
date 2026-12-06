@@ -230,7 +230,7 @@ export function place(
 /** Applies arguments to a value: an array element, or the default member of an object. */
 function applyArgs(v: Value, args: readonly (Ref | null)[], run: RunContext): MaybeValue {
 	const values = args.map((a) => a?.get() ?? MISSING);
-	if (v.vt === 8192) return v.v.get(values.map((x) => toLng(scalar(x), run.session.locale)));
+	if (v.vt === 8192) return v.v.get(values.map((x) => toLng(scalar(x), run.session)));
 	if (v.vt !== 9) throw new VbaRuntimeError(450);
 	if (v.v === null) throw new VbaRuntimeError(91);
 	if (v.v instanceof ClassInstance) return v.v.dispatch('', 'get', args, undefined, undefined, run);

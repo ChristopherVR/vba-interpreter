@@ -150,7 +150,9 @@ export class Interpreter implements VbaProgram {
 				this.core.resetModules();
 				return { ok: true, aborted: 'end', steps };
 			}
-			return { ok: false, aborted: e.reason, error: { number: 0, description: e.message }, steps };
+			if (e.reason === 'internal') return { ok: false, error: { number: 51, description: e.message }, steps };
+			const aborted = e.reason;
+			return { ok: false, aborted, error: { number: 51, description: e.message }, steps };
 		}
 		const err = toVbaError(e);
 		if (err instanceof VbaAbort) return this.outcome(err, run);

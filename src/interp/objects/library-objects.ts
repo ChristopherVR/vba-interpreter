@@ -8,7 +8,6 @@ import {
 	noMember,
 	scalar,
 	toBool,
-	toDbl,
 	toLng,
 	toStr,
 	vLng,
@@ -35,8 +34,6 @@ function placed(params: readonly string[], args: readonly Value[], named?: Named
 
 export function errObject(s: VbaSession): VbaObject {
 	const err = s.err;
-	const text = (v: Value | undefined): string | undefined =>
-		v === undefined ? undefined : toStr(scalar(v), s.locale);
 	const read = (name: string): Value => {
 		switch (name.toLowerCase()) {
 			case '':
@@ -61,13 +58,7 @@ export function errObject(s: VbaSession): VbaObject {
 			case 'raise': {
 				const [n, source, description, helpFile, helpContext] = placed(RAISE_PARAMS, args, named);
 				if (n === undefined) throw new VbaRuntimeError(449);
-				return err.raise(
-					toDbl(scalar(n), s.locale),
-					text(source),
-					text(description),
-					text(helpFile),
-					helpContext === undefined ? undefined : toLng(scalar(helpContext), s.locale),
-				);
+				return err.raise(n, source, description, helpFile, helpContext, s);
 			}
 			case 'clear':
 				err.clear();
@@ -87,20 +78,20 @@ export function errObject(s: VbaSession): VbaObject {
 			switch (name.toLowerCase()) {
 				case '':
 				case 'number':
-					err.number = toLng(v, s.locale);
+					err.number = toLng(v, s);
 					if (!err.description) err.description = new VbaRuntimeError(err.number).description;
 					return;
 				case 'description':
-					err.description = toStr(v, s.locale);
+					err.description = toStr(v, s);
 					return;
 				case 'source':
-					err.source = toStr(v, s.locale);
+					err.source = toStr(v, s);
 					return;
 				case 'helpfile':
-					err.helpFile = toStr(v, s.locale);
+					err.helpFile = toStr(v, s);
 					return;
 				case 'helpcontext':
-					err.helpContext = toLng(v, s.locale);
+					err.helpContext = toLng(v, s);
 					return;
 				default:
 					noMember(name);
@@ -115,7 +106,7 @@ export function debugObject(s: VbaSession): VbaObject {
 		if (name.toLowerCase() !== 'assert') return noMember(name);
 		const v = args[0];
 		if (v === undefined) throw new VbaRuntimeError(449);
-		debugAssert(s, toBool(scalar(v), s.locale));
+		debugAssert(s, toBool(scalar(v), s));
 		return EMPTY;
 	};
 	return {

@@ -27,7 +27,7 @@ export class ModuleRuntime {
 		this.consts = new ConstEvaluator((e) => {
 			const ev = this.compiler.value(e);
 			return ev(this.constFrame());
-		}, services.session.locale);
+		}, services.session);
 		this.cells = new CellFactories(services, this.consts);
 		this.ctx = new CompileContext(services, module, null, this.consts, this.cells);
 		this.compiler = new ExpressionCompiler(this.ctx);

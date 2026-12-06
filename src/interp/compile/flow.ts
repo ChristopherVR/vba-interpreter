@@ -44,7 +44,7 @@ export const FLOW: Pick<
 		const back = c.b.pc + 1;
 		c.b.emit((f) => {
 			const pick = (v: import('../../runtime/index').Value) => {
-				const n = toLng(scalar(v), f.session.locale);
+				const n = toLng(scalar(v), f.session);
 				if (n < 0 || n > 255) throw new VbaRuntimeError(5);
 				const t = targets[n - 1];
 				if (n === 0 || !t) return undefined;

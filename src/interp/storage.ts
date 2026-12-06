@@ -18,8 +18,7 @@ import {
 	type Udt,
 	type UdtType,
 	type Value,
-	type VbaLimits,
-	type VbaLocale,
+	type VbaEnv,
 	type VObj,
 } from '../runtime/index';
 import { defaultInterface, escape, release, retain } from './objects/lifetime';
@@ -48,7 +47,7 @@ export class ScalarCell implements Ref {
 	value: Value;
 	constructor(
 		readonly vt: number,
-		private readonly locale: VbaLocale,
+		private readonly env: VbaEnv,
 	) {
 		this.value = defaultFor(vt);
 	}
@@ -56,7 +55,7 @@ export class ScalarCell implements Ref {
 		return this.value;
 	}
 	set(v: Value): void {
-		this.value = v.vt === this.vt ? v : letAs(this.vt, v, this.locale);
+		this.value = v.vt === this.vt ? v : letAs(this.vt, v, this.env);
 	}
 }
 
@@ -65,7 +64,7 @@ export class FixedStringCell implements Ref {
 	value: Value;
 	constructor(
 		private readonly length: number,
-		private readonly locale: VbaLocale,
+		private readonly env: VbaEnv,
 	) {
 		this.value = vStr('\0'.repeat(length));
 	}
@@ -73,7 +72,7 @@ export class FixedStringCell implements Ref {
 		return this.value;
 	}
 	set(v: Value): void {
-		const s = letAs(8, v, this.locale);
+		const s = letAs(8, v, this.env);
 		this.value = vStr(fixLen((s as { v: string }).v, this.length));
 	}
 }
@@ -117,7 +116,7 @@ export class ArrayCell implements Ref {
 	value: Value;
 	constructor(
 		readonly array: VbaArray,
-		private readonly limits: VbaLimits,
+		private readonly env: VbaEnv,
 	) {
 		this.value = vArr(array);
 	}
@@ -127,7 +126,7 @@ export class ArrayCell implements Ref {
 	set(v: Value): void {
 		const current = (this.value as { v: VbaArray }).v;
 		if (current.fixed) throw new VbaRuntimeError(13, "Can't assign to array");
-		this.value = vArr(assignArray(current.elemVt, v, this.limits));
+		this.value = vArr(assignArray(current.elemVt, v, this.env));
 	}
 }
 
@@ -151,11 +150,10 @@ export function newArray(
 	elemVt: number,
 	bounds: readonly { lo: number; hi: number }[],
 	fixed: boolean,
-	limits: VbaLimits,
-	locale: VbaLocale,
+	env: VbaEnv,
 	init?: () => Value,
 ): VbaArray {
-	return new VbaArray(elemVt, bounds, { fixed, limits, locale, ...(init ? { init } : {}) });
+	return new VbaArray(elemVt, bounds, { fixed, env, ...(init ? { init } : {}) });
 }
 
 /** An element of an array, as a ByRef argument or the target of a store. */
@@ -169,7 +167,6 @@ export class ElementRef implements Ref {
 	}
 	set(v: Value): void {
 		escape(v);
-		if (v.vt === 8192) v = copyValue(v);
 		this.array.set(this.at, v);
 	}
 }
