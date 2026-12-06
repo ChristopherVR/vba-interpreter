@@ -1,6 +1,10 @@
 # Conformance corpus
 
-The corpus pins down how VBA behaves where the specification is silent or easy to misread, with
+This page explains how the library is checked against real Excel, and how to check your own
+executor the same way.
+
+A **conformance corpus** is a set of small macros together with the output Excel produced for
+each. The corpus pins down how VBA behaves where the specification is silent or easy to misread, with
 Excel as the reference. Every executor runs the same cases and must produce the same output.
 
 <!--@include: ../_generated/corpus-status.md-->
@@ -71,3 +75,7 @@ The runner supplies the capture machine's regional settings (`CAPTURE_LOCALE`), 
 do not depend on where the tests run. `loadConformanceCases` and `runConformanceCase` give
 finer control, for example to run each case as its own test, as `src/interp/conformance.test.ts`
 does.
+
+## Next
+
+[Architecture](../architecture) shows how the layers of the library fit together inside.

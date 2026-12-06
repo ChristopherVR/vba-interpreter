@@ -6,7 +6,10 @@ outline: [2, 3]
 import { data } from './library.data';
 </script>
 
-# Compatibility
+# What is supported
+
+This page answers "will my macro run?": what works, what is known to behave differently from
+Excel today, and what is refused on purpose.
 
 The aim is to behave as VBA 7 in Microsoft 365 does, for everything that can run without the
 operating system. This page says what is supported, what is known to differ, and what is refused.
@@ -97,3 +100,7 @@ Every function of VBA's library the binder knows, read from the source
 ## Library constants
 
 {{ data.constants.length }} constants: <code v-for="c in data.constants" :key="c" style="margin-right: 0.4em">{{ c }}</code>
+
+## Next
+
+[The glossary](./glossary) explains the VBA and library terms used across this site.

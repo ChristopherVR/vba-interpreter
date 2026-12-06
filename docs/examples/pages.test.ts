@@ -63,6 +63,9 @@ describe('documentation pages', () => {
 				if (statSync(join(docs, path)).isDirectory()) return examples(path);
 				return /\.(ts|bas)$/.test(name) && !name.endsWith('.test.ts') ? [path] : [];
 			});
+		// The home page shows this module through a build-time data loader instead of a snippet.
+		const theme = read(join(docs, '.vitepress/theme/hero.data.ts'));
+		if (theme.includes("example('hero.bas')")) shown.add('examples/vba/hero.bas');
 		const unused = examples('examples').filter((path) => !shown.has(path));
 		expect(unused).toEqual([]);
 	});

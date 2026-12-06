@@ -34,5 +34,5 @@ const program = createInterpreter({
 });
 
 const result = await program.run('Hello');
-console.log(result.ok, output);
+console.log(result.status, output);
 program.dispose();

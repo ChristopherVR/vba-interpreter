@@ -6,5 +6,5 @@
 			"vba-interpreter/*": ["../../src/*/index.ts"]
 		}
 	},
-	"include": ["./**/*.ts", "../guide/*.data.ts"]
+	"include": ["./**/*.ts", "../guide/*.data.ts", "../.vitepress/theme/**/*.ts"]
 }

@@ -1,5 +1,8 @@
 # The semantic layer
 
+This page is for people building tools on top of VBA code: editors, linters, refactoring tools,
+compilers. It explains the model that says what every name in a project means.
+
 `vba-interpreter/semantic` binds a parsed project into one model: what every name refers to, the
 static type of every expression, how every call's arguments match the parameters, and the
 compile errors the VBA editor would report. It sits between the parser and any executor, and it
@@ -71,3 +74,8 @@ number an executor raises for the ones that VBA reports only when the code is re
 it: each function's parameters (for named arguments), result type, the runtime export that
 implements it and how to call it. `libraryEntry(name)` looks a name up case-insensitively.
 [Compatibility](./compatibility#library-functions) lists them.
+
+## Next
+
+[The executor contract](./executor-contract) is what an alternative way of running VBA, such as a
+compiler, must implement.

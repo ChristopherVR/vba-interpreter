@@ -70,7 +70,7 @@
 		"test": "vitest run",
 		"test:package": "node scripts/package-smoke.mjs",
 		"bench": "bun bench/interp.bench.ts",
-		"fmt": "oxfmt src scripts docs/examples docs/guide docs/.vitepress/config.mts",
+		"fmt": "oxfmt src scripts docs/examples docs/guide docs/.vitepress/config.mts docs/.vitepress/vbe-themes.ts docs/.vitepress/theme",
 		"docs:dev": "node scripts/docs.mjs dev",
 		"docs:build": "node scripts/docs.mjs build",
 		"docs:preview": "node scripts/docs.mjs preview",

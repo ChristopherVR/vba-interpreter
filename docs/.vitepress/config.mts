@@ -1,5 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, type DefaultTheme } from 'vitepress';
+import { vbeDark, vbeLight } from './vbe-themes';
 
 const repo = 'https://github.com/ChristopherVR/vba-interpreter';
 
@@ -42,38 +44,38 @@ const apiOverview: DefaultTheme.SidebarItem = {
 	items: apiModules.map(({ text, link }) => ({ text: text!, link: link! })),
 };
 
+// The guide is a path: what it is, a first macro, your own objects, safety; then reference
+// topics, then the pages for people building tools on the lower layers.
 const guide: DefaultTheme.SidebarItem[] = [
 	{
-		text: 'Introduction',
+		text: 'Start here',
 		items: [
 			{ text: 'What it is', link: '/guide/introduction' },
-			{ text: 'Getting started', link: '/guide/getting-started' },
+			{ text: 'Your first macro', link: '/guide/getting-started' },
+			{ text: 'Give macros your objects', link: '/guide/host-objects' },
+			{ text: 'Keep untrusted macros safe', link: '/guide/security' },
+			{ text: 'Try it in the browser', link: '/playground' },
 		],
 	},
 	{
-		text: 'Using the library',
+		text: 'Reference topics',
 		items: [
-			{ text: 'Parsing VBA', link: '/guide/parsing' },
+			{ text: 'Parsing and inspecting', link: '/guide/parsing' },
 			{ text: 'Running macros', link: '/guide/running' },
-			{ text: 'Writing a host object model', link: '/guide/host-objects' },
-			{ text: 'Session and UI', link: '/guide/session' },
-			{ text: 'Limits, cancellation and security', link: '/guide/security' },
+			{ text: 'Dialogs, output and locale', link: '/guide/session' },
+			{ text: 'Values and the runtime', link: '/guide/values' },
+			{ text: 'What is supported', link: '/guide/compatibility' },
+			{ text: 'Glossary', link: '/guide/glossary' },
 		],
 	},
 	{
-		text: 'Deeper',
+		text: 'For tool builders',
+		collapsed: false,
 		items: [
-			{ text: 'Values and the runtime', link: '/guide/values' },
 			{ text: 'The semantic layer', link: '/guide/semantic' },
 			{ text: 'The executor contract', link: '/guide/executor-contract' },
-			{ text: 'Architecture', link: '/architecture' },
-		],
-	},
-	{
-		text: 'Compatibility',
-		items: [
-			{ text: 'What is supported', link: '/guide/compatibility' },
 			{ text: 'Conformance corpus', link: '/guide/conformance' },
+			{ text: 'Architecture', link: '/architecture' },
 		],
 	},
 	{
@@ -85,6 +87,8 @@ const guide: DefaultTheme.SidebarItem[] = [
 	},
 ];
 
+const src = fileURLToPath(new URL('../../src/', import.meta.url));
+
 export default defineConfig({
 	title: 'vba-interpreter',
 	description:
@@ -94,9 +98,36 @@ export default defineConfig({
 	lastUpdated: true,
 	// Generated pages are included into others; examples are shown through snippet imports.
 	srcExclude: ['_generated/**', 'examples/**', 'README.md'],
-	head: [['meta', { name: 'theme-color', content: '#3c6e47' }]],
-	markdown: { languageAlias: { vba: 'vb', bas: 'vb', cls: 'vb' } },
-	vite: { build: { chunkSizeWarningLimit: 4096 } },
+	head: [
+		['link', { rel: 'icon', type: 'image/svg+xml', href: '/vba-interpreter/favicon.svg' }],
+		['meta', { name: 'theme-color', content: '#12307a' }],
+	],
+	markdown: {
+		languageAlias: { vba: 'vb', bas: 'vb', cls: 'vb' },
+		theme: { light: vbeLight, dark: vbeDark },
+		container: {
+			tipLabel: 'Tip',
+			warningLabel: 'Warning',
+			dangerLabel: 'Danger',
+			infoLabel: 'Note',
+			detailsLabel: 'Details',
+		},
+	},
+	vite: {
+		build: { chunkSizeWarningLimit: 4096 },
+		// The playground and the home page's example run the library from source.
+		resolve: {
+			alias: [
+				{ find: /^vba-interpreter$/, replacement: `${src}index.ts` },
+				{
+					find: /^vba-interpreter\/(lang|runtime|semantic|exec|interp)$/,
+					replacement: `${src}$1/index.ts`,
+				},
+			],
+		},
+		server: { fs: { allow: [fileURLToPath(new URL('../../', import.meta.url))] } },
+		worker: { format: 'es' },
+	},
 	// The API pages are generated: no edit link or git date for them.
 	transformPageData(page) {
 		if (page.relativePath.startsWith('api/')) {
@@ -105,10 +136,11 @@ export default defineConfig({
 		}
 	},
 	themeConfig: {
+		logo: { src: '/logo.svg', alt: '' },
 		nav: [
 			{ text: 'Guide', link: '/guide/introduction', activeMatch: '/guide/' },
+			{ text: 'Playground', link: '/playground' },
 			{ text: 'API', link: '/api/', activeMatch: '/api/' },
-			{ text: 'Compatibility', link: '/guide/compatibility' },
 			{ text: 'Releases', link: '/releases/' },
 		],
 		// One sidebar per subpath: a single sidebar of every symbol would be rendered into each of
@@ -120,7 +152,8 @@ export default defineConfig({
 			'/api/': [apiOverview],
 			'/': guide,
 		},
-		outline: { level: [2, 3] },
+		outline: { level: [2, 3], label: 'On this page' },
+		docFooter: { prev: 'Previous', next: 'Next' },
 		socialLinks: [
 			{ icon: 'github', link: repo },
 			{ icon: 'npm', link: 'https://www.npmjs.com/package/vba-interpreter' },

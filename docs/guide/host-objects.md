@@ -1,10 +1,31 @@
-# Writing a host object model
+# Give macros your objects
 
-A macro is only as useful as the objects it can reach. In Office those are `Application`,
-`Range`, `Document` and so on; here, the host application supplies them through one interface,
-`VbaObject`, from `vba-interpreter/runtime`. The interpreter's own class instances and
-`Collection` implement the same interface, so `Is`, `TypeName`, `For Each` and events treat
-every object alike.
+This page shows how to let a macro work with your application's data: a spreadsheet's cells, a
+document's paragraphs, a list of orders. You write the objects in TypeScript; the macro uses them
+as if they were Excel's or Word's.
+
+In Office, a macro reaches the application through its **object model**: `Application`,
+`Worksheets`, `Range` and so on. Here there is no Office, so your application (the
+[host](./glossary#host)) supplies those objects. Each one is a
+[`VbaObject`](../api/runtime/interfaces/VbaObject): a plain object with a handful of methods the
+interpreter calls when the macro reads a property, assigns one or calls a method. The
+interpreter's own class instances and `Collection` use the same interface, so `Is`,
+`TypeName`, `For Each` and events treat every object alike.
+
+## What happens on one line
+
+When a macro runs `Range("A1").Value = 5`, the interpreter turns it into calls on your objects:
+
+<HostFlowDiagram />
+
+That is the whole idea. The rest of this page covers the methods one by one, a helper that writes
+them for you, and a worked spreadsheet.
+
+::: warning Your objects run with your privileges
+A host object is your code. Whatever it can do, a macro can make it do. Check arguments, bound the
+work one call may do, and never expose a member that runs script, opens URLs or reads files on
+the macro's behalf.
+:::
 
 ## The protocol
 
@@ -25,7 +46,7 @@ default member. Arguments are runtime `Value`s ([Values](./values)); named argum
 (`Find(What:="x")`) arrive in `named`, by lower-case name. An unknown member should raise error
 438 (`noMember(name)` does), and a wrong kind of access error 383, 394 or 450, as Office does.
 
-Here is the whole protocol written by hand:
+Here is a whole host object written by hand, without helpers:
 
 ::: code-group
 <<< @/examples/host-raw.ts [host-raw.ts]
@@ -34,7 +55,7 @@ Here is the whole protocol written by hand:
 
 ## The hostClass helper
 
-Writing `switch` statements gets old quickly. `hostClass(definition)` takes a table of members
+Writing `switch` statements by hand gets old quickly. `hostClass(definition)` takes a table of members
 and returns a factory `(state) => VbaObject`:
 
 - each member may have `get`, `let`, `set` and `call` (a member with only `get` also answers
@@ -50,7 +71,8 @@ The `state` is yours: a model object, a row in a store, a handle into another th
 
 ## Default members
 
-VBA reads and writes an object's default member when an object stands where a value is expected:
+A **default member** is the property VBA uses when you name an object without saying which
+property you mean. VBA reads and writes an object's default member when an object stands where a value is expected:
 `x = Range("A1")` reads `Value`, `Range("A1") = 5` writes it, and `Worksheets("Data")` is
 `Worksheets.Item("Data")`. The interpreter asks for the default member with the name `""`, which
 `hostClass` maps to `defaultMember`.
@@ -62,8 +84,9 @@ yours should too (the worked example below shows how).
 
 ## Enumeration
 
-`enumerate()` returns an iterable (or async iterable) of values for `For Each`. Return a fresh
-iterator per call; the loop takes the items one by one.
+To let a macro loop over your object with `For Each`, give it `enumerate()`. It returns an
+iterable (or async iterable) of values; return a fresh iterator per call, and the loop takes the
+items one by one.
 
 ## Globals, the global object and document objects
 
@@ -103,12 +126,15 @@ Things to notice:
 - `Cells(i, 1) = i * i` writes through the default member, and `total + Cells(i, 1)` reads it.
 - `ws Is ActiveSheet` is true for the active sheet although the two wrappers are different
   JavaScript objects, because `identity` returns the sheet.
-- The host fires `Worksheet_Change` after its own change, outside any run. Firing an event while
-  a macro runs queues it after that run.
+- The host fires `Worksheet_Change` after its own change, outside any run. An event raised
+  synchronously from inside a running macro (a member the macro called) runs inside that run, as
+  in Office; one raised while the run waits on a Promise from your object waits its turn.
 
 ## Events
 
-An object that raises events implements `connect(sink)`. When the macro stores the object in a
+Office objects raise events: a workbook opens, a cell changes. A macro listens with a
+`WithEvents` variable or a handler in a document module (`Worksheet_Change`). An object that
+raises events implements `connect(sink)`. When the macro stores the object in a
 `WithEvents` variable, the interpreter connects a sink; replacing the object disconnects it. To
 raise an event, the host calls `sink.fire(source, event, args)` for every sink, which
 `EventHub` does for you. Arguments are references (`tempRef(value)`), so the handler's
@@ -144,3 +170,18 @@ Promise is also bounded by the run's time limit and its abort signal.
 A Function may return an object, including an instance of a class module. It arrives as a
 `VbaObject` and the host can call its members through the same protocol (`get`, `let`, `call`),
 which is how a host calls back into VBA classes.
+
+A call like that made outside a run becomes a run of its own, with the same limits and cancel
+signal, queued behind any run in progress. If it fails, the host gets a
+[`VbaCallbackError`](../api/exec/interfaces/VbaCallbackError) whose `result` says how.
+
+::: warning Do not wait for the program from inside the program
+While a macro waits on a Promise your object returned, every other call into the program queues
+behind it. A member that needs to call back into VBA should do so before it returns its Promise,
+or not wait for the callback.
+:::
+
+## Next
+
+Your objects are only half of safety. [Keep untrusted macros safe](./security) covers limits,
+cancelling and running macros in a Worker.

@@ -1,4 +1,7 @@
-# Session and UI
+# Dialogs, output and locale
+
+This page shows where a macro's `MsgBox`, `InputBox` and `Debug.Print` go, and how to set the
+regional settings, clock and environment it sees.
 
 Everything outside the program that VBA's library reads comes from the session, passed as
 `options.session` to `createInterpreter`. Every field is optional and has a safe default.
@@ -58,3 +61,7 @@ the instant into local time is the machine's; the runtime's `createSession` also
 `environ(name)` answers `Environ("NAME")`. The default exposes nothing; expose only what a
 macro needs, since environment variables can carry user names, paths and tokens. `Environ(n)`
 with a number lists nothing either.
+
+## Next
+
+[Values and the runtime](./values) explains how VBA values look from TypeScript.

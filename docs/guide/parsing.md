@@ -1,4 +1,7 @@
-# Parsing VBA
+# Parsing and inspecting
+
+This page shows how to read VBA source without running it: get a syntax tree, find problems,
+handle `#If` blocks and dates, colour code, and list the macros a document contains.
 
 Everything on this page is in `vba-interpreter/lang`. The front end knows text only: it never
 runs code, reads no files and only reads the clock when you do not say what year it is.
@@ -156,3 +159,7 @@ overridable per call through `options.limits`):
 
 The nesting bound also bounds the depth of every tree the parser returns, so walking it
 recursively is safe. Every scan is linear in the source.
+
+## Next
+
+[Running macros](./running) covers everything about running code once you have parsed it.

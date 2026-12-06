@@ -1,5 +1,12 @@
 # Values and the runtime
 
+This page explains how VBA values look from TypeScript: how to pass arguments to a macro, read
+what it returns, and use VBA's own conversions and operators in your code.
+
+In VBA, a **Variant** is a variable that can hold any type of value and remembers which type it
+holds. Every value in this library is shaped like a Variant: a small object with its type number
+and its content.
+
 `vba-interpreter/runtime` is VBA's run-time library as plain TypeScript: the value model,
 conversions, operators, the error model, the standard library and the host object protocol. Both
 executors call it (the interpreter, and generated code from a compiler), and a host may call it
@@ -60,10 +67,13 @@ The calling convention, the same for every function in the runtime:
 The same rules seen from VBA, and what the module prints (the corpus cases `op_*` and `coerce_*`
 check these rules against Excel):
 
-::: code-group
+<div class="pair">
+
 <<< @/examples/vba/coercion.bas [coercion.bas]
-<<< @/examples/vba/coercion.output.txt [output]
-:::
+
+<<< @/examples/vba/coercion.output.txt [what it prints]
+
+</div>
 
 ## The copy-on-assign rule
 
@@ -73,10 +83,13 @@ field, `Collection.Add`) copies an array or record for you, so an executor never
 `copyValue` itself, and a host that stores a value it received can keep it without aliasing the
 macro's variable.
 
-::: code-group
+<div class="pair">
+
 <<< @/examples/vba/copy-on-assign.bas [copy-on-assign.bas]
-<<< @/examples/vba/copy-on-assign.output.txt [output]
-:::
+
+<<< @/examples/vba/copy-on-assign.output.txt [what it prints]
+
+</div>
 
 ByRef parameters are references (`Ref`: `get` and `set`) to the caller's variable. A property, an
 expression or a parenthesised argument passed ByRef is a temporary copy, so writes do not reach
@@ -90,10 +103,13 @@ The `Err` object of a run is an `ErrObject` on the session; `On Error GoTo`, `Re
 Next`, `Err.Raise`, `Err.Clear`, `Erl` and `Error(n)` behave as in VBA, including clearing `Err`
 when a procedure with a handler exits.
 
-::: code-group
+<div class="pair">
+
 <<< @/examples/vba/on-error.bas [on-error.bas]
-<<< @/examples/vba/on-error.output.txt [output]
-:::
+
+<<< @/examples/vba/on-error.output.txt [what it prints]
+
+</div>
 
 `errorMessage(n)` gives the standard message for a number, `vbaNumberOf(hresult)` maps an
 automation error to its VBA number, and `toVbaError(e)` turns anything a host threw into the
@@ -110,3 +126,8 @@ the session you create with `createSession`. That makes it usable without the in
 - implementing another executor, which is what a compiler to JavaScript does.
 
 The [API reference](/api/runtime/) lists every function with its VBA name.
+
+## Next
+
+[What is supported](./compatibility) lists VBA's library as this runtime implements it, and the
+known differences from Excel.

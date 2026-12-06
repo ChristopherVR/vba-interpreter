@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="vba-interpreter">
+  <rect x="1" y="1" width="30" height="30" rx="4" fill="#12307a"/>
+  <rect x="1" y="1" width="30" height="7" rx="4" fill="#2b4fa8"/>
+  <rect x="1" y="5" width="30" height="3" fill="#2b4fa8"/>
+  <rect x="6" y="12" width="11" height="2.4" rx="1" fill="#ffffff"/>
+  <rect x="9" y="17" width="8" height="2.4" rx="1" fill="#9fd3a8"/>
+  <rect x="6" y="22" width="11" height="2.4" rx="1" fill="#ffffff"/>
+  <path d="M20.5 13.5 L27 18.2 L20.5 22.9 Z" fill="#4cc35f"/>
+</svg>

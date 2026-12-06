@@ -1,0 +1,282 @@
+/*
+ * vba-interpreter documentation theme.
+ *
+ * The look borrows from the VBA editor rather than from a product page: a white code window on
+ * cool grey chrome, a deep editor blue for the title bars and links, keywords in blue and
+ * comments in green, and the editor's navy selection. IBM Plex Sans for text, IBM Plex Mono for
+ * code; both are bundled with the site, so pages make no font requests to anyone.
+ */
+
+:root {
+	--vi-paper: #ffffff;
+	--vi-chrome: #eef1f6;
+	--vi-rule: #dde2ea;
+	--vi-rule-strong: #c3cbd8;
+	--vi-ink: #1b2333;
+	--vi-ink-2: #4a5468;
+	--vi-ink-3: #6b7486;
+	--vi-navy: #12307a;
+	--vi-navy-hover: #1c3f96;
+	--vi-navy-soft: rgba(18, 48, 122, 0.05);
+	--vi-on-navy: #ffffff;
+	--vi-titlebar: #2b4fa8;
+	--vi-link: #1c47b0;
+	--vi-green: #2f8a3c;
+	--vi-red: #b3261e;
+
+	/* The VBA editor's code colours, used by the hero window and the playground. */
+	--vi-keyword: #00007f;
+	--vi-comment: #007a00;
+	--vi-string: #7c3a12;
+	--vi-invalid: #d00000;
+}
+
+.dark {
+	--vi-paper: #1a1f29;
+	--vi-chrome: #222835;
+	--vi-rule: #2e3545;
+	--vi-rule-strong: #404a5e;
+	--vi-ink: #dfe4ee;
+	--vi-ink-2: #a9b2c4;
+	--vi-ink-3: #8790a3;
+	--vi-navy: #8fb0ff;
+	--vi-navy-hover: #a9c2ff;
+	--vi-navy-soft: rgba(143, 176, 255, 0.06);
+	--vi-on-navy: #0e1730;
+	--vi-titlebar: #24375f;
+	--vi-link: #9dbaff;
+	--vi-green: #63b56f;
+	--vi-red: #ff8a80;
+
+	--vi-keyword: #8fb0ff;
+	--vi-comment: #73c27e;
+	--vi-string: #e0b48a;
+	--vi-invalid: #ff6b6b;
+}
+
+/* VitePress tokens, mapped onto the palette above. */
+:root {
+	--vp-font-family-base:
+		'IBM Plex Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+	--vp-font-family-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+
+	--vp-c-brand-1: var(--vi-link);
+	--vp-c-brand-2: var(--vi-navy-hover);
+	--vp-c-brand-3: var(--vi-navy);
+	--vp-c-brand-soft: rgba(18, 48, 122, 0.1);
+
+	--vp-c-bg: var(--vi-paper);
+	--vp-c-bg-alt: #f6f8fb;
+	--vp-c-bg-soft: var(--vi-chrome);
+	--vp-c-bg-elv: var(--vi-paper);
+	--vp-c-text-1: var(--vi-ink);
+	--vp-c-text-2: var(--vi-ink-2);
+	--vp-c-text-3: var(--vi-ink-3);
+	--vp-c-divider: var(--vi-rule);
+	--vp-c-gutter: var(--vi-rule);
+	--vp-c-border: var(--vi-rule-strong);
+
+	--vp-c-tip-1: var(--vi-green);
+	--vp-c-tip-2: var(--vi-green);
+	--vp-c-tip-3: var(--vi-green);
+	--vp-c-tip-soft: rgba(47, 138, 60, 0.08);
+
+	--vp-code-block-bg: var(--vi-paper);
+	--vp-code-tab-bg: var(--vi-chrome);
+	--vp-code-tab-divider: var(--vi-rule-strong);
+	--vp-code-tab-text-color: var(--vi-ink-2);
+	--vp-code-tab-active-text-color: var(--vi-ink);
+	--vp-code-tab-active-bar-color: var(--vi-navy);
+	--vp-code-tab-hover-text-color: var(--vi-ink);
+	--vp-code-color: var(--vi-navy);
+	--vp-code-bg: var(--vi-chrome);
+	--vp-code-line-height: 1.65;
+	--vp-code-font-size: 0.86em;
+	--vp-code-copy-code-bg: var(--vi-chrome);
+
+	--vp-button-brand-bg: var(--vi-navy);
+	--vp-button-brand-border: var(--vi-navy);
+	--vp-button-brand-text: var(--vi-on-navy);
+	--vp-button-brand-hover-bg: var(--vi-navy-hover);
+	--vp-button-brand-hover-border: var(--vi-navy-hover);
+	--vp-button-brand-hover-text: var(--vi-on-navy);
+
+	--vp-home-hero-name-color: var(--vi-navy);
+	--vp-local-search-highlight-bg: var(--vi-navy);
+	--vp-local-search-highlight-text: #ffffff;
+}
+
+.dark {
+	--vp-c-bg-alt: #161b24;
+	--vp-c-brand-soft: rgba(143, 176, 255, 0.14);
+	--vp-c-tip-soft: rgba(99, 181, 111, 0.1);
+	--vp-code-color: #b8cbff;
+	--vp-local-search-highlight-text: #0e1730;
+}
+
+/* The VBA editor selects in navy. */
+::selection {
+	background: #000080;
+	color: #ffffff;
+}
+.dark ::selection {
+	background: #3a56b5;
+	color: #ffffff;
+}
+
+body {
+	font-feature-settings: 'kern', 'liga';
+}
+
+/* Headings: semibold Plex, a little tighter than body text. */
+.vp-doc h1,
+.vp-doc h2,
+.vp-doc h3 {
+	font-weight: 600;
+	letter-spacing: -0.012em;
+}
+.vp-doc h1 {
+	font-size: 2.05rem;
+	line-height: 1.2;
+}
+.vp-doc h2 {
+	margin-top: 44px;
+	padding-top: 22px;
+	font-size: 1.42rem;
+}
+.vp-doc h3 {
+	font-size: 1.12rem;
+}
+.vp-doc p,
+.vp-doc li {
+	line-height: 1.72;
+}
+/* The first paragraph of a guide page says what the page lets you do. */
+.vp-doc h1 + p {
+	color: var(--vi-ink-2);
+	font-size: 1.08rem;
+}
+.vp-doc a {
+	text-decoration-thickness: 1px;
+	text-underline-offset: 3px;
+}
+
+/* Inline code: chrome grey with navy text, like an identifier picked out in the editor. */
+.vp-doc :not(pre, h1, h2, h3, h4, h5, h6) > code {
+	padding: 2px 5px;
+	border-radius: 3px;
+}
+
+/* Code blocks: a white editor window with a hairline frame. */
+.vp-doc div[class*='language-'] {
+	border: 1px solid var(--vi-rule-strong);
+	border-radius: 5px;
+}
+.vp-doc div[class*='language-'] > span.lang {
+	color: var(--vi-ink-3);
+	font-family: var(--vp-font-family-base);
+}
+.vp-doc .vp-code-group .tabs {
+	border: 1px solid var(--vi-rule-strong);
+	border-bottom: 0;
+	border-radius: 5px 5px 0 0;
+	box-shadow: none;
+}
+.vp-doc .vp-code-group div[class*='language-'] {
+	border-top-left-radius: 0;
+	border-top-right-radius: 0;
+}
+.vp-doc .vp-code-group .tabs label {
+	font-family: var(--vp-font-family-mono);
+	font-size: 12.5px;
+}
+
+/* A VBA module and what it prints, side by side where there is room. */
+.vp-doc .pair {
+	display: grid;
+	grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr);
+	gap: 12px;
+	align-items: start;
+	margin: 16px 0;
+}
+.vp-doc .pair > div[class*='language-'] {
+	margin: 0 !important;
+}
+@media (max-width: 860px) {
+	.vp-doc .pair {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+/* Callouts: a coloured rule on the left, no filled blob. */
+.vp-doc .custom-block {
+	border: 0;
+	border-left: 3px solid;
+	border-radius: 0 4px 4px 0;
+	padding: 12px 16px 10px;
+}
+.vp-doc .custom-block.tip {
+	border-color: var(--vi-green);
+}
+.vp-doc .custom-block.info {
+	border-color: var(--vi-navy);
+	background: var(--vi-navy-soft);
+}
+.vp-doc .custom-block.warning {
+	border-color: #b7791f;
+}
+.vp-doc .custom-block.danger {
+	border-color: var(--vi-red);
+}
+.vp-doc .custom-block .custom-block-title {
+	font-weight: 600;
+}
+
+/* Tables: grey header like the editor's property grid. */
+.vp-doc table {
+	font-size: 0.94em;
+}
+.vp-doc th {
+	background: var(--vi-chrome);
+	font-weight: 600;
+}
+
+/* The navigation bar: a quiet rule under it, the logo a little smaller than the default. */
+.VPNavBar .logo {
+	height: 26px;
+}
+.VPNavBarTitle .title {
+	font-weight: 600;
+	letter-spacing: -0.01em;
+}
+.VPSidebarItem.level-0 > .item > .text {
+	color: var(--vi-ink);
+}
+
+/* Token colours for VBA highlighted by the library (the home page window and the playground). */
+.vba-keyword,
+.vba-type,
+.vba-directive {
+	color: var(--vi-keyword);
+}
+.vba-comment {
+	color: var(--vi-comment);
+}
+.vba-string,
+.vba-date {
+	color: var(--vi-string);
+}
+.vba-invalid {
+	color: var(--vi-invalid);
+	text-decoration: underline wavy;
+}
+.vba-header {
+	color: var(--vi-ink-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	* {
+		transition: none !important;
+		animation: none !important;
+	}
+}
