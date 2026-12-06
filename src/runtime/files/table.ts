@@ -134,6 +134,8 @@ export class FileTable {
 	/** The rest of the last `Dir(pattern)` listing; null once `Dir()` has returned its "". */
 	dirRest: string[] | null = null;
 	private readonly files = new Map<number, OpenFile>();
+	/** Files open through objects (TextStream), without a number. */
+	readonly streams = new Set<OpenFile>();
 	readonly limits: VbaFileLimits;
 
 	constructor(private readonly system: VbaFileSystem | undefined) {
@@ -163,7 +165,7 @@ export class FileTable {
 
 	/** The open files that are `path` (Kill, Name and FileCopy refuse them: error 55). */
 	opened(path: VbaFilePath): OpenFile[] {
-		return [...this.files.values()].filter((f) => samePath(f.path, path));
+		return [...this.files.values(), ...this.streams].filter((f) => samePath(f.path, path));
 	}
 
 	isOpen(path: VbaFilePath): boolean {
@@ -179,13 +181,34 @@ export class FileTable {
 
 	/** `Open`: reads the file (or creates it) and records it under its number. */
 	open(req: OpenRequest): MaybePromise<void> {
-		const fs = this.fs('Open');
+		this.fs('Open');
 		// Excel takes 1 to 512, although FreeFile hands out 511 at most.
 		if (req.number < 1 || req.number > 512) throw new VbaRuntimeError(52);
 		if (this.files.has(req.number)) throw new VbaRuntimeError(55);
-		if (this.files.size >= this.limits.maxOpenFiles) throw new VbaRuntimeError(67);
 		const path = this.resolve(req.path);
+		return andThen(this.load(path, req.mode, req.access, req.recordLength, req.number, 55), (f) => {
+			this.files.set(req.number, f);
+		});
+	}
+
+	/**
+	 * Reads (or creates) the file at `path` for an open file in `mode`, without recording it: `Open`
+	 * records it under its number, a TextStream in {@link streams}. `conflict` is the error for a
+	 * file open in a way that excludes this one (55 for Open, 70 for objects).
+	 */
+	load(
+		path: VbaFilePath,
+		mode: FileMode,
+		access: OpenRequest['access'],
+		recordLength: number | null,
+		number: number,
+		conflict: number,
+	): MaybePromise<OpenFile> {
+		const fs = this.fs('Open');
+		if (this.files.size + this.streams.size >= this.limits.maxOpenFiles)
+			throw new VbaRuntimeError(67);
 		if (path.length === 0) throw new VbaRuntimeError(75);
+		const req = { mode, access };
 		const writes = req.mode === 'Output' || req.mode === 'Append';
 		const canRead =
 			req.mode === 'Input' ||
@@ -197,22 +220,22 @@ export class FileTable {
 		const kind = (m: FileMode) =>
 			m === 'Input' ? 'read' : m === 'Binary' || m === 'Random' ? 'record' : 'write';
 		for (const f of this.opened(path))
-			if (writes || kind(f.mode) !== kind(req.mode)) throw new VbaRuntimeError(55);
+			if (writes || kind(f.mode) !== kind(req.mode)) throw new VbaRuntimeError(conflict);
 		if (canWrite && !fs.writable) throw new VbaRuntimeError(75);
-		const recordLength = req.recordLength ?? (req.mode === 'Random' ? 128 : 0);
-		const start = (data: Uint8Array): void => {
+		const length = recordLength ?? (req.mode === 'Random' ? 128 : 0);
+		const start = (data: Uint8Array): OpenFile => {
 			const f = new OpenFile(
-				req.number,
+				number,
 				path,
 				req.mode,
 				canRead,
 				canWrite,
-				recordLength,
+				length,
 				data,
 				this.limits.maxFileBytes,
 			);
 			if (req.mode === 'Append') f.pos = f.base = f.size;
-			this.files.set(req.number, f);
+			return f;
 		};
 		return andThen(fs.stat(path), (stat) => {
 			if (stat?.kind === 'directory') throw new VbaRuntimeError(75);
@@ -244,13 +267,21 @@ export class FileTable {
 
 	/** Writes every changed open file back, keeping them open (end of a run). */
 	flush(): MaybePromise<void> {
-		return this.writeBack([...this.files.values()]);
+		return this.writeBack([...this.files.values(), ...this.streams]);
 	}
 
-	/** `Reset`, `End` and the VBE's Reset: closes every file. */
+	/** Closes a TextStream's file. */
+	closeStream(f: OpenFile): MaybePromise<void> {
+		if (!this.streams.delete(f)) return undefined;
+		return this.writeBack([f]);
+	}
+
+	/** `Reset`, `End` and the VBE's Reset: closes every file, streams included. */
 	reset(): MaybePromise<void> {
 		this.dirRest = null;
-		return this.close(null);
+		const streams = [...this.streams];
+		this.streams.clear();
+		return andThen(this.close(null), () => this.writeBack(streams));
 	}
 
 	private writeBack(list: readonly OpenFile[]): MaybePromise<void> {

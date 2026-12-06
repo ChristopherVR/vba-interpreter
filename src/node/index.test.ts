@@ -162,6 +162,30 @@ describe('nodePlatform files', () => {
 	});
 });
 
+describe('nodePlatform objects', () => {
+	it('runs FileSystemObject and TextStream over the asynchronous file system', async () => {
+		const { result, lines } = await run(
+			[
+				'Sub Main()',
+				'  Dim fso As Object, ts As Object, f As Object',
+				'  Set fso = CreateObject("Scripting.FileSystemObject")',
+				'  fso.CreateFolder "logs"',
+				'  Set ts = fso.CreateTextFile("logs\\a.log")',
+				'  ts.WriteLine "alpha": ts.Close',
+				'  fso.CopyFile "logs\\a.log", "logs\\b.log"',
+				'  For Each f In fso.GetFolder("logs").Files',
+				'    Debug.Print f.Name; f.Size',
+				'  Next',
+				'  Debug.Print fso.OpenTextFile("logs\\b.log").ReadLine',
+				'End Sub',
+			].join('\n'),
+		);
+		expect(result.ok).toBe(true);
+		expect(lines).toEqual(['a.log 7 ', 'b.log 7 ', 'alpha']);
+		expect(readFileSync(join(root, 'logs', 'b.log'), 'latin1')).toBe('alpha\r\n');
+	});
+});
+
 describe('nodePlatform environment', () => {
 	it('shows only the listed variables', async () => {
 		process.env.VBA_PLATFORM_TEST = 'visible';

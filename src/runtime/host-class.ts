@@ -71,6 +71,13 @@ export function placeArgs(
 	return out;
 }
 
+/** The default member of `v` with `args`; error 450 when `v` is not an object. */
+function indexDefault(v: Value, args: readonly Value[]): MaybePromise<Value> {
+	if (v.vt !== 9) throw new VbaRuntimeError(450);
+	if (v.v === null) throw new VbaRuntimeError(91);
+	return v.v.get('', args);
+}
+
 /** Error 450 (wrong number of arguments) when `args` does not fit the member's parameters. */
 function checkArity<S>(m: MemberDef<S>, args: readonly Value[]): readonly Value[] {
 	if ((m.params && args.length > m.params.length) || args.length < (m.required ?? 0))
@@ -97,6 +104,14 @@ export function hostClass<S>(def: ClassDef<S>): (state: S) => VbaObject {
 			get(name, args, named) {
 				const m = lookup(name);
 				if (!m.get) throw new VbaRuntimeError(m.let || m.set ? 394 : 438);
+				// A property declared without parameters, given arguments: they go to the default
+				// member of what it returns (`folder.Files("a.txt")` is `folder.Files.Item("a.txt")`).
+				if (m.params?.length === 0 && args.length > 0 && !named?.size) {
+					const v = m.get(state, []);
+					return v instanceof Promise
+						? v.then((x) => indexDefault(x, args))
+						: indexDefault(v, args);
+				}
 				return m.get(state, checkArity(m, placeArgs(args, named, m.params)));
 			},
 			let(name, args, value) {
