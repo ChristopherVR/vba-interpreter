@@ -1,7 +1,7 @@
 // A file system held in memory: what a page gives a program instead of a disk, seeded with files
 // the page chooses and read back after the run. Names compare without case, as on Windows.
 import {
-	VbaRuntimeError,
+	raise,
 	decodeAnsi,
 	encodeAnsi,
 	resolvePath,
@@ -52,10 +52,6 @@ export interface MemoryFileSystemOptions {
 	/** The clock for modification times (default the machine clock). */
 	readonly now?: () => Date;
 }
-
-const fail = (n: number): never => {
-	throw new VbaRuntimeError(n);
-};
 
 export class MemoryFileSystem implements VbaFileSystem {
 	readonly writable: boolean;
@@ -113,18 +109,18 @@ export class MemoryFileSystem implements VbaFileSystem {
 	/** The folder that holds `path`, else error 76 (Path not found). */
 	private parent(path: VbaFilePath): FolderNode {
 		const p = this.find(path.slice(0, -1));
-		return p?.kind === 'directory' ? p : fail(76);
+		return p?.kind === 'directory' ? p : raise(76);
 	}
 
 	private ensureFolder(path: VbaFilePath): void {
 		const node = this.find(path);
 		if (node?.kind === 'directory') return;
-		if (node) fail(58);
+		if (node) raise(58);
 		this.add(this.parent(path), this.folder(path.at(-1) as string));
 	}
 
 	private add(parent: FolderNode, node: Node): void {
-		if (this.entries + 1 > this.maxEntries) fail(61);
+		if (this.entries + 1 > this.maxEntries) raise(61);
 		this.entries++;
 		parent.children.set(node.name.toLowerCase(), node);
 		parent.modified = this.now();
@@ -134,9 +130,9 @@ export class MemoryFileSystem implements VbaFileSystem {
 		const parent = this.parent(path);
 		const name = path.at(-1) as string;
 		const existing = parent.children.get(name.toLowerCase());
-		if (existing?.kind === 'directory') fail(75);
+		if (existing?.kind === 'directory') raise(75);
 		const before = existing?.kind === 'file' ? existing.data.length : 0;
-		if (this.totalBytes - before + data.length > this.maxTotalBytes) fail(61);
+		if (this.totalBytes - before + data.length > this.maxTotalBytes) raise(61);
 		this.totalBytes += data.length - before;
 		if (existing?.kind === 'file') {
 			existing.data = data;
@@ -154,7 +150,7 @@ export class MemoryFileSystem implements VbaFileSystem {
 	}
 
 	private change(): void {
-		if (!this.writable) fail(75);
+		if (!this.writable) raise(75);
 	}
 
 	stat(path: VbaFilePath): VbaFileStat | null {
@@ -172,20 +168,20 @@ export class MemoryFileSystem implements VbaFileSystem {
 
 	read(path: VbaFilePath): Uint8Array {
 		const node = this.find(path);
-		if (node?.kind !== 'file') fail(53);
+		if (node?.kind !== 'file') raise(53);
 		return (node as FileNode).data.slice();
 	}
 
 	write(path: VbaFilePath, data: Uint8Array): void {
 		this.change();
 		const node = this.find(path);
-		if (node?.readOnly) fail(75);
+		if (node?.readOnly) raise(75);
 		this.put(path, data.slice());
 	}
 
 	list(path: VbaFilePath): readonly VbaDirEntry[] {
 		const node = this.find(path);
-		if (node?.kind !== 'directory') return fail(76);
+		if (node?.kind !== 'directory') return raise(76);
 		return [...node.children.values()].map((n) => ({
 			name: n.name,
 			kind: n.kind,
@@ -200,34 +196,34 @@ export class MemoryFileSystem implements VbaFileSystem {
 	remove(path: VbaFilePath): void {
 		this.change();
 		const node = this.find(path);
-		if (node?.kind !== 'file') fail(53);
+		if (node?.kind !== 'file') raise(53);
 		this.detach(path);
 		this.totalBytes -= (node as FileNode).data.length;
 	}
 
 	makeDirectory(path: VbaFilePath): void {
 		this.change();
-		if (this.find(path)) fail(75);
+		if (this.find(path)) raise(75);
 		this.add(this.parent(path), this.folder(path.at(-1) as string));
 	}
 
 	removeDirectory(path: VbaFilePath): void {
 		this.change();
 		const node = this.find(path);
-		if (node?.kind !== 'directory' || path.length === 0) return fail(76);
-		if (node.children.size > 0) fail(75);
+		if (node?.kind !== 'directory' || path.length === 0) return raise(76);
+		if (node.children.size > 0) raise(75);
 		this.detach(path);
 	}
 
 	rename(from: VbaFilePath, to: VbaFilePath): void {
 		this.change();
 		const node = this.find(from);
-		if (!node) fail(53);
-		if (this.find(to)) fail(58);
+		if (!node) raise(53);
+		if (this.find(to)) raise(58);
 		const target = this.parent(to);
 		// A folder cannot move into itself.
 		if (from.every((n, i) => n.toLowerCase() === to[i]?.toLowerCase()) && to.length > from.length)
-			fail(75);
+			raise(75);
 		this.detach(from);
 		(node as Node).name = to.at(-1) as string;
 		target.children.set((node as Node).name.toLowerCase(), node as Node);
@@ -237,7 +233,7 @@ export class MemoryFileSystem implements VbaFileSystem {
 	setAttributes(path: VbaFilePath, attributes: VbaFileAttributes): void {
 		this.change();
 		const node = this.find(path);
-		if (!node) fail(53);
+		if (!node) raise(53);
 		(node as Node).readOnly = attributes.readOnly;
 		(node as Node).hidden = attributes.hidden;
 		if (node?.kind === 'file') node.archive = attributes.archive;

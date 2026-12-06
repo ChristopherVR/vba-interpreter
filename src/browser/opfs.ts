@@ -3,7 +3,7 @@
 // the runtime only waits on it when a file is opened, closed or listed. Types are declared here
 // structurally so the package needs no DOM library.
 import {
-	VbaRuntimeError,
+	raise,
 	type VbaDirEntry,
 	type VbaFileLimits,
 	type VbaFilePath,
@@ -43,10 +43,6 @@ export interface OpfsFileSystemOptions {
 	readonly limits?: Partial<VbaFileLimits>;
 }
 
-const fail = (n: number): never => {
-	throw new VbaRuntimeError(n);
-};
-
 /** OPFS names are case-sensitive; a program's are not: find an entry whatever its case. */
 async function child(
 	dir: OpfsDirectoryHandle,
@@ -84,11 +80,11 @@ export class OpfsFileSystem implements VbaFileSystem {
 
 	private async folder(path: VbaFilePath): Promise<OpfsDirectoryHandle> {
 		const node = await this.find(path);
-		return node?.kind === 'directory' ? node : fail(76);
+		return node?.kind === 'directory' ? node : raise(76);
 	}
 
 	private change(): void {
-		if (!this.writable) fail(75);
+		if (!this.writable) raise(75);
 	}
 
 	async stat(path: VbaFilePath): Promise<VbaFileStat | null> {
@@ -101,7 +97,7 @@ export class OpfsFileSystem implements VbaFileSystem {
 
 	async read(path: VbaFilePath): Promise<Uint8Array> {
 		const node = await this.find(path);
-		if (node?.kind !== 'file') return fail(53);
+		if (node?.kind !== 'file') return raise(53);
 		return new Uint8Array(await (await node.getFile()).arrayBuffer());
 	}
 
@@ -110,7 +106,7 @@ export class OpfsFileSystem implements VbaFileSystem {
 		const dir = await this.folder(path.slice(0, -1));
 		const name = path.at(-1) as string;
 		const existing = await child(dir, name);
-		if (existing?.kind === 'directory') fail(75);
+		if (existing?.kind === 'directory') raise(75);
 		const handle = existing ?? (await dir.getFileHandle(name, { create: true }));
 		const stream = await (handle as OpfsFileHandle).createWritable();
 		// A copy: the DOM writes only views of a plain ArrayBuffer.
@@ -140,22 +136,22 @@ export class OpfsFileSystem implements VbaFileSystem {
 	async remove(path: VbaFilePath): Promise<void> {
 		this.change();
 		const node = await this.find(path);
-		if (node?.kind !== 'file') fail(53);
+		if (node?.kind !== 'file') raise(53);
 		await (await this.folder(path.slice(0, -1))).removeEntry((node as OpfsFileHandle).name);
 	}
 
 	async makeDirectory(path: VbaFilePath): Promise<void> {
 		this.change();
 		const dir = await this.folder(path.slice(0, -1));
-		if (await child(dir, path.at(-1) as string)) fail(75);
+		if (await child(dir, path.at(-1) as string)) raise(75);
 		await dir.getDirectoryHandle(path.at(-1) as string, { create: true });
 	}
 
 	async removeDirectory(path: VbaFilePath): Promise<void> {
 		this.change();
 		const node = await this.find(path);
-		if (node?.kind !== 'directory' || path.length === 0) return fail(76);
-		for await (const _ of node.values()) fail(75);
+		if (node?.kind !== 'directory' || path.length === 0) return raise(76);
+		for await (const _ of node.values()) raise(75);
 		await (await this.folder(path.slice(0, -1))).removeEntry(node.name);
 	}
 
@@ -163,9 +159,9 @@ export class OpfsFileSystem implements VbaFileSystem {
 	async rename(from: VbaFilePath, to: VbaFilePath): Promise<void> {
 		this.change();
 		const node = await this.find(from);
-		if (!node) fail(53);
-		if (await this.find(to)) fail(58);
-		if (node?.kind === 'directory') fail(75);
+		if (!node) raise(53);
+		if (await this.find(to)) raise(58);
+		if (node?.kind === 'directory') raise(75);
 		await this.write(to, await this.read(from));
 		await this.remove(from);
 	}

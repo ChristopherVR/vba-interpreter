@@ -14,7 +14,7 @@
 //   to two digits) or the digit itself (8, 9). In a class every digit escape is octal.
 //
 // A "\c" not followed by a letter is refused: what it matches could not be determined.
-import { VbaRuntimeError, notSupported } from '../errors';
+import { notSupported, raise } from '../errors';
 import { CLASS_ESCAPES, rangeSet, type Range } from './regexp-charset';
 import { characterEscape, isOctal } from './regexp-escape';
 
@@ -43,10 +43,6 @@ export interface ParsedPattern {
 	readonly groups: number;
 }
 
-const fail = (n: number): never => {
-	throw new VbaRuntimeError(n);
-};
-
 /** Groups nested deeper are refused (445) rather than risk the stack. */
 const MAX_NESTING = 200;
 
@@ -65,7 +61,7 @@ class Parser {
 
 	parse(): ParsedPattern {
 		const root = this.disjunction();
-		if (this.pos < this.src.length) fail(5017);
+		if (this.pos < this.src.length) raise(5017);
 		return { root, groups: this.groups };
 	}
 
@@ -93,10 +89,10 @@ class Parser {
 		const c = this.peek() as string;
 		const assertion = this.assertion(c);
 		if (assertion) {
-			if (this.quantifierAhead()) fail(5018);
+			if (this.quantifierAhead()) raise(5018);
 			return assertion;
 		}
-		if (c === '*' || c === '+' || c === '?' || this.braceAt(this.pos)) fail(5018);
+		if (c === '*' || c === '+' || c === '?' || this.braceAt(this.pos)) raise(5018);
 		const atom = this.atom(c);
 		return this.quantified(atom);
 	}
@@ -139,13 +135,13 @@ class Parser {
 			max = c === '?' ? 1 : Infinity;
 			this.pos++;
 		} else if (brace) {
-			if (brace.min > brace.max) fail(5017);
+			if (brace.min > brace.max) raise(5017);
 			({ min, max } = brace);
 			this.pos = brace.end;
 		} else return body;
 		const lazy = this.peek() === '?';
 		if (lazy) this.pos++;
-		if (this.quantifierAhead()) fail(5018);
+		if (this.quantifierAhead()) raise(5018);
 		return { kind: 'repeat', min, max, lazy, body };
 	}
 
@@ -154,7 +150,7 @@ class Parser {
 			case '(':
 				return this.group();
 			case ')':
-				return fail(5017);
+				return raise(5017);
 			case '[':
 				return this.charClass();
 			case '.':
@@ -178,12 +174,12 @@ class Parser {
 			if (k === ':') open = 'nc';
 			else if (k === '=') open = 'ahead';
 			else if (k === '!') open = 'not';
-			else fail(5017);
+			else raise(5017);
 			this.pos += 2;
 		}
 		const index = open === 'capture' ? ++this.groups : 0;
 		const body = this.disjunction();
-		if (this.peek() !== ')') fail(5020);
+		if (this.peek() !== ')') raise(5020);
 		this.pos++;
 		this.depth--;
 		if (open === 'capture') return { kind: 'group', index, body };
@@ -194,7 +190,7 @@ class Parser {
 	/** After "\" outside a class. */
 	private atomEscape(): ReNode {
 		const c = this.peek();
-		if (c === undefined) return fail(5017);
+		if (c === undefined) return raise(5017);
 		const set = CLASS_ESCAPES[c];
 		if (set) {
 			this.pos++;
@@ -245,7 +241,7 @@ class Parser {
 		};
 		for (let first = true; ; first = false) {
 			const c = this.peek();
-			if (c === undefined) return fail(5019);
+			if (c === undefined) return raise(5019);
 			if (c === ']' && !first) break;
 			const from = this.classAtom();
 			if (this.peek() !== '-' || this.peek(1) === undefined || this.peek(1) === ']') {
@@ -259,7 +255,7 @@ class Parser {
 			}
 			this.pos++;
 			const to = this.classAtom();
-			if (typeof to !== 'number' || to < from) fail(5021);
+			if (typeof to !== 'number' || to < from) raise(5021);
 			parts.push([from, to as number]);
 		}
 		this.pos++;
@@ -271,7 +267,7 @@ class Parser {
 		this.pos++;
 		if (c !== '\\') return c.charCodeAt(0);
 		const e = this.peek();
-		if (e === undefined) return fail(5017);
+		if (e === undefined) return raise(5017);
 		const set = CLASS_ESCAPES[e];
 		if (set) {
 			this.pos++;
