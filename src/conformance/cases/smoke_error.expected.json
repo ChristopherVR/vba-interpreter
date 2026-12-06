@@ -1,0 +1,11 @@
+{
+    "output":  [
+                   "before"
+               ],
+    "result":  null,
+    "error":  {
+                  "number":  11,
+                  "description":  "Division by zero"
+              },
+    "ended":  false
+}
