@@ -1,0 +1,149 @@
+// VBA.Conversion ([MS-VBAL] 6.1.2.3): the C* functions, CVErr, Error/Error$, Hex, Oct, Str and Val.
+// (Fix and Int live with the maths functions.)
+import { letAs, scalar, toBigInt, toErr, toLng, toStr } from './coerce';
+import { errorMessage, VbaRuntimeError } from './errors';
+import { checkStringLength } from './limits';
+import { floatToStr } from './numtext';
+import { DEFAULT_ENV, type VbaEnv } from './session';
+import { EMPTY_STR, NULL, VT, vDbl, vStr, type Value } from './value';
+
+const conv =
+	(vt: number) =>
+	(v: Value, env: VbaEnv = DEFAULT_ENV): Value =>
+		letAs(vt, scalar(v), env.locale);
+
+export const cBool = conv(VT.Boolean);
+export const cByte = conv(VT.Byte);
+export const cCur = conv(VT.Currency);
+export const cDate = conv(VT.Date);
+export const cDbl = conv(VT.Double);
+export const cDec = conv(VT.Decimal);
+export const cInt = conv(VT.Integer);
+export const cLng = conv(VT.Long);
+export const cLngLng = conv(VT.LongLong);
+/** LongPtr is LongLong on 64-bit Office, the platform this runtime models. */
+export const cLngPtr = conv(VT.LongLong);
+export const cSng = conv(VT.Single);
+export const cStr = conv(VT.String);
+/** `CVar(v)`: the value itself (an object's default member). */
+export const cVar = (v: Value): Value => scalar(v);
+/** `CVErr(n)`: an Error value, 0..65535. */
+export const cVErr = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => toErr(scalar(v), env.locale);
+
+/** `Error(n)` / `Error$(n)`: the message of an error number. Without `n` executors pass Err.Number. */
+export function error(n: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	const k = toLng(scalar(n), env.locale);
+	if (k > 65_535) throw new VbaRuntimeError(6);
+	const m = errorMessage(k);
+	return m === '' ? EMPTY_STR : vStr(m);
+}
+
+/** The integer Hex and Oct print: two's complement in the width of the value's type. */
+function radixDigits(v: Value, radix: 8 | 16, env: VbaEnv): string {
+	let value: bigint;
+	let bits: bigint;
+	switch (v.vt) {
+		case 0:
+			return '0';
+		case 17:
+			value = BigInt(v.v);
+			bits = 8n;
+			break;
+		case 2:
+		case 11:
+			value = BigInt(toLng(v, env.locale));
+			bits = 16n;
+			break;
+		case 3:
+			value = BigInt(v.v);
+			bits = 32n;
+			break;
+		default:
+			// Everything else (LongLong, floating and fixed point, strings) prints 64 bits on 64-bit VBA.
+			value = toBigInt(v, -(1n << 63n), (1n << 63n) - 1n, env.locale);
+			bits = 64n;
+	}
+	if (value < 0n) value += 1n << bits;
+	return value.toString(radix).toUpperCase();
+}
+
+/** `Hex(n)`: Null gives Null; `Hex$` raises 94. */
+export function hex(n: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	const v = scalar(n);
+	return v.vt === 1 ? NULL : vStr(radixDigits(v, 16, env));
+}
+
+export function hexS(n: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	const v = scalar(n);
+	if (v.vt === 1) throw new VbaRuntimeError(94);
+	return vStr(radixDigits(v, 16, env));
+}
+
+export function oct(n: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	const v = scalar(n);
+	return v.vt === 1 ? NULL : vStr(radixDigits(v, 8, env));
+}
+
+export function octS(n: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	const v = scalar(n);
+	if (v.vt === 1) throw new VbaRuntimeError(94);
+	return vStr(radixDigits(v, 8, env));
+}
+
+/**
+ * `Str(n)`: the number with "." as decimal symbol whatever the locale, and a leading space for
+ * a positive number (the sign's place). Null gives Null.
+ */
+export function str(n: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	const v = scalar(n);
+	return v.vt === 1 ? NULL : strS(v, env);
+}
+
+export function strS(n: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	let v = scalar(n);
+	if (v.vt === 1) throw new VbaRuntimeError(94);
+	if (v.vt === 8) v = letAs(VT.Double, v, env.locale);
+	let text: string;
+	if (v.vt === 5) text = floatToStr(v.v, 15, '.');
+	else if (v.vt === 4) text = floatToStr(v.v, 7, '.');
+	else if (v.vt === 11 || v.vt === 7 || v.vt === 10) return vStr(toStr(v, env.locale));
+	else text = toStr(v, { ...env.locale, decimal: '.' });
+	// Str drops the zero before the decimal symbol: " .5", "-.5".
+	text = text.replace(/^(-?)0\./, '$1.');
+	const isNumber = v.vt !== 0;
+	if (isNumber && !text.startsWith('-')) text = ` ${text}`;
+	if (v.vt === 0) text = ' 0';
+	return vStr(text);
+}
+
+const VAL_SKIP = /[ \t\n\r]/g;
+
+/**
+ * `Val(s)`: the number at the start of a string, ignoring blanks, tabs and line feeds anywhere;
+ * "." is always the decimal symbol; `&H`/`&O` prefixes are read. Always a Double.
+ */
+export function val(s: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	const v = scalar(s);
+	if (v.vt === 1) throw new VbaRuntimeError(94);
+	const raw = toStr(v, env.locale);
+	checkStringLength(raw.length, env.limits);
+	const text = raw.replace(VAL_SKIP, '');
+	const radix = /^&([HO])([0-9A-F]*)/i.exec(text);
+	if (radix) {
+		const hexa = radix[1]?.toUpperCase() === 'H';
+		const digits = (radix[2] ?? '').match(hexa ? /^[0-9A-F]*/i : /^[0-7]*/)?.[0] ?? '';
+		if (digits === '') return vDbl(0);
+		let value = BigInt(hexa ? `0x${digits}` : `0o${digits}`);
+		value = BigInt.asUintN(64, value);
+		const bits = value < 1n << 16n ? 16n : value < 1n << 32n ? 32n : 64n;
+		if (value >= 1n << (bits - 1n)) value -= 1n << bits;
+		return vDbl(Number(value));
+	}
+	const m = /^[+-]?(\d*)(\.\d*)?/.exec(text);
+	const mantissa = m?.[0] ?? '';
+	if (!/\d/.test(mantissa)) return vDbl(0);
+	const exp = /^[EeDd]([+-]?\d+)/.exec(text.slice(mantissa.length));
+	const x = Number.parseFloat(`${mantissa.replace(/\.$/, '')}${exp ? `e${exp[1]}` : ''}`);
+	if (!Number.isFinite(x)) throw new VbaRuntimeError(6);
+	return vDbl(x === 0 ? 0 : x);
+}

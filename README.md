@@ -6,8 +6,9 @@ A sandboxed VBA (Visual Basic for Applications) language library in TypeScript.
   specification. Typed syntax tree with source spans, error recovery with diagnostics, procedure
   listing with detection of code that runs automatically (`Auto_Open`, `Workbook_Open`, ...), and
   tokens for syntax highlighting.
-- `vba-interpreter/runtime` (in progress): VBA's value types and coercions, operators, `Err`, the
-  standard library and a host object protocol.
+- `vba-interpreter/runtime`: VBA's value types and exact Currency/Decimal arithmetic, coercions, operators, `Err`, the
+  standard library (strings, conversion, dates, maths, financial, `Format`, Collection) and a host
+  object protocol. Checked against about 3,450 values captured from real Excel.
 - Interpreter (in progress): runs macro source without `eval`, within time, step and memory limits.
 
 Host applications supply their object model (for example a spreadsheet's `Range`) through the host

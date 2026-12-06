@@ -1,0 +1,107 @@
+// OLE Automation dates ([MS-VBAL] 2.1, 5.5.1.2.3): a Double counting days from 1899-12-30, whose
+// fraction is the time of day. Before the epoch the integer part counts back but the fraction
+// still counts forward from midnight: -1.25 is 1899-12-29 06:00.
+import { VbaRuntimeError } from './errors';
+
+/** 0100-01-01 and 9999-12-31 23:59:59, the range of a VBA Date. */
+export const DATE_MIN = -657_434;
+export const DATE_MAX = 2_958_465.999_988_426;
+
+export interface DateParts {
+	year: number;
+	month: number;
+	day: number;
+	hour: number;
+	minute: number;
+	second: number;
+	/** 1 = Sunday ... 7 = Saturday. */
+	weekday: number;
+}
+
+/** Days from 1970-01-01 of a proleptic Gregorian date (month may be any integer). */
+export function daysFromCivil(y: number, m: number, d: number): number {
+	y += Math.floor((m - 1) / 12);
+	m = ((((m - 1) % 12) + 12) % 12) + 1;
+	y -= m <= 2 ? 1 : 0;
+	const era = Math.floor(y / 400);
+	const yoe = y - era * 400;
+	const mp = (m + 9) % 12;
+	const doy = Math.floor((153 * mp + 2) / 5) + d - 1;
+	const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+	return era * 146_097 + doe - 719_468;
+}
+
+/** The civil date of a count of days from 1970-01-01. */
+export function civilFromDays(z: number): { year: number; month: number; day: number } {
+	z += 719_468;
+	const era = Math.floor(z / 146_097);
+	const doe = z - era * 146_097;
+	const yoe = Math.floor(
+		(doe - Math.floor(doe / 1460) + Math.floor(doe / 36_524) - Math.floor(doe / 146_096)) / 365,
+	);
+	const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+	const mp = Math.floor((5 * doy + 2) / 153);
+	const day = doy - Math.floor((153 * mp + 2) / 5) + 1;
+	const month = mp < 10 ? mp + 3 : mp - 9;
+	return { year: yoe + era * 400 + (month <= 2 ? 1 : 0), month, day };
+}
+
+/** 1899-12-30 as days from 1970-01-01. */
+const EPOCH = -25_569;
+
+/** The serial day number (no time) of a date; months and days may overflow, as DateSerial allows. */
+export const serialDay = (year: number, month: number, day: number): number =>
+	daysFromCivil(year, month, 1) + day - 1 - EPOCH;
+
+/** Combines a day number and a time fraction (0 <= t < 1) into a serial. */
+export const combine = (day: number, time: number): number =>
+	day < 0 && time > 0 ? day - time : day + time;
+
+/** Raises error 6 when a serial is outside the Date range. */
+export function checkDate(serial: number): number {
+	if (!(serial >= DATE_MIN && serial < 2_958_466)) throw new VbaRuntimeError(6);
+	return serial;
+}
+
+/**
+ * Splits a serial into its day and its time of day in whole seconds, rounded to the second with
+ * an exact half going to even (Office: 10.5 s reads as 10, 11.5 s and 12.5 s as 12).
+ */
+export function splitSerial(serial: number): { day: number; seconds: number } {
+	let day = Math.trunc(serial);
+	const exact = Math.abs(serial - day) * 86_400;
+	const floor = Math.floor(exact);
+	let seconds = exact - floor === 0.5 ? floor + (floor % 2) : Math.round(exact);
+	if (seconds >= 86_400) {
+		seconds -= 86_400;
+		day += serial < 0 ? -1 : 1;
+	}
+	return { day, seconds };
+}
+
+export function dateParts(serial: number): DateParts {
+	const { day, seconds } = splitSerial(serial);
+	const civil = civilFromDays(day + EPOCH);
+	return {
+		...civil,
+		hour: Math.floor(seconds / 3600),
+		minute: Math.floor((seconds % 3600) / 60),
+		second: seconds % 60,
+		weekday: ((((day + 6) % 7) + 7) % 7) + 1,
+	};
+}
+
+/** A serial from date and time parts (all may overflow their ranges, as DateSerial/TimeSerial). */
+export function partsToSerial(
+	year: number,
+	month: number,
+	day: number,
+	hour = 0,
+	minute = 0,
+	second = 0,
+): number {
+	const d = serialDay(year, month, day);
+	const t = (hour * 3600 + minute * 60 + second) / 86_400;
+	const whole = Math.floor(t);
+	return combine(d + whole, t - whole);
+}

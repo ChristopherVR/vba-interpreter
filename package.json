@@ -2,22 +2,51 @@
 	"name": "vba-interpreter",
 	"version": "0.1.0",
 	"description": "Sandboxed VBA language library: MS-VBAL parser, runtime and interpreter in TypeScript",
-	"keywords": ["vba", "visual-basic", "macro", "interpreter", "parser", "ms-vbal", "office", "excel", "typescript"],
+	"keywords": [
+		"excel",
+		"interpreter",
+		"macro",
+		"ms-vbal",
+		"office",
+		"parser",
+		"typescript",
+		"vba",
+		"visual-basic"
+	],
 	"homepage": "https://github.com/ChristopherVR/vba-interpreter#readme",
-	"bugs": { "url": "https://github.com/ChristopherVR/vba-interpreter/issues" },
+	"bugs": {
+		"url": "https://github.com/ChristopherVR/vba-interpreter/issues"
+	},
 	"license": "Apache-2.0",
 	"author": "ChristopherVR",
-	"repository": { "type": "git", "url": "git+https://github.com/ChristopherVR/vba-interpreter.git" },
-	"files": ["dist", "LICENSE", "README.md"],
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/ChristopherVR/vba-interpreter.git"
+	},
+	"files": [
+		"dist",
+		"LICENSE",
+		"README.md"
+	],
 	"type": "module",
 	"sideEffects": false,
 	"main": "./dist/lang/index.js",
 	"types": "./dist/lang/index.d.ts",
 	"exports": {
-		"./lang": { "types": "./dist/lang/index.d.ts", "import": "./dist/lang/index.js" },
+		"./lang": {
+			"types": "./dist/lang/index.d.ts",
+			"import": "./dist/lang/index.js"
+		},
+		"./runtime": {
+			"types": "./dist/runtime/index.d.ts",
+			"import": "./dist/runtime/index.js"
+		},
 		"./package.json": "./package.json"
 	},
-	"publishConfig": { "access": "public", "registry": "https://registry.npmjs.org/" },
+	"publishConfig": {
+		"access": "public",
+		"registry": "https://registry.npmjs.org/"
+	},
 	"scripts": {
 		"build": "node scripts/clean.mjs && tsdown",
 		"typecheck": "tsc -p tsconfig.json --noEmit",
@@ -35,5 +64,7 @@
 		"typescript": "^7.0.2",
 		"vitest": "^5.1.2"
 	},
-	"engines": { "node": ">=22" }
+	"engines": {
+		"node": ">=22"
+	}
 }

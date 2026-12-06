@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest';
+import { partsToSerial } from './date-serial';
+import { parseDate, windowYear } from './date-text';
+import { dateAdd, dateDiff, datePart } from './datetime-calc';
+import { date, dateS, dateSerial, now, time, timer, timeS, timeSerial, weekday } from './datetime';
+import { VbaRuntimeError } from './errors';
+import { createSession, DEFAULT_ENV } from './session';
+import { NULL, vDate, vDbl, vInt, vStr, type Value } from './value';
+import { weekOfYear } from './week';
+
+const num = (v: Value): number => (v as { v: number }).v;
+const code = (f: () => unknown): number | undefined => {
+	try {
+		f();
+	} catch (e) {
+		if (e instanceof VbaRuntimeError) return e.number;
+		throw e;
+	}
+	return undefined;
+};
+const ses = createSession({ clock: () => new Date(2024, 1, 29, 13, 4, 5, 678) });
+
+describe('the session clock', () => {
+	it('reads Now, Date, Time and Timer from the session', () => {
+		expect(num(now(ses))).toBeCloseTo(partsToSerial(2024, 2, 29, 13, 4, 5), 9);
+		expect(num(date(ses))).toBe(partsToSerial(2024, 2, 29));
+		expect(num(time(ses))).toBeCloseTo((13 * 3600 + 4 * 60 + 5) / 86_400, 12);
+		expect(num(timer(ses))).toBeCloseTo(13 * 3600 + 4 * 60 + 5.67, 2);
+		expect((dateS(ses) as { v: string }).v).toBe('02-29-2024');
+		expect((timeS(ses) as { v: string }).v).toBe('13:04:05');
+	});
+});
+
+describe('the year window', () => {
+	it('maps two-digit and negative years as DateSerial does', () => {
+		expect(windowYear(0)).toBe(2000);
+		expect(windowYear(49)).toBe(2049);
+		expect(windowYear(50)).toBe(1950);
+		expect(windowYear(-1)).toBe(1999);
+		expect(windowYear(100)).toBe(100);
+		expect(num(dateSerial(vInt(99), vInt(13), vInt(1)))).toBe(partsToSerial(100, 1, 1));
+	});
+});
+
+describe('parseDate', () => {
+	it('reads periods as time separators and refuses weekday names', () => {
+		expect(parseDate('2.5')).toBeCloseTo((2 * 60 + 5) / 1440, 12);
+		expect(parseDate('1.2.2020')).toBeUndefined();
+		expect(parseDate('Monday, January 6, 2020')).toBeUndefined();
+	});
+	it('takes the current year from the caller', () => {
+		expect(parseDate('3/4', DEFAULT_ENV.locale, 2001)).toBe(partsToSerial(2001, 3, 4));
+	});
+	it('keeps 13:00 PM and makes 12 AM midnight', () => {
+		expect(parseDate('13:00 PM')).toBeCloseTo(13 / 24, 12);
+		expect(parseDate('12:30 AM')).toBeCloseTo(0.5 / 24, 12);
+		expect(parseDate('24:00')).toBeUndefined();
+	});
+});
+
+describe('TimeSerial', () => {
+	it('keeps the sign of the total', () => {
+		expect(num(timeSerial(vInt(-1), vInt(0), vInt(0)))).toBeCloseTo(-1 / 24, 15);
+	});
+});
+
+describe('DateAdd, DateDiff and DatePart bounds', () => {
+	it('raises 5 past the last date and for unknown intervals', () => {
+		expect(code(() => dateAdd(vStr('d'), vInt(1), vDate(partsToSerial(9999, 12, 31))))).toBe(5);
+		expect(code(() => dateAdd(vStr('x'), vInt(1), vDate(0)))).toBe(5);
+		expect(code(() => datePart(vStr('ww'), vDate(0), vInt(8)))).toBe(5);
+	});
+	it('propagates Null', () => {
+		expect(dateDiff(vStr('d'), NULL, vDate(0))).toBe(NULL);
+		expect(datePart(vStr('d'), NULL)).toBe(NULL);
+		expect(weekday(NULL)).toBe(NULL);
+	});
+	it('returns a Double past the Long range', () => {
+		const r = dateDiff(
+			vStr('s'),
+			vDate(partsToSerial(100, 1, 1)),
+			vDate(partsToSerial(9999, 12, 31)),
+		);
+		expect(r.vt).toBe(5);
+		expect(num(r)).toBe(312_413_673_600);
+	});
+	it('counts the hours of a negative serial in (-1, 0) one short, as Office does', () => {
+		expect(num(dateDiff(vStr('h'), vDbl(-0.5), vDbl(0.5)))).toBe(1);
+		expect(num(dateDiff(vStr('d'), vDbl(-0.5), vDbl(0.5)))).toBe(0);
+	});
+});
+
+describe('weekOfYear', () => {
+	it('puts the days before next year week 1 into week 1 under the four-day rule', () => {
+		expect(weekOfYear(partsToSerial(2024, 12, 30), 2, 2)).toBe(1);
+		expect(weekOfYear(partsToSerial(2024, 12, 30), 2, 1)).toBe(53);
+		expect(weekOfYear(partsToSerial(2024, 12, 30), 2, 3)).toBe(53);
+	});
+	it("keeps Format's Monday quirk out of DatePart", () => {
+		expect(weekOfYear(partsToSerial(2019, 12, 30), 2, 2)).toBe(1);
+		expect(weekOfYear(partsToSerial(2019, 12, 30), 2, 2, true)).toBe(53);
+	});
+});

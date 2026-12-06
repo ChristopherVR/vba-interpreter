@@ -1,0 +1,78 @@
+// StrConv and the String <-> Byte() conversions ([MS-VBAL] 5.5.1.2.6, 6.1.2.11).
+import { VbaArray } from './array';
+import { bytesToStr } from './arith';
+import { scalar, toLng, toStr } from './coerce';
+import { VbaRuntimeError } from './errors';
+import { checkArraySize } from './limits';
+import { DEFAULT_ENV, type VbaEnv } from './session';
+import { ansiChar, ansiCode } from './text-util';
+import { NULL, VT, vArr, vByte, vStr, type Value } from './value';
+
+/** A string's UTF-16LE bytes as a zero-based Byte() array (`b = s` for a Byte array). */
+export function strToBytes(s: string, env: VbaEnv = DEFAULT_ENV): Value {
+	checkArraySize(s.length * 2, 1, env.limits);
+	const a = new VbaArray(VT.Byte, [], { limits: env.limits });
+	a.bounds = [{ lo: 0, hi: s.length * 2 - 1 }];
+	const data: Value[] = [];
+	for (let i = 0; i < s.length; i++) {
+		const u = s.charCodeAt(i);
+		data.push(vByte(u & 0xff), vByte(u >> 8));
+	}
+	a.data = data;
+	return vArr(a);
+}
+
+/** The string a Byte() array holds (`s = b`). */
+export function bytesOf(v: Value): string {
+	if (v.vt !== 8192 || v.v.elemVt !== VT.Byte) throw new VbaRuntimeError(13);
+	return bytesToStr(v.v.values().map((b) => (b as { v: number }).v));
+}
+
+const WORD_BREAK = /[\s\0]/;
+
+function properCase(s: string): string {
+	let out = '';
+	let start = true;
+	for (const ch of s) {
+		out += start ? ch.toUpperCase() : ch.toLowerCase();
+		start = WORD_BREAK.test(ch);
+	}
+	return out;
+}
+
+/**
+ * `StrConv(s, conversion)`: vbUpperCase 1, vbLowerCase 2, vbProperCase 3, vbUnicode 64 (ANSI bytes
+ * to text), vbFromUnicode 128 (text to ANSI bytes, two per character). The East Asian width and
+ * kana conversions (4, 8, 16, 32) raise error 5, as they do outside those locales.
+ */
+export function strConv(s: Value, conversion: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	const v = scalar(s);
+	if (v.vt === 1) return NULL;
+	const text = v.vt === 8192 ? bytesOf(v) : toStr(v, env.locale);
+	const mode = toLng(scalar(conversion), env.locale);
+	let out = text;
+	if ((mode & 3) === 1) out = out.toUpperCase();
+	else if ((mode & 3) === 2) out = out.toLowerCase();
+	else if ((mode & 3) === 3) out = properCase(out);
+	if (mode & (4 | 8 | 16 | 32)) throw new VbaRuntimeError(5);
+	if ((mode & 64) !== 0 && (mode & 128) !== 0) throw new VbaRuntimeError(5);
+	if (mode & 128) {
+		const bytes = [...out].map((ch) => ansiCode(ch.charCodeAt(0)));
+		let packed = '';
+		for (let i = 0; i < bytes.length; i += 2)
+			packed += String.fromCharCode((bytes[i] ?? 0) | ((bytes[i + 1] ?? 0) << 8));
+		out = packed;
+	} else if (mode & 64) {
+		let unpacked = '';
+		for (let i = 0; i < out.length; i++) {
+			const u = out.charCodeAt(i);
+			// A packed string of odd byte length cannot be held in UTF-16: its last unit carries a
+			// zero high byte, which is dropped here.
+			unpacked +=
+				ansiChar(u & 0xff) + (i === out.length - 1 && u >> 8 === 0 ? '' : ansiChar(u >> 8));
+		}
+		out = unpacked;
+	}
+	if (mode & ~(3 | 4 | 8 | 16 | 32 | 64 | 128 | 256 | 512)) throw new VbaRuntimeError(5);
+	return vStr(out);
+}

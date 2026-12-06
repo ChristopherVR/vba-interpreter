@@ -1,0 +1,230 @@
+// VBA.Strings, part 1 ([MS-VBAL] 6.1.2.11): length, slicing, case, trimming, padding and
+// character codes. Each Variant function returns Null for a Null string argument; its `$` twin
+// (suffix `S`) returns a String and raises error 94 instead.
+import { scalar, toLng, toStr } from './coerce';
+import { VbaRuntimeError } from './errors';
+import { checkStringLength } from './limits';
+import { DEFAULT_ENV, given, type VbaEnv } from './session';
+import { ansiChar, ansiCode } from './text-util';
+import { EMPTY_STR, NULL, vInt, vLng, vStr, type Value } from './value';
+
+const invalid = (): never => {
+	throw new VbaRuntimeError(5);
+};
+const nullUse = (): never => {
+	throw new VbaRuntimeError(94);
+};
+
+/** A string argument: Null gives `undefined` (the caller returns Null or raises 94). */
+function str(v: Value, env: VbaEnv): string | undefined {
+	v = scalar(v);
+	return v.vt === 1 ? undefined : toStr(v, env.locale);
+}
+
+/** A Long argument that may not be negative. */
+function count(v: Value, env: VbaEnv): number {
+	const n = toLng(scalar(v), env.locale);
+	if (n < 0) invalid();
+	return n;
+}
+
+const out = (s: string): Value => (s === '' ? EMPTY_STR : vStr(s));
+
+/** Applies `f` to a string argument; Null gives Null. */
+function wrapV(v: Value, env: VbaEnv, f: (s: string) => string): Value {
+	const s = str(v, env);
+	return s === undefined ? NULL : out(f(s));
+}
+
+/** Applies `f` to a string argument; Null raises error 94 (the `$` forms). */
+function wrapS(v: Value, env: VbaEnv, f: (s: string) => string): Value {
+	return out(f(str(v, env) ?? nullUse()));
+}
+
+/** `Len(s)`: the length of the string form; Null gives Null. */
+export function len(v: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	const s = str(v, env);
+	return s === undefined ? NULL : vLng(s.length);
+}
+
+/** `LenB(s)`: bytes in the UTF-16 form. */
+export function lenB(v: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	const s = str(v, env);
+	return s === undefined ? NULL : vLng(s.length * 2);
+}
+
+/** The storage size `Len` reports for a variable of a declared non-Variant type. */
+export function lenOfType(vt: number): Value {
+	const sizes: Record<number, number> = { 2: 2, 3: 4, 4: 4, 5: 8, 6: 8, 7: 8, 11: 2, 17: 1, 20: 8 };
+	const size = sizes[vt];
+	if (size === undefined) throw new VbaRuntimeError(13);
+	return vLng(size);
+}
+
+function leftOf(s: string, n: Value, env: VbaEnv): string {
+	return s.slice(0, count(n, env));
+}
+
+function rightOf(s: string, n: Value, env: VbaEnv): string {
+	const k = count(n, env);
+	return k === 0 ? '' : s.slice(-k);
+}
+
+function midOf(s: string, start: Value, length: Value | undefined, env: VbaEnv): string {
+	const st = toLng(scalar(start), env.locale);
+	if (st < 1) invalid();
+	if (!given(length)) return s.slice(st - 1);
+	return s.slice(st - 1, st - 1 + count(length, env));
+}
+
+/** Byte positions of the UTF-16LE form, kept to whole characters. */
+const halve = (n: Value, env: VbaEnv): Value => vLng(Math.floor(count(n, env) / 2));
+const midBStart = (start: Value, env: VbaEnv): Value => {
+	const st = toLng(scalar(start), env.locale);
+	if (st < 1) invalid();
+	return vLng(Math.floor((st - 1) / 2) + 1);
+};
+
+export const left = (v: Value, n: Value, env: VbaEnv = DEFAULT_ENV): Value =>
+	wrapV(v, env, (s) => leftOf(s, n, env));
+export const leftS = (v: Value, n: Value, env: VbaEnv = DEFAULT_ENV): Value =>
+	wrapS(v, env, (s) => leftOf(s, n, env));
+export const right = (v: Value, n: Value, env: VbaEnv = DEFAULT_ENV): Value =>
+	wrapV(v, env, (s) => rightOf(s, n, env));
+export const rightS = (v: Value, n: Value, env: VbaEnv = DEFAULT_ENV): Value =>
+	wrapS(v, env, (s) => rightOf(s, n, env));
+export const mid = (v: Value, start: Value, length?: Value, env: VbaEnv = DEFAULT_ENV): Value =>
+	wrapV(v, env, (s) => midOf(s, start, length, env));
+export const midS = (v: Value, start: Value, length?: Value, env: VbaEnv = DEFAULT_ENV): Value =>
+	wrapS(v, env, (s) => midOf(s, start, length, env));
+export const leftB = (v: Value, n: Value, env: VbaEnv = DEFAULT_ENV): Value =>
+	wrapV(v, env, (s) => leftOf(s, halve(n, env), env));
+export const rightB = (v: Value, n: Value, env: VbaEnv = DEFAULT_ENV): Value =>
+	wrapV(v, env, (s) => rightOf(s, halve(n, env), env));
+export const midB = (v: Value, start: Value, length?: Value, env: VbaEnv = DEFAULT_ENV): Value =>
+	wrapV(v, env, (s) =>
+		midOf(s, midBStart(start, env), given(length) ? halve(length, env) : undefined, env),
+	);
+
+/**
+ * The `Mid(target, start[, length]) = replacement` statement: returns the new target. Replaces at
+ * most `length` characters and never changes the target's length.
+ */
+export function midAssign(
+	target: Value,
+	start: Value,
+	length: Value | undefined,
+	replacement: Value,
+	env: VbaEnv = DEFAULT_ENV,
+): Value {
+	const s = str(target, env) ?? nullUse();
+	const r = str(replacement, env) ?? nullUse();
+	const st = toLng(scalar(start), env.locale);
+	if (st < 1 || st > s.length) invalid();
+	let n = given(length) ? count(length, env) : r.length;
+	n = Math.min(n, r.length, s.length - st + 1);
+	return out(s.slice(0, st - 1) + r.slice(0, n) + s.slice(st - 1 + n));
+}
+
+export const lCase = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => wrapV(v, env, lower);
+export const lCaseS = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => wrapS(v, env, lower);
+export const uCase = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => wrapV(v, env, upper);
+export const uCaseS = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => wrapS(v, env, upper);
+export const trim = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => wrapV(v, env, trimBoth);
+export const trimS = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => wrapS(v, env, trimBoth);
+export const lTrim = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => wrapV(v, env, trimStart);
+export const lTrimS = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => wrapS(v, env, trimStart);
+export const rTrim = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => wrapV(v, env, trimEnd);
+export const rTrimS = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => wrapS(v, env, trimEnd);
+/** `StrReverse(s)`: a String; Null raises error 94. */
+export const strReverse = (v: Value, env: VbaEnv = DEFAULT_ENV): Value =>
+	wrapS(v, env, (s) => s.split('').reverse().join(''));
+
+function lower(s: string): string {
+	return s.toLowerCase();
+}
+function upper(s: string): string {
+	return s.toUpperCase();
+}
+function trimBoth(s: string): string {
+	return s.replace(/^ +| +$/g, '');
+}
+function trimStart(s: string): string {
+	return s.replace(/^ +/, '');
+}
+function trimEnd(s: string): string {
+	return s.replace(/ +$/, '');
+}
+
+/** `Space(n)` / `Space$`. */
+export function space(n: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	const k = count(n, env);
+	checkStringLength(k, env.limits);
+	return out(' '.repeat(k));
+}
+
+/** `String(n, char)` / `String$`: a code above 255 is taken Mod 256, as documented. */
+export function string(n: Value, ch: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	const c = scalar(ch);
+	if (c.vt === 1 || scalar(n).vt === 1) return NULL;
+	return stringS(n, c, env);
+}
+
+export function stringS(n: Value, ch: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	const k = count(n, env);
+	const c = scalar(ch);
+	let unit: string;
+	if (c.vt === 8) {
+		if (c.v === '') invalid();
+		unit = c.v[0] as string;
+	} else {
+		const code = toLng(c, env.locale);
+		if (code < 0) invalid();
+		unit = ansiChar(code % 256);
+	}
+	checkStringLength(k, env.limits);
+	return out(unit.repeat(k));
+}
+
+/** `Asc(s)`: the ANSI code of the first character (error 5 for ""). */
+export function asc(v: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	const s = str(v, env) ?? nullUse();
+	if (s === '') invalid();
+	return vInt(ansiCode(s.charCodeAt(0)));
+}
+
+/** `AscW(s)`: the first UTF-16 code unit, as a signed Integer. */
+export function ascW(v: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	const s = str(v, env) ?? nullUse();
+	if (s === '') invalid();
+	const u = s.charCodeAt(0);
+	return vInt(u > 32_767 ? u - 65_536 : u);
+}
+
+/** `AscB(s)`: the first byte of the UTF-16LE form. */
+export function ascB(v: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	const s = str(v, env) ?? nullUse();
+	if (s === '') invalid();
+	return vInt(s.charCodeAt(0) & 0xff);
+}
+
+/** `Chr(n)` / `Chr$`: an ANSI code 0..255 (error 5 otherwise). */
+export function chr(n: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	const code = toLng(scalar(n), env.locale);
+	if (code < 0 || code > 255) invalid();
+	return vStr(ansiChar(code));
+}
+
+/** `ChrW(n)` / `ChrW$`: a UTF-16 code unit, -32768..65535. */
+export function chrW(n: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	const code = toLng(scalar(n), env.locale);
+	if (code < -32_768 || code > 65_535) invalid();
+	return vStr(String.fromCharCode(code < 0 ? code + 65_536 : code));
+}
+
+/** `ChrB(n)`: one byte, which this runtime keeps as the character of that code. */
+export function chrB(n: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	const code = toLng(scalar(n), env.locale);
+	if (code < 0 || code > 255) invalid();
+	return vStr(String.fromCharCode(code));
+}

@@ -1,0 +1,192 @@
+// Exact fixed-point arithmetic for Currency (a 64-bit count of ten-thousandths) and Decimal
+// (a 96-bit integer scaled by 10^0..10^28), per [MS-VBAL] 2.1 and 5.5.1.2.1. Never floats.
+import { VbaRuntimeError } from './errors';
+
+export const CUR_SCALE = 10_000n;
+export const CUR_MAX = 9_223_372_036_854_775_807n;
+export const CUR_MIN = -9_223_372_036_854_775_808n;
+export const DEC_MAX = (1n << 96n) - 1n;
+export const DEC_MAX_SCALE = 28;
+
+const overflow = (): never => {
+	throw new VbaRuntimeError(6);
+};
+
+const POW10: bigint[] = [];
+for (let i = 0, p = 1n; i <= 60; i++, p *= 10n) POW10.push(p);
+/** 10^n as a bigint, for 0 <= n <= 60. */
+export function pow10(n: number): bigint {
+	const p = POW10[n];
+	if (p === undefined) throw new VbaRuntimeError(6);
+	return p;
+}
+
+const abs = (x: bigint): bigint => (x < 0n ? -x : x);
+
+/** `n / d` rounded half to even (d > 0 or < 0, never 0). */
+export function divRoundEven(n: bigint, d: bigint): bigint {
+	if (d < 0n) {
+		n = -n;
+		d = -d;
+	}
+	let q = n / d;
+	const r = n - q * d;
+	const twice = abs(r) * 2n;
+	if (twice > d || (twice === d && q % 2n !== 0n)) q += n < 0n ? -1n : 1n;
+	return q;
+}
+
+/** A finite double rounded half to even to an integer. */
+export function roundEven(x: number): number {
+	const f = Math.floor(x);
+	const diff = x - f;
+	if (diff > 0.5) return f + 1;
+	if (diff < 0.5) return f;
+	return f % 2 === 0 ? f : f + 1;
+}
+
+// ---- Currency ----
+
+export function curCheck(v: bigint): bigint {
+	if (v > CUR_MAX || v < CUR_MIN) overflow();
+	return v;
+}
+
+/** Currency from a double, rounded half to even to four decimals. */
+export function curFromNumber(x: number): bigint {
+	if (!Number.isFinite(x)) overflow();
+	const scaled = x * 10_000;
+	if (Math.abs(scaled) > 9.3e18) overflow();
+	// Past 2^53 a double has no fraction left to round.
+	return curCheck(BigInt(Math.abs(scaled) < 2 ** 53 ? roundEven(scaled) : scaled));
+}
+
+export const curToNumber = (v: bigint): number => Number(v) / 10_000;
+export const curMul = (a: bigint, b: bigint): bigint => curCheck(divRoundEven(a * b, CUR_SCALE));
+
+// ---- Decimal ----
+
+export interface Dec {
+	readonly m: bigint;
+	readonly s: number;
+}
+
+/** Fits a mantissa and scale into Decimal's range: rounds away scale, else overflows. */
+export function decFit(m: bigint, s: number): Dec {
+	while (s > DEC_MAX_SCALE || (abs(m) > DEC_MAX && s > 0)) {
+		const drop = s > DEC_MAX_SCALE ? s - DEC_MAX_SCALE : 1;
+		m = divRoundEven(m, pow10(drop));
+		s -= drop;
+	}
+	if (abs(m) > DEC_MAX) overflow();
+	if (s < 0) {
+		m *= pow10(-s);
+		s = 0;
+		if (abs(m) > DEC_MAX) overflow();
+	}
+	return { m, s };
+}
+
+/** Drops trailing zero digits of the scale. */
+export function decTrim(d: Dec): Dec {
+	let { m, s } = d;
+	while (s > 0 && m % 10n === 0n) {
+		m /= 10n;
+		s--;
+	}
+	return { m, s };
+}
+
+function align(a: Dec, b: Dec): [bigint, bigint, number] {
+	const s = Math.max(a.s, b.s);
+	return [a.m * pow10(s - a.s), b.m * pow10(s - b.s), s];
+}
+
+export function decAdd(a: Dec, b: Dec): Dec {
+	const [x, y, s] = align(a, b);
+	return decFit(x + y, s);
+}
+
+export function decSub(a: Dec, b: Dec): Dec {
+	const [x, y, s] = align(a, b);
+	return decFit(x - y, s);
+}
+
+export const decMul = (a: Dec, b: Dec): Dec => decFit(a.m * b.m, a.s + b.s);
+
+/** Quotient to 28 decimals (or fewer when the integer part needs the digits), half to even. */
+export function decDiv(a: Dec, b: Dec): Dec {
+	if (b.m === 0n) throw new VbaRuntimeError(11);
+	// q = (a.m / 10^a.s) / (b.m / 10^b.s); compute at scale 28 + headroom, then fit.
+	const target = DEC_MAX_SCALE;
+	const shift = target - a.s + b.s;
+	const n = shift >= 0 ? a.m * pow10(shift) : a.m;
+	const d = shift >= 0 ? b.m : b.m * pow10(-shift);
+	return decTrim(decFit(divRoundEven(n, d), target));
+}
+
+export function decCmp(a: Dec, b: Dec): number {
+	const [x, y] = align(a, b);
+	return x < y ? -1 : x > y ? 1 : 0;
+}
+
+export const decNeg = (a: Dec): Dec => ({ m: -a.m, s: a.s });
+
+/** Decimal from a double: rounded to 15 significant digits first, as Office converts. */
+export function decFromNumber(x: number, digits = 15): Dec {
+	if (!Number.isFinite(x)) overflow();
+	if (x === 0) return { m: 0n, s: 0 };
+	return decFromString(x.toPrecision(digits));
+}
+
+/** Decimal from a plain decimal string ("-12.5", "1.5e-3"); the caller validated the syntax. */
+export function decFromString(text: string): Dec {
+	const match = /^([+-]?)(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?$/i.exec(text.trim());
+	if (!match) throw new VbaRuntimeError(13);
+	const [, sign = '', int = '', frac = '', exp = '0'] = match;
+	let m = BigInt(`${int}${frac}` || '0');
+	let s = frac.length - Number(exp);
+	if (sign === '-') m = -m;
+	if (s < 0) {
+		if (-s > 40) overflow();
+		m *= pow10(-s);
+		s = 0;
+	}
+	return decTrim(decFit(m, s));
+}
+
+export function decToNumber(d: Dec): number {
+	return Number.parseFloat(decToString(d));
+}
+
+/** Plain digits with "." as the decimal symbol, trailing zeros removed. */
+export function decToString(d: Dec): string {
+	const { m, s } = decTrim(d);
+	const neg = m < 0n;
+	let digits = abs(m).toString();
+	if (s > 0) {
+		digits = digits.padStart(s + 1, '0');
+		digits = `${digits.slice(0, -s)}.${digits.slice(-s)}`;
+	}
+	return neg ? `-${digits}` : digits;
+}
+
+/** Rounds half to even to `places` decimals. */
+export function decRound(d: Dec, places: number): Dec {
+	if (d.s <= places) return d;
+	return decFit(divRoundEven(d.m, pow10(d.s - places)), places);
+}
+
+/** Truncates toward zero to an integer value (scale 0). */
+export const decTrunc = (d: Dec): Dec => ({ m: d.m / pow10(d.s), s: 0 });
+
+export const curToDec = (v: bigint): Dec => decTrim({ m: v, s: 4 });
+
+/** Currency from a Decimal, rounded half to even to four decimals. */
+export function decToCur(d: Dec): bigint {
+	const r = d.s <= 4 ? d.m * pow10(4 - d.s) : divRoundEven(d.m, pow10(d.s - 4));
+	return curCheck(r);
+}
+
+/** Plain digits of a Currency with "." and no trailing zeros. */
+export const curToString = (v: bigint): string => decToString({ m: v, s: 4 });

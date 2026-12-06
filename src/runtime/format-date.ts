@@ -1,0 +1,220 @@
+// Custom date and time formats: c d dd ddd dddd ddddd dddddd w ww m mm mmm mmmm q y yy yyyy
+// h hh n nn s ss ttttt AM/PM am/pm A/P a/p AMPM, with "/" and ":" taken from the regional
+// settings. "m" and "mm" right after an hour are minutes.
+import { dateParts, serialDay, splitSerial } from './date-serial';
+import { ampmAt, isTtttt, lexSection, type FmtChar } from './format-tokens';
+import type { VbaLocale } from './locale';
+import { weekdayOf, weekOfYear } from './week';
+
+const pad = (n: number, width = 2): string => n.toString().padStart(width, '0');
+
+type DateTok =
+	| { k: 'lit'; s: string }
+	| { k: 'tok'; t: string }
+	| { k: 'sep'; c: string }
+	| { k: 'ampm'; text: string };
+
+const RUNS: Readonly<Record<string, readonly number[]>> = {
+	d: [6, 5, 4, 3, 2, 1],
+	m: [4, 3, 2, 1],
+	y: [4, 2, 1],
+	h: [2, 1],
+	n: [2, 1],
+	s: [2, 1],
+	w: [2, 1],
+	q: [1],
+	c: [1],
+};
+
+function tokenize(chars: readonly FmtChar[]): DateTok[] {
+	const out: DateTok[] = [];
+	for (let i = 0; i < chars.length;) {
+		const ch = chars[i] as FmtChar;
+		if (ch.lit) {
+			out.push({ k: 'lit', s: ch.c });
+			i++;
+			continue;
+		}
+		const marker = ampmAt(chars, i);
+		if (marker > 0) {
+			out.push({
+				k: 'ampm',
+				text: chars
+					.slice(i, i + marker)
+					.map((x) => x.c)
+					.join(''),
+			});
+			i += marker;
+			continue;
+		}
+		if (ch.c === '/' || ch.c === ':') {
+			out.push({ k: 'sep', c: ch.c });
+			i++;
+			continue;
+		}
+		const lower = ch.c.toLowerCase();
+		if (lower === 't' && isTtttt(chars, i)) {
+			out.push({ k: 'tok', t: 'ttttt' });
+			i += 5;
+			continue;
+		}
+		const lengths = RUNS[lower];
+		if (lengths) {
+			let run = 0;
+			const max = lengths[0] as number;
+			while (run < max && !chars[i + run]?.lit && chars[i + run]?.c.toLowerCase() === lower) run++;
+			const len = lengths.find((l) => l <= run) ?? 1;
+			out.push({ k: 'tok', t: lower.repeat(len) });
+			i += len;
+			continue;
+		}
+		out.push({ k: 'lit', s: ch.c });
+		i++;
+	}
+	return out;
+}
+
+export interface DateFormatOptions {
+	readonly firstDay: number;
+	readonly firstWeek: number;
+	/** Keep "/" and ":" as written (regional patterns already hold their separators). */
+	readonly rawSep?: boolean;
+}
+
+/** Formats a serial date with one custom date section. */
+export function renderDate(
+	serial: number,
+	section: string,
+	loc: VbaLocale,
+	opts: DateFormatOptions,
+): string {
+	const toks = tokenize(lexSection(section));
+	const twelve = toks.some((t) => t.k === 'ampm');
+	const p = dateParts(serial);
+	let out = '';
+	let afterHour = false;
+	for (const tok of toks) {
+		if (tok.k === 'lit') {
+			out += tok.s;
+			continue;
+		}
+		if (tok.k === 'sep') {
+			out += opts.rawSep ? tok.c : tok.c === '/' ? loc.dateSep : loc.timeSep;
+			continue;
+		}
+		if (tok.k === 'ampm') {
+			out += ampmText(tok.text, p.hour, loc);
+			continue;
+		}
+		const t = tok.t;
+		switch (t[0]) {
+			case 'c':
+				out += generalDate(serial, loc);
+				break;
+			case 'd':
+				out += dayToken(t, serial, p, loc);
+				break;
+			case 'w':
+				out +=
+					t === 'w'
+						? String(weekdayOf(serial, opts.firstDay))
+						: String(weekOfYear(serial, opts.firstDay, opts.firstWeek, true));
+				break;
+			case 'm':
+				if (afterHour && t.length <= 2) out += t.length === 2 ? pad(p.minute) : String(p.minute);
+				else
+					out +=
+						[
+							String(p.month),
+							pad(p.month),
+							loc.monthAbbr[p.month - 1],
+							loc.monthNames[p.month - 1],
+						][t.length - 1] ?? '';
+				break;
+			case 'q':
+				out += String(Math.floor((p.month - 1) / 3) + 1);
+				break;
+			case 'y':
+				out +=
+					t === 'y'
+						? String(dayOfYear(serial, p.year))
+						: t === 'yy'
+							? pad(p.year % 100)
+							: pad(p.year, 4);
+				break;
+			case 'h': {
+				const h = twelve ? p.hour % 12 || 12 : p.hour;
+				out += t === 'hh' ? pad(h) : String(h);
+				break;
+			}
+			case 'n':
+				out += t === 'nn' ? pad(p.minute) : String(p.minute);
+				break;
+			case 's':
+				out += t === 'ss' ? pad(p.second) : String(p.second);
+				break;
+			default:
+				out += longTime(serial, loc);
+		}
+		if (t[0] === 'h') afterHour = true;
+		else if ('dwmqyns'.includes(t[0] as string)) afterHour = false;
+	}
+	return out;
+}
+
+function ampmText(marker: string, hour: number, loc: VbaLocale): string {
+	const pm = hour >= 12;
+	const lower = marker.toLowerCase();
+	if (lower === 'ampm') return pm ? loc.pm : loc.am;
+	if (lower === 'a/p') {
+		const letter = pm ? marker[2] : marker[0];
+		return letter ?? '';
+	}
+	const text = pm ? marker.slice(3) : marker.slice(0, 2);
+	return text;
+}
+
+function dayOfYear(serial: number, year: number): number {
+	return splitSerial(serial).day - serialDay(year, 1, 1) + 1;
+}
+
+function dayToken(
+	t: string,
+	serial: number,
+	p: ReturnType<typeof dateParts>,
+	loc: VbaLocale,
+): string {
+	switch (t.length) {
+		case 1:
+			return String(p.day);
+		case 2:
+			return pad(p.day);
+		case 3:
+			return loc.dayAbbr[p.weekday - 1] ?? '';
+		case 4:
+			return loc.dayNames[p.weekday - 1] ?? '';
+		case 5:
+			return shortDate(serial, loc);
+		default:
+			return longDate(serial, loc);
+	}
+}
+
+export const shortDate = (serial: number, loc: VbaLocale): string =>
+	renderPattern(serial, loc.shortDate, loc);
+export const longDate = (serial: number, loc: VbaLocale): string =>
+	renderPattern(serial, loc.longDate, loc);
+export const longTime = (serial: number, loc: VbaLocale): string =>
+	renderPattern(serial, loc.longTime, loc);
+
+/** Renders a regional pattern, whose "/" and ":" are already the regional separators. */
+export const renderPattern = (serial: number, pattern: string, loc: VbaLocale): string =>
+	renderDate(serial, pattern, loc, { firstDay: 1, firstWeek: 1, rawSep: true });
+
+/** `c` and General Date: the date, the time, or both, as CStr shows a Date. */
+export function generalDate(serial: number, loc: VbaLocale): string {
+	const { day, seconds } = splitSerial(serial);
+	if (day === 0) return longTime(serial, loc);
+	if (seconds === 0) return shortDate(serial, loc);
+	return `${shortDate(serial, loc)} ${longTime(serial, loc)}`;
+}

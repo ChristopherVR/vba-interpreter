@@ -1,0 +1,114 @@
+// Resource bounds: VBA source is untrusted, so every allocation a program controls is capped and
+// every search is bounded. Each case is the smallest input that shows the class of defect, run
+// under a time budget; a safe build answers with a VBA error (or a bounded result), never a hang
+// or an exhausted heap.
+import { describe, expect, it } from 'vitest';
+import { VbaArray } from './array';
+import { cat } from './arith';
+import { collectionObject } from './collection';
+import { letAs, toDbl } from './coerce';
+import { parseDate } from './date-text';
+import { VbaAbort, VbaRuntimeError } from './errors';
+import { likeMatch } from './like';
+import { makeLimits } from './limits';
+import { EN_US } from './locale';
+import { DEFAULT_ENV } from './session';
+import { space, stringS } from './strings';
+import { replace, split } from './strings-search';
+import { VT, vInt, vLng, vStr } from './value';
+
+const small = {
+	...DEFAULT_ENV,
+	limits: makeLimits({ maxStringLength: 1000, maxArrayElements: 100 }),
+};
+
+function outcome(f: () => unknown): string {
+	try {
+		f();
+		return 'ok';
+	} catch (e) {
+		if (e instanceof VbaRuntimeError) return `error ${e.number}`;
+		if (e instanceof VbaAbort) return `abort ${e.reason}`;
+		throw e;
+	}
+}
+
+function timed(f: () => unknown): { result: string; ms: number } {
+	const start = performance.now();
+	const result = outcome(f);
+	return { result, ms: performance.now() - start };
+}
+
+describe('allocation limits', () => {
+	it('a string longer than the limit raises error 14 before it is built', () => {
+		expect(outcome(() => space(vLng(1001), small))).toBe('error 14');
+		expect(outcome(() => stringS(vLng(2_000_000_000), vStr('x')))).toBe('error 14');
+		expect(
+			outcome(() => cat(vStr('x'.repeat(600)), vStr('x'.repeat(600)), EN_US, small.limits)),
+		).toBe('error 14');
+	});
+
+	it('Replace stops growing at the string limit', () => {
+		const { result, ms } = timed(() =>
+			replace(
+				vStr('a'.repeat(500)),
+				vStr('a'),
+				vStr('bbbbbbbbbb'),
+				undefined,
+				undefined,
+				undefined,
+				false,
+				small,
+			),
+		);
+		expect(result).toBe('error 14');
+		expect(ms).toBeLessThan(500);
+	});
+
+	it('an array larger than the limit raises error 7; too many dimensions raise 9', () => {
+		const limits = small.limits;
+		expect(outcome(() => new VbaArray(VT.Long, [{ lo: 0, hi: 1000 }], { limits }))).toBe('error 7');
+		expect(outcome(() => new VbaArray(VT.Long, [{ lo: 0, hi: 2_000_000_000 }]))).toBe('error 7');
+		const dims = Array.from({ length: 61 }, () => ({ lo: 0, hi: 0 }));
+		expect(outcome(() => new VbaArray(VT.Long, dims))).toBe('error 9');
+		const a = new VbaArray(VT.Long, [{ lo: 0, hi: 1 }], { limits });
+		expect(outcome(() => a.redim([{ lo: 0, hi: 1000 }], true))).toBe('error 7');
+		expect(
+			outcome(() => split(vStr(','.repeat(500)), vStr(','), undefined, undefined, false, small)),
+		).toBe('error 7');
+	});
+
+	it('a Collection past its item limit raises error 7', () => {
+		const c = collectionObject(makeLimits({ maxCollectionItems: 3 }));
+		for (let i = 0; i < 3; i++) c.call('Add', [vInt(i)]);
+		expect(outcome(() => c.call('Add', [vInt(4)]))).toBe('error 7');
+	});
+});
+
+describe('bounded work', () => {
+	it('Like with many stars on a long string is polynomial, and capped', () => {
+		const source = 'a'.repeat(3000);
+		const pattern = `${'*a'.repeat(30)}b`;
+		const { result, ms } = timed(() => likeMatch(source, pattern));
+		expect(result).toBe('ok');
+		expect(ms).toBeLessThan(2000);
+		expect(
+			outcome(() => likeMatch(source, pattern, false, EN_US, makeLimits({ maxIterations: 1000 }))),
+		).toBe('abort limit');
+	});
+
+	it('huge exponents in numeric text overflow instead of building huge numbers', () => {
+		expect(outcome(() => toDbl(vStr('1e99999')))).toBe('error 6');
+		expect(outcome(() => letAs(VT.Decimal, vStr('1e99999')))).toBe('error 6');
+		expect(outcome(() => letAs(VT.Currency, vStr('1e99999')))).toBe('error 6');
+		expect(outcome(() => toDbl(vStr(`1e${'9'.repeat(400)}`)))).toBe('error 13');
+		const { ms } = timed(() => letAs(VT.Long, vStr(`0.${'0'.repeat(100_000)}1`)));
+		expect(ms).toBeLessThan(1000);
+	});
+
+	it('the date parser refuses long input at once', () => {
+		const { ms } = timed(() => parseDate(`${'1/'.repeat(100_000)}1`));
+		expect(parseDate(`${'1/'.repeat(100_000)}1`)).toBeUndefined();
+		expect(ms).toBeLessThan(200);
+	});
+});
