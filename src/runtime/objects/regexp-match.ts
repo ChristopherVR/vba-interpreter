@@ -4,8 +4,9 @@
 import { chargeWork, type VbaEnv } from '../env';
 import { VbaRuntimeError } from '../errors';
 import { checkStringLength } from '../limits';
+import { Matcher } from './regexp-engine';
 import { foldText } from './regexp-fold';
-import type { CompiledPattern } from './regexp-translate';
+import type { CompiledPattern } from './regexp-program';
 
 /** One match: its text, its 0-based position, and its groups (undefined: did not take part). */
 export interface MatchData {
@@ -14,34 +15,28 @@ export interface MatchData {
 	readonly groups: readonly (string | undefined)[];
 }
 
-/** The text a compiled pattern runs on: the subject, folded for IgnoreCase. */
-const prepared = (c: CompiledPattern, subject: string, env: VbaEnv): string => {
+/** A matcher over the text a compiled pattern runs on: the subject, folded for IgnoreCase. */
+const matcher = (c: CompiledPattern, subject: string, env: VbaEnv): Matcher => {
 	chargeWork(env, subject.length);
-	return c.folded ? foldText(subject) : subject;
+	return new Matcher(c, c.folded ? foldText(subject) : subject, env);
 };
 
 /** One match from `from` on, read back from the original subject. */
-function matchAt(
-	c: CompiledPattern,
-	text: string,
-	subject: string,
-	from: number,
-): MatchData | null {
-	c.regex.lastIndex = from;
-	const m = c.regex.exec(text);
-	if (!m) return null;
-	const spans = m.indices as RegExpIndicesArray;
+function matchAt(m: Matcher, c: CompiledPattern, subject: string, from: number): MatchData | null {
+	if (!m.search(from)) return null;
+	const caps = m.caps;
 	const groups: (string | undefined)[] = [];
 	for (let g = 1; g <= c.groups; g++) {
-		const span = spans[g];
-		groups.push(span ? subject.slice(span[0], span[1]) : undefined);
+		const start = caps[2 * g] as number;
+		groups.push(start < 0 ? undefined : subject.slice(start, caps[2 * g + 1]));
 	}
-	return { value: subject.slice(m.index, m.index + m[0].length), index: m.index, groups };
+	const index = caps[0] as number;
+	return { value: subject.slice(index, caps[1]), index, groups };
 }
 
 /** `Test`: whether the pattern matches anywhere. */
 export function testPattern(c: CompiledPattern, subject: string, env: VbaEnv): boolean {
-	return matchAt(c, prepared(c, subject, env), subject, 0) !== null;
+	return matcher(c, subject, env).search(0);
 }
 
 /** `Execute`: the first match, or every match with Global. Error 7 past the collection limit. */
@@ -51,15 +46,15 @@ export function findMatches(
 	global: boolean,
 	env: VbaEnv,
 ): MatchData[] {
-	const text = prepared(c, subject, env);
+	const m = matcher(c, subject, env);
 	const out: MatchData[] = [];
-	for (let from = 0; from <= text.length;) {
-		const m = matchAt(c, text, subject, from);
-		if (!m) break;
+	for (let from = 0; from <= subject.length;) {
+		const found = matchAt(m, c, subject, from);
+		if (!found) break;
 		if (out.length >= env.limits.maxCollectionItems) throw new VbaRuntimeError(7);
-		out.push(m);
+		out.push(found);
 		if (!global) break;
-		from = m.index + Math.max(m.value.length, 1);
+		from = found.index + Math.max(found.value.length, 1);
 	}
 	chargeWork(env, out.length);
 	return out;

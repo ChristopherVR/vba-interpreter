@@ -1,8 +1,8 @@
-// Sets of UTF-16 code units for VBScript.RegExp: the class escapes as VBScript defines them, and
-// the JavaScript character class that matches the same set. \d and \w are ASCII as in
-// JavaScript, but \s is only space, tab, line feed, carriage return, vertical tab and form feed
-// (Excel: no-break space, U+2028 and the other Unicode spaces are not \s), and "." matches
-// everything except a line feed (a carriage return, U+2028 and U+2029 included).
+// Sets of UTF-16 code units for VBScript.RegExp: the class escapes as VBScript defines them. \d
+// and \w are ASCII as in JavaScript, but \s is only space, tab, line feed, carriage return,
+// vertical tab and form feed (Excel: no-break space, U+2028 and the other Unicode spaces are not
+// \s), and "." matches everything except a line feed (a carriage return, U+2028 and U+2029
+// included).
 import { foldedUnits } from './regexp-fold';
 
 /** An inclusive range of code units. */
@@ -76,19 +76,4 @@ export function withFolds(ranges: readonly Range[]): Range[] {
 	const extra: Range[] = [];
 	for (const [from, to] of foldedUnits()) if (contains(ranges, from)) extra.push([to, to]);
 	return extra.length === 0 ? [...ranges] : rangeSet([...ranges, ...extra]);
-}
-
-const hex4 = (u: number): string => `\\u${u.toString(16).padStart(4, '0')}`;
-
-/** A code unit as JavaScript pattern source: letters and digits as they are, others escaped. */
-export const unitSource = (u: number): string =>
-	(u >= 0x30 && u <= 0x39) || (u >= 0x41 && u <= 0x5a) || (u >= 0x61 && u <= 0x7a)
-		? String.fromCharCode(u)
-		: hex4(u);
-
-/** A JavaScript character class for a set ("[]" matches nothing, "[^]" everything). */
-export function classSource(ranges: readonly Range[], negated: boolean): string {
-	let body = '';
-	for (const [lo, hi] of ranges) body += lo === hi ? hex4(lo) : `${hex4(lo)}-${hex4(hi)}`;
-	return `[${negated ? '^' : ''}${body}]`;
 }

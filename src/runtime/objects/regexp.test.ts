@@ -7,7 +7,7 @@ import { EMPTY, NULL, vBool, vInt, vStr, type Value } from '../value';
 import { createRegExp } from './regexp';
 import { foldText, foldUnit } from './regexp-fold';
 import { parsePattern } from './regexp-syntax';
-import { compilePattern } from './regexp-translate';
+import { compilePattern } from './regexp-program';
 
 /** A string of UTF-16 code units. */
 const u = (...units: number[]): string => String.fromCharCode(...units);

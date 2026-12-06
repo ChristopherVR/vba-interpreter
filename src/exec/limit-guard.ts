@@ -70,6 +70,12 @@ export class LimitGuard implements WorkMeter {
 		this.interval = this.untilCheck = 1;
 	}
 
+	/** Inside one long runtime operation: ends the run when it is out of time or cancelled. */
+	poll(): void {
+		if (this.now() > this.deadline) throw limitHit(this.limits);
+		this.checkCancel();
+	}
+
 	private check(): boolean {
 		this.steps += this.interval - this.untilCheck;
 		if (this.steps > this.limits.maxSteps)

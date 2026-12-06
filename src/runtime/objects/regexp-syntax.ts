@@ -16,6 +16,7 @@
 // A "\c" not followed by a letter is refused: what it matches could not be determined.
 import { VbaRuntimeError, notSupported } from '../errors';
 import { CLASS_ESCAPES, rangeSet, type Range } from './regexp-charset';
+import { characterEscape, isOctal } from './regexp-escape';
 
 /** A parsed pattern. Sets hold their code unit ranges (sorted, merged) and whether they negate. */
 export type ReNode =
@@ -46,12 +47,11 @@ const fail = (n: number): never => {
 	throw new VbaRuntimeError(n);
 };
 
+/** Groups nested deeper are refused (445) rather than risk the stack. */
+const MAX_NESTING = 200;
+
 const MAX_COUNT = 0x7fffffff;
 const isDigit = (c: string | undefined): boolean => c !== undefined && c >= '0' && c <= '9';
-const isOctal = (c: string | undefined): boolean => c !== undefined && c >= '0' && c <= '7';
-const isHex = (s: string): boolean => /^[0-9A-Fa-f]+$/.test(s);
-const isLetter = (c: string | undefined): boolean => c !== undefined && /^[A-Za-z]$/.test(c);
-const SIMPLE: Readonly<Record<string, number>> = { f: 12, n: 10, r: 13, t: 9, v: 11 };
 
 /** One class item: a code unit, or a set of ranges (\d, \w, \s and their negations). */
 type ClassAtom = number | readonly Range[];
@@ -59,6 +59,7 @@ type ClassAtom = number | readonly Range[];
 class Parser {
 	private pos = 0;
 	private groups = 0;
+	private depth = 0;
 
 	constructor(private readonly src: string) {}
 
@@ -170,6 +171,7 @@ class Parser {
 
 	private group(): ReNode {
 		this.pos++;
+		if (++this.depth > MAX_NESTING) notSupported(`RegExp groups nested over ${MAX_NESTING} deep`);
 		let open: 'capture' | 'nc' | 'ahead' | 'not' = 'capture';
 		if (this.peek() === '?') {
 			const k = this.peek(1);
@@ -183,6 +185,7 @@ class Parser {
 		const body = this.disjunction();
 		if (this.peek() !== ')') fail(5020);
 		this.pos++;
+		this.depth--;
 		if (open === 'capture') return { kind: 'group', index, body };
 		if (open === 'nc') return { kind: 'nc', body };
 		return { kind: 'look', negated: open === 'not', body };
@@ -198,7 +201,7 @@ class Parser {
 			return { kind: 'set', ranges: set, negated: false };
 		}
 		if (isDigit(c) && c !== '0') return this.decimalEscape();
-		return { kind: 'char', unit: this.characterEscape(false) };
+		return { kind: 'char', unit: this.escape(false) };
 	}
 
 	/** \1 to \9...: an octal character, a back reference or a digit (see the module comment). */
@@ -221,41 +224,14 @@ class Parser {
 			this.pos++;
 			return { kind: 'backref', index: d1 };
 		}
-		return { kind: 'char', unit: this.characterEscape(false) };
+		return { kind: 'char', unit: this.escape(false) };
 	}
 
-	/** A character escape at the position after "\": the code unit it stands for. */
-	private characterEscape(inClass: boolean): number {
-		const s = this.src;
-		const c = s[this.pos] as string;
-		this.pos++;
-		if (c in SIMPLE) return SIMPLE[c] as number;
-		if (inClass && c === 'b') return 8;
-		if (c === 'x' || c === 'u') {
-			const n = c === 'x' ? 2 : 4;
-			const digits = s.slice(this.pos, this.pos + n);
-			if (digits.length === n && isHex(digits)) {
-				this.pos += n;
-				return parseInt(digits, 16);
-			}
-			return c.charCodeAt(0);
-		}
-		if (c === 'c') {
-			const letter = s[this.pos];
-			if (!isLetter(letter)) notSupported('The RegExp escape \\c without a letter after it');
-			this.pos++;
-			return (letter as string).charCodeAt(0) & 31;
-		}
-		if (isOctal(c)) {
-			// A legacy octal escape: up to three digits, at most \377.
-			let digits = c;
-			if (isOctal(s[this.pos])) {
-				digits += s[this.pos++];
-				if (c <= '3' && isOctal(s[this.pos])) digits += s[this.pos++];
-			}
-			return parseInt(digits, 8);
-		}
-		return c.charCodeAt(0);
+	/** A character escape at the position after "\\": the code unit it stands for. */
+	private escape(inClass: boolean): number {
+		const { unit, end } = characterEscape(this.src, this.pos, inClass);
+		this.pos = end;
+		return unit;
 	}
 
 	private charClass(): ReNode {
@@ -301,7 +277,7 @@ class Parser {
 			this.pos++;
 			return set;
 		}
-		return this.characterEscape(true);
+		return this.escape(true);
 	}
 }
 

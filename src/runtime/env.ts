@@ -59,6 +59,11 @@ export const fixedUtcOffset =
  */
 export interface WorkMeter {
 	charge(work: number): void;
+	/**
+	 * Called every few thousand steps of one long operation (a RegExp search): throws the run's
+	 * `VbaAbort` when it is out of time or cancelled, so the operation stops where it is.
+	 */
+	poll?(): void;
 }
 
 /** Operations smaller than this report no work (the per-statement count covers them). */
@@ -68,6 +73,12 @@ export const WORK_REPORT_MIN = 1024;
 export function chargeWork(env: VbaEnv, work: number): void {
 	if (work >= WORK_REPORT_MIN && env.meter) env.meter.charge(work);
 }
+
+/** Asks the environment's meter whether a long operation may go on (see `WorkMeter.poll`). */
+export function pollWork(env: VbaEnv): void {
+	env.meter?.poll?.();
+}
+
 const machineClock = (): Date => new Date();
 
 /** An environment with the given settings; anything omitted takes the default. */

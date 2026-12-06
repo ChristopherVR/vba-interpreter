@@ -82,11 +82,11 @@ the error numbers of every refusal.
 `CreateObject` makes these on every platform, written in the runtime so both executors share
 them:
 
-| ProgID                       | What works                                                                                                                                                   |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `Scripting.Dictionary`       | everything, with Excel's key equality, `CompareMode`, live `For Each` and `HashVal`                                                                          |
-| `VBScript.RegExp`            | `Pattern`, `Global`, `IgnoreCase`, `MultiLine`, `Test`, `Execute`, `Replace`, `Matches`, `SubMatches`; patterns JavaScript would match differently raise 445 |
-| `Scripting.FileSystemObject` | path functions everywhere; files, folders and `TextStream` over the platform's files (445 without them); drives and special folders are refused              |
+| ProgID                       | What works                                                                                                                                                          |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Scripting.Dictionary`       | everything, with Excel's key equality, `CompareMode`, live `For Each` and `HashVal`                                                                                 |
+| `VBScript.RegExp`            | `Pattern`, `Global`, `IgnoreCase`, `MultiLine`, `Test`, `Execute`, `Replace`, `Matches`, `SubMatches`; patterns whose matching may differ from VBScript's raise 445 |
+| `Scripting.FileSystemObject` | path functions everywhere; files, folders and `TextStream` over the platform's files (445 without them); drives and special folders are refused                     |
 
 Anything else raises 429, as Excel does for a class that is not registered.
 

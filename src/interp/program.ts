@@ -41,7 +41,10 @@ class Interpreter implements VbaProgram {
 		this.gate = new CompileGate(this.bound, this.diagnostics);
 		const s = options.session ?? {};
 		// The meter reports big runtime operations to the guard of the run in progress.
-		const meter = { charge: (work: number) => this.core.current?.guard.charge(work) };
+		const meter = {
+			charge: (work: number) => this.core.current?.guard.charge(work),
+			poll: () => this.core.current?.guard.poll(),
+		};
 		const session = createSession({
 			limits,
 			meter,

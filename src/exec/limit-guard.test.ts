@@ -49,3 +49,18 @@ describe('LimitGuard.wait', () => {
 		guard.close();
 	});
 });
+
+describe('LimitGuard.poll', () => {
+	it('ends a long operation when the run is out of time or cancelled', () => {
+		let t = 0;
+		const guard = new LimitGuard({ ...DEFAULT_EXEC_LIMITS, maxMillis: 10 }, {}, () => t);
+		expect(() => guard.poll()).not.toThrow();
+		t = 11;
+		expect(() => guard.poll()).toThrow(/Time limit/);
+		let cancelled = false;
+		const host = new LimitGuard(DEFAULT_EXEC_LIMITS, { isCancelled: () => cancelled });
+		expect(() => host.poll()).not.toThrow();
+		cancelled = true;
+		expect(() => host.poll()).toThrow(/cancel/i);
+	});
+});

@@ -3,9 +3,9 @@
 // SubMatches objects Execute returns. Behaviour follows what Excel shows through COM (conformance
 // cases regexp_*): a bad pattern raises 5017 to 5021 when it is used, not when it is set; Null
 // arguments and property values raise 13; an index out of range raises 5; assigning a read-only
-// member raises 450. Patterns are translated to JavaScript (regexp-translate.ts), which refuses
-// with error 445 what it cannot reproduce exactly, and runs without a time limit of its own (see
-// compilePattern for catastrophic backtracking).
+// member raises 450. Patterns run on the runtime's own backtracking engine (regexp-engine.ts),
+// whose every step counts against the run's time and work limits; error 445 refuses a pattern
+// whose matching may differ from VBScript's (regexp-check.ts).
 import { scalar, toBool, toLng, toStr } from '../coerce';
 import type { VbaEnv } from '../env';
 import { VbaRuntimeError } from '../errors';
@@ -15,7 +15,7 @@ import type { VbaSession } from '../session';
 import { EMPTY, given, vBool, vLng, vObj, vStr, type Value } from '../value';
 import { readOnly, readOnlyProperty as property } from './com-member';
 import { findMatches, replaceMatches, testPattern, type MatchData } from './regexp-match';
-import { compilePattern, type CompiledPattern } from './regexp-translate';
+import { compilePattern, type CompiledPattern } from './regexp-program';
 
 interface RegExpState {
 	readonly env: VbaEnv;
