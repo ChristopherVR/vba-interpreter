@@ -54,8 +54,9 @@ The memory file system is bounded: 64 MiB and 10,000 entries in all by default
 it; `..` above it, other drives, UNC paths, device names (`CON`, `NUL.txt`), alternate data
 streams and links are refused (a link or junction is never followed, wherever it leads). Writing
 is off unless you pass `write: true`, and `Environ` reads only the variables you list. What a
-program may write is bounded in all: 256 MiB and 10,000 new files and folders by default
-(`maxTotalBytes`, `maxEntries`, error 61 past them); `NodeFileSystem.resetUsage()` starts the
+program may add to the folder is bounded: 256 MiB and 10,000 new files and folders by default
+(`maxTotalBytes`, `maxEntries`, error 61 past them; a rewritten file counts what it grew by, a
+deleted one gives back what it held); `NodeFileSystem.resetUsage()` starts the
 count again for a platform you reuse.
 
 ::: code-group

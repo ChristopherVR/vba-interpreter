@@ -17,9 +17,12 @@ export interface NodePlatformOptions {
 	readonly env?: readonly string[] | 'all';
 	readonly drive?: string;
 	readonly limits?: Partial<VbaFileLimits>;
-	/** The most bytes the program may write in all (default 256 MiB); past it, error 61. */
+	/**
+	 * How many bytes the program may add to the folder (default 256 MiB): a rewrite counts what
+	 * the file grew by, a deletion gives back what it held. Past it, error 61.
+	 */
 	readonly maxTotalBytes?: number;
-	/** The most files and folders it may create (default 10 000); past it, error 61. */
+	/** How many files and folders it may have added at once (default 10 000); past it, 61. */
 	readonly maxEntries?: number;
 	/** The clock for Now, Date, Time and Timer (default the machine clock). */
 	readonly clock?: () => Date;

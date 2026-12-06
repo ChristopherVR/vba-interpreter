@@ -147,14 +147,41 @@ describe('nodePlatform files', () => {
 	});
 
 	it('bounds what a program may write in all', async () => {
-		const small = nodePlatform({ root, write: true, maxTotalBytes: 1000, maxEntries: 3 });
+		const small = () => nodePlatform({ root, write: true, maxTotalBytes: 1000, maxEntries: 3 });
 		expect(
 			await errorOf(
-				'Dim i As Long: For i = 1 To 100: Open "f.txt" For Output As #1: Print #1, String(98, "x"): Close #1: Next',
-				small,
+				'Dim i As Long: For i = 1 To 100: Open "f.txt" For Output As #1: Print #1, String(98 * i, "x"): Close #1: Next',
+				small(),
 			),
 		).toBe(61);
-		expect(await errorOf('MkDir "a": MkDir "b": MkDir "c": MkDir "d"', small)).toBe(61);
+		expect(await errorOf('MkDir "a": MkDir "b": MkDir "c": MkDir "d"', small())).toBe(61);
+	});
+
+	it('charges what a program adds, not each rewrite of a file', async () => {
+		const small = () => nodePlatform({ root, write: true, maxTotalBytes: 2000, maxEntries: 3 });
+		// A log appended line by line: each Close rewrites the whole file, 900 bytes in the end.
+		expect(
+			await errorOf(
+				'Dim i As Long: For i = 1 To 100: Open "log.txt" For Append As #1: Print #1, "line" & Format(i, "000"): Close #1: Next',
+				small(),
+			),
+		).toBe(0);
+		expect(readFileSync(join(root, 'log.txt'), 'latin1').length).toBe(900);
+		// What is deleted is given back; folders made and removed again count once.
+		expect(
+			await errorOf(
+				'Dim i As Long: For i = 1 To 5: Open "big.txt" For Output As #1: Print #1, String(1500, "x"): Close #1: Kill "big.txt": MkDir "d": RmDir "d": Next',
+				small(),
+			),
+		).toBe(0);
+		// Deleting what was there before the program ran earns nothing.
+		writeFileSync(join(root, 'old.txt'), 'o'.repeat(5000));
+		expect(
+			await errorOf(
+				'Kill "old.txt": Open "new.txt" For Output As #1: Print #1, String(2500, "n"): Close #1',
+				small(),
+			),
+		).toBe(61);
 	});
 
 	it('is read-only unless write is granted', async () => {

@@ -2,8 +2,8 @@
 // lstat: a link (a symbolic link or a junction, dangling or not) or a special file (a FIFO, a
 // device, a socket) anywhere on the way makes the path unusable, so nothing a program does is
 // ever followed out of the root, and new files are created without following a link where the
-// system allows it (O_NOFOLLOW). Writes are off unless asked for, and what a program may write
-// in all (bytes and new entries) is bounded.
+// system allows it (O_NOFOLLOW). Writes are off unless asked for, and what a program may add to
+// the folder (bytes and entries) is bounded.
 import { constants, realpathSync, statSync, type BigIntStats } from 'node:fs';
 import {
 	chmod,
@@ -36,9 +36,12 @@ export interface NodeFileSystemOptions {
 	/** The drive letter the program sees (default `C`). */
 	readonly drive?: string;
 	readonly limits?: Partial<VbaFileLimits>;
-	/** The most bytes the program may write in all (default 256 MiB); past it, error 61. */
+	/**
+	 * How many bytes the program may add to the folder (default 256 MiB): a file rewritten counts
+	 * only what it grew by, a file deleted gives back what it held. Past it, error 61.
+	 */
 	readonly maxTotalBytes?: number;
-	/** The most files and folders the program may create (default 10 000); past it, error 61. */
+	/** How many files and folders the program may have added at once (default 10 000); error 61. */
 	readonly maxEntries?: number;
 }
 
@@ -114,7 +117,7 @@ export class NodeFileSystem implements VbaFileSystem {
 		this.maxEntries = options.maxEntries ?? 10_000;
 	}
 
-	/** Starts counting written bytes and new entries from zero again (a host reusing it per run). */
+	/** Starts counting added bytes and entries from zero again (a host reusing it per run). */
 	resetUsage(): void {
 		this.written = 0;
 		this.created = 0;
@@ -147,12 +150,19 @@ export class NodeFileSystem implements VbaFileSystem {
 		return at;
 	}
 
-	/** Counts a change against the budgets (61 past them). */
+	/**
+	 * Counts what a change adds to the folder against the budgets (61 past them); what it takes
+	 * away is given back, though never below zero, so deleting what was there before the program
+	 * ran earns it nothing.
+	 */
 	private spend(bytes: number, entries: number): void {
-		if (this.written + bytes > this.maxTotalBytes || this.created + entries > this.maxEntries)
+		if (
+			(bytes > 0 && this.written + bytes > this.maxTotalBytes) ||
+			(entries > 0 && this.created + entries > this.maxEntries)
+		)
 			raise(61);
-		this.written += bytes;
-		this.created += entries;
+		this.written = Math.max(0, this.written + bytes);
+		this.created = Math.max(0, this.created + entries);
 	}
 
 	async stat(path: VbaFilePath): Promise<VbaFileStat | null> {
@@ -178,7 +188,7 @@ export class NodeFileSystem implements VbaFileSystem {
 	async write(path: VbaFilePath, data: Uint8Array): Promise<void> {
 		const at = await this.target(path);
 		if (at.stat?.isDirectory()) raise(75);
-		this.spend(data.length, at.stat ? 0 : 1);
+		this.spend(data.length - Number(at.stat?.size ?? 0), at.stat ? 0 : 1);
 		await call(() => writeFile(at.full, data, { flag: WRITE_FLAGS }), { 53: 76 });
 	}
 
@@ -205,6 +215,7 @@ export class NodeFileSystem implements VbaFileSystem {
 		const at = await this.target(path);
 		if (!at.stat?.isFile()) raise(53);
 		await call(() => rm(at.full));
+		this.spend(-Number(at.stat?.size ?? 0), -1);
 	}
 
 	async makeDirectory(path: VbaFilePath): Promise<void> {
@@ -219,6 +230,7 @@ export class NodeFileSystem implements VbaFileSystem {
 		const at = await this.target(path);
 		if (!at.stat?.isDirectory()) raise(76);
 		await call(() => rmdir(at.full), { 53: 76 });
+		this.spend(0, -1);
 	}
 
 	async rename(from: VbaFilePath, to: VbaFilePath): Promise<void> {
