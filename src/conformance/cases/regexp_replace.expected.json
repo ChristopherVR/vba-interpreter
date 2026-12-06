@@ -1,0 +1,22 @@
+{
+    "output":  [
+                   "on 15/03/2024 and 31/12/1999",
+                   "a[b]c a[a]c a[c]c a[$]c",
+                   "a[$1]c a[$0]c a[$]c a[$x]c a$c",
+                   "k-j-a-a-a1-a2-$00",
+                   "a0|$3|b0|ba|$00|a|b|$03",
+                   "a[]",
+                   "[ a b ]",
+                   "[a   b]",
+                   "bonono",
+                   "bonana",
+                   "b7nana 12321 String",
+                   "bannanna baaa",
+                   "banana",
+                   "b\u003ca|$2\u003e\u003ca|$2\u003ea",
+                   "ba\u003can\u003e\u003cn\u003e"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

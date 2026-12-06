@@ -1,0 +1,28 @@
+{
+    "output":  [
+                   "True 1 [Apple] 1",
+                   "dup 457",
+                   "5 [Apple]",
+                   "[Banana] True",
+                   "0",
+                   "binary False True",
+                   "text case True True False",
+                   "text sharp s True True False",
+                   "text accent False True False",
+                   "text width False False",
+                   "text hyphen False False",
+                   "text kana False",
+                   "text ligature False True True",
+                   "text greek True False",
+                   "text dotless False False",
+                   "text cyrillic True",
+                   "text nul False",
+                   "text superscript False",
+                   "database True True",
+                   "lcid 1033 True",
+                   "mode 3 True"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

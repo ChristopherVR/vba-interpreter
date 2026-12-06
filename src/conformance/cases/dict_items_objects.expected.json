@@ -1,0 +1,16 @@
+{
+    "output":  [
+                   "2 2 True Collection",
+                   "2 2 2",
+                   "True True 3",
+                   "Collection True [\u003cCollection\u003e,\u003cDictionary\u003e,Nothing]",
+                   "Integer 2",
+                   "1 2 Variant()",
+                   "[a]",
+                   "set scalar 424",
+                   "let over object 0 Integer"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

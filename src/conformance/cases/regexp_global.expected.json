@@ -1,0 +1,18 @@
+{
+    "output":  [
+                   "3",
+                   "1@1/1 22@4/2 333@8/3 ",
+                   "0 \u003cMatch\u003e 1",
+                   "1 \u003cMatch\u003e 4",
+                   "2 \u003cMatch\u003e 8",
+                   "1",
+                   "4 f00 b00",
+                   "f0o boo",
+                   "2 0 2",
+                   "2 \u003cMatch\u003e",
+                   "one,two,three,"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

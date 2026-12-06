@@ -78,12 +78,13 @@ completed ["Hello, VBA 42 "]
 There is no `eval` or `new Function` anywhere: source is parsed and interpreted. Sizes are capped
 per value (one string, one array), not in total, so run untrusted macros in a Worker you can
 terminate. Calls that would
-leave the sandbox (`Shell`, `CreateObject`, `Declare`, file I/O) raise the error a VBA user
+leave the sandbox (`Shell`, `CreateObject` of anything but `Scripting.Dictionary` and
+`VBScript.RegExp`, `Declare`, file I/O) raise the error a VBA user
 would recognise.
 
 ## Compatibility
 
-The interpreter gives exactly the output Excel gave on **184 of 184** macros of its conformance corpus, captured
+The interpreter gives exactly the output Excel gave on **210 of 210** macros of its conformance corpus, captured
 from real Excel through its documented COM automation. The [compatibility page](https://christophervr.github.io/vba-interpreter/guide/compatibility)
 lists what is supported, the known gaps and what is refused.
 

@@ -73,7 +73,7 @@ Also not covered:
 ## What is refused
 
 Anything that would leave the sandbox raises an honest run-time error instead of pretending to
-work: `Declare`d DLL calls (445), `CreateObject` and `GetObject` (429), `Shell`, `SendKeys` and
+work: `Declare`d DLL calls (445), `CreateObject` of anything but the built-in `Scripting.Dictionary` and `VBScript.RegExp` or a class the host provides, and `GetObject` (429), `Shell`, `SendKeys` and
 `AppActivate` (445), every file statement and function (445), the registry settings functions
 (445), and `MsgBox` or `InputBox` when the host gave no UI (445). The table and an example are on
 the [security page](./security#what-is-refused).

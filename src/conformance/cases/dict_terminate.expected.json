@@ -1,0 +1,20 @@
+{
+    "output":  [
+                   "added 4",
+                   "  terminate a",
+                   "removed a",
+                   "  terminate b",
+                   "replaced b",
+                   "  terminate c",
+                   "let over c",
+                   "removed all",
+                   "  terminate d",
+                   "released keep",
+                   "  terminate e",
+                   "  terminate f",
+                   "dictionary released"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

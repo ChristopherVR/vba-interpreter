@@ -1,0 +1,31 @@
+{
+    "output":  [
+                   "int-long True True",
+                   "int-double True True",
+                   "int-single True",
+                   "int-currency True True",
+                   "int-decimal True True",
+                   "int-byte True",
+                   "fraction True True True True True",
+                   "big True True False",
+                   "string-number False False",
+                   "bool True True True False False",
+                   "date True True False",
+                   "empty True True True True True",
+                   "null True False False",
+                   "error True False False",
+                   "zero True True",
+                   "string False False True",
+                   "Integer 1 double",
+                   "Currency 2 cur",
+                   "String 2 str",
+                   "Date 2000-01-02 date",
+                   "Boolean True bool",
+                   "Empty Empty empty",
+                   "Null Null null",
+                   "7"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

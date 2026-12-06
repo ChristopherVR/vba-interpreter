@@ -1,0 +1,25 @@
+{
+    "output":  [
+                   "lookbehind err 5017 Application-defined or object-defined error err 5017 Application-defined or object-defined error",
+                   "named err 5017 Application-defined or object-defined error err 5017 Application-defined or object-defined error [ak\u003cn\u003e]@0",
+                   "flags err 5017 Application-defined or object-defined error err 5017 Application-defined or object-defined error err 5017 Application-defined or object-defined error",
+                   "property [p{L}]@0 [P{L}]@0",
+                   "posix none [Q.E]@0",
+                   "anchors [Aa]@0 [aZ]@0 [Ga]@0",
+                   "quantifier err 5018 Application-defined or object-defined error err 5018 Application-defined or object-defined error err 5018 Application-defined or object-defined error err 5018 Application-defined or object-defined error err 5018 Application-defined or object-defined error err 5018 Application-defined or object-defined error err 5018 Application-defined or object-defined error",
+                   "quantified assertion []@0 [a]@0 err 5018 Application-defined or object-defined error err 5018 Application-defined or object-defined error err 5018 Application-defined or object-defined error [b]@0",
+                   "braces [a{]@0 [a{1]@0 [a{x}]@0 [{]@0 [}]@0 [a{,2}]@0 err 5018 Application-defined or object-defined error",
+                   "counts err 5017 Application-defined or object-defined error err 5018 Application-defined or object-defined error [a]@0 none []@0 none",
+                   "brackets err 5019 Application-defined or object-defined error []]@0 [b]@0 err 5019 Application-defined or object-defined error err 5019 Application-defined or object-defined error []]@0",
+                   "ranges err 5021 Application-defined or object-defined error err 5021 Application-defined or object-defined error [-]@0 [a]@0",
+                   "parens err 5020 Application-defined or object-defined error err 5017 Application-defined or object-defined error err 5020 Application-defined or object-defined error []@0 []@0 err 5017 Application-defined or object-defined error err 5017 Application-defined or object-defined error err 5018 Application-defined or object-defined error",
+                   "trailing err 5017 Application-defined or object-defined error err 5017 Application-defined or object-defined error err 5017 Application-defined or object-defined error",
+                   "set bad pattern 0 (",
+                   "test bad 5020 Application-defined or object-defined error",
+                   "execute bad 5020 Application-defined or object-defined error",
+                   "replace bad 5020 Application-defined or object-defined error"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}
