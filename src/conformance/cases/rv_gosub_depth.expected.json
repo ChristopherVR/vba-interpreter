@@ -1,0 +1,11 @@
+{
+    "output":  [
+
+               ],
+    "result":  null,
+    "error":  {
+                  "number":  28,
+                  "description":  "Out of stack space"
+              },
+    "ended":  false
+}

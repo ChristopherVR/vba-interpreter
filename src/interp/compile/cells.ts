@@ -79,11 +79,14 @@ export class CellFactories {
 					hi: this.consts.number(b.upper),
 				}));
 				const fixed = bounds.length > 0;
+				// Arrays that can hold objects count their elements' references (Class_Terminate).
+				const counting = element.kind === 'object' || element.kind === 'variant';
 				if (options.isNew && element.kind === 'object') {
 					const create = this.creator(element);
-					return () => new ArrayCell(new AutoNewArray(vt, bounds, { fixed, env }, create), env);
+					return () =>
+						new ArrayCell(new AutoNewArray(vt, bounds, { fixed, env, counting }, create), env);
 				}
-				return () => new ArrayCell(newArray(vt, bounds, fixed, env, init), env);
+				return () => new ArrayCell(newArray(vt, bounds, fixed, env, init, counting), env);
 			}
 		}
 	}

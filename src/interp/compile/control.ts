@@ -7,7 +7,18 @@ import type {
 	IfStatement,
 	SelectCaseStatement,
 } from '../../lang/index';
-import { EMPTY, eq, ge, gt, le, lt, ne, type CompareMode, type Value } from '../../runtime/index';
+import {
+	EMPTY,
+	eq,
+	ge,
+	gt,
+	le,
+	lt,
+	ne,
+	type CompareMode,
+	type Ref,
+	type Value,
+} from '../../runtime/index';
 import type { MaybePromise } from '../async';
 import type { Frame } from '../frame';
 import { release, retain } from '../objects/lifetime';
@@ -164,12 +175,31 @@ export const CONTROL: Pick<
 	With: (c, s) => {
 		const block = c.x.ctx.procedure?.withBlocks.find((w) => w.statement === s);
 		const id = block?.id ?? -1;
+		if (block?.subjectType.kind === 'udt') {
+			// A With over a UDT binds its storage: assigning the whole variable inside the block
+			// does not detach `.field` from it.
+			const storage = c.x.ref(s.object);
+			c.b.effect((f) => {
+				const r = storage(f);
+				const keep = (ref: Ref): Value => {
+					f.withRefs[id] = ref;
+					return EMPTY;
+				};
+				return r instanceof Promise ? r.then(keep) : keep(r);
+			});
+			c.block(s.body);
+			return;
+		}
 		const subject = c.x.value(s.object);
 		c.b.effect((f) => {
 			const v = subject(f);
+			// Entering the block again (GoTo) replaces the subject; leaving it by Exit For, Exit Do
+			// or GoTo keeps it until then or until the procedure ends, as in Office.
 			const keep = (y: Value): Value => {
 				retain(y);
+				const old = f.with[id];
 				f.with[id] = y;
+				if (old) release(old);
 				return y;
 			};
 			return v instanceof Promise ? v.then(keep) : keep(v);

@@ -1,7 +1,7 @@
 // What one `run` or `fireEvent` shares across its frames: the session, the limit guard, the
 // interpreter's services, the objects waiting for Class_Terminate, and where errors came from.
 import type { VbaStackFrame } from '../exec/contract';
-import type { VbaSession } from '../runtime/index';
+import { TerminationQueue, type VbaSession } from '../runtime/index';
 import type { LimitGuard } from '../exec/limit-guard';
 import type { Services } from './services';
 
@@ -11,12 +11,8 @@ export interface Terminable {
 }
 
 export class RunContext {
-	/**
-	 * Objects to check for Class_Terminate at the end of the current statement, with the call depth
-	 * that queued them: a statement only collects what its own frame (or a callee) queued, so a
-	 * temporary passed to a procedure lives until the caller's statement ends.
-	 */
-	readonly terminations: { readonly o: Terminable; readonly depth: number }[] = [];
+	/** Objects to check for Class_Terminate at the end of the statement that dropped them. */
+	readonly terminations = new TerminationQueue<Terminable>();
 	/** The procedures each unhandled error left, innermost first. */
 	readonly stacks = new WeakMap<object, VbaStackFrame[]>();
 	/**
@@ -49,6 +45,6 @@ export class RunContext {
 
 	/** Queues an object to be checked when the current statement ends. */
 	queue(o: Terminable): void {
-		this.terminations.push({ o, depth: this.guard.depth });
+		this.terminations.push(o, this.guard.depth);
 	}
 }

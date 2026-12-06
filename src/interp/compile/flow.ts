@@ -1,9 +1,23 @@
 // Jumps and error handling ([MS-VBAL] 5.4.2.x, 5.4.4): labels and line numbers, GoTo, GoSub and
 // Return, On...GoTo, Exit, End, Stop, On Error and Resume.
-import { VbaAbort, VbaRuntimeError, scalar, toLng } from '../../runtime/index';
+import { VbaAbort, VbaRuntimeError, scalar, toLng, type Value } from '../../runtime/index';
 import { nextOf } from '../error-handler';
 import { VbaStop } from '../../exec/index';
+import type { Frame } from '../frame';
 import type { StatementHandlers } from './statement-types';
+
+/**
+ * Pushes a GoSub return point. Recursive GoSub runs out of stack space (error 28) at the call
+ * depth limit; the procedure's own On Error cannot trap it (its callers can), as in Office.
+ */
+function pushReturn(f: Frame, back: number): void {
+	if (f.gosub.length >= f.run.guard.limits.maxCallDepth) {
+		const e = new VbaRuntimeError(28);
+		f.run.untrappable.set(e, f);
+		throw e;
+	}
+	f.gosub.push(back);
+}
 
 export const FLOW: Pick<
 	StatementHandlers,
@@ -24,7 +38,7 @@ export const FLOW: Pick<
 		if (s.kind === 'GoSub') {
 			const back = c.b.pc + 1;
 			c.b.emit((f) => {
-				f.gosub.push(back);
+				pushReturn(f, back);
 				return t.pc;
 			});
 		} else c.b.jump(t);
@@ -43,12 +57,12 @@ export const FLOW: Pick<
 		const gosub = s.gosub;
 		const back = c.b.pc + 1;
 		c.b.emit((f) => {
-			const pick = (v: import('../../runtime/index').Value) => {
+			const pick = (v: Value) => {
 				const n = toLng(scalar(v), f.session);
 				if (n < 0 || n > 255) throw new VbaRuntimeError(5);
 				const t = targets[n - 1];
 				if (n === 0 || !t) return undefined;
-				if (gosub) f.gosub.push(back);
+				if (gosub) pushReturn(f, back);
 				return t.pc;
 			};
 			const v = selector(f);

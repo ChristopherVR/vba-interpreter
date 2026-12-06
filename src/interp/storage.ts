@@ -126,7 +126,9 @@ export class ArrayCell implements Ref {
 	set(v: Value): void {
 		const current = (this.value as { v: VbaArray }).v;
 		if (current.fixed) throw new VbaRuntimeError(13, "Can't assign to array");
-		this.value = vArr(assignArray(current.elemVt, v, this.env));
+		const next = vArr(assignArray(current.elemVt, v, this.env));
+		current.releaseAll();
+		this.value = next;
 	}
 }
 
@@ -152,8 +154,9 @@ export function newArray(
 	fixed: boolean,
 	env: VbaEnv,
 	init?: () => Value,
+	counting = false,
 ): VbaArray {
-	return new VbaArray(elemVt, bounds, { fixed, env, ...(init ? { init } : {}) });
+	return new VbaArray(elemVt, bounds, { fixed, env, counting, ...(init ? { init } : {}) });
 }
 
 /** An element of an array, as a ByRef argument or the target of a store. */
@@ -166,7 +169,7 @@ export class ElementRef implements Ref {
 		return this.array.get(this.at);
 	}
 	set(v: Value): void {
-		escape(v);
+		if (!this.array.counting) escape(v);
 		this.array.set(this.at, v);
 	}
 }
@@ -201,7 +204,7 @@ export class AutoNewArray extends VbaArray {
 		const v = super.get(indices);
 		if (v.vt !== 9 || v.v !== null) return v;
 		const o = this.create();
-		escape(o);
+		if (!this.counting) escape(o);
 		super.set(indices, o);
 		return o;
 	}

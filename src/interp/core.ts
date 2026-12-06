@@ -31,7 +31,7 @@ import type {
 } from '../semantic/index';
 import { andThen, type MaybePromise, type MaybeValue } from './async';
 import type { CompiledProcedure } from './compile/types';
-import { execute } from './executor';
+import { collectGarbage, execute } from './executor';
 import { Frame } from './frame';
 import { LibraryDispatch } from './library';
 import { LimitGuard, type CancelSources } from '../exec/limit-guard';
@@ -39,14 +39,14 @@ import { ModuleRuntime } from './module-runtime';
 import { ModuleState } from './module-state';
 import { ClassInstance } from './objects/class-instance';
 import { InterfaceView } from './objects/interface-view';
-import { defaultInterface, release } from './objects/lifetime';
+import { defaultInterface, release, retain } from './objects/lifetime';
 import { debugObject, errObject } from './objects/library-objects';
 import { RunContext, type Terminable } from './run-context';
 import { RunScheduler } from './scheduler';
 import type { CompileGate } from './compile-gate';
 import { VbaCompileError } from '../exec/outcome';
 import type { HostScope, Services } from './services';
-import { TempCell, VariantCell } from './storage';
+import { ArrayCell, ElementRef, TempCell, VariantCell } from './storage';
 import type { VbaExecLimits } from '../exec/contract';
 
 export class InterpreterCore implements Services {
@@ -158,6 +158,14 @@ export class InterpreterCore implements Services {
 		const n = p.params.length;
 		const slots: Ref[] = new Array<Ref>(p.frameSize);
 		const owned: Ref[] = [];
+		// A caller's temporary object argument lives until the call ends; an array whose element
+		// is passed ByRef cannot be resized while the callee holds the element (error 10).
+		const held: Value[] = [];
+		const locks: VbaArray[] = [];
+		const unhold = () => {
+			for (const v of held) release(v);
+			for (const a of locks) a.locked--;
+		};
 		try {
 			for (let i = 0; i < n; i++) {
 				const plan = code.params[i] as CompiledProcedure['params'][number];
@@ -174,6 +182,13 @@ export class InterpreterCore implements Services {
 					cell.set(a.get());
 				}
 				if (cell !== a) owned.push(cell);
+				if (a instanceof TempCell && a.value.vt === 9) {
+					retain(a.value);
+					held.push(a.value);
+				} else if (cell === a && a instanceof ElementRef) {
+					a.array.locked++;
+					locks.push(a.array);
+				}
 				slots[i] = cell;
 			}
 			const result = code.result ? code.result() : new VariantCell();
@@ -185,6 +200,7 @@ export class InterpreterCore implements Services {
 				owned.push(cell);
 			}
 		} catch (e) {
+			unhold();
 			run.guard.leave();
 			throw e;
 		}
@@ -197,28 +213,39 @@ export class InterpreterCore implements Services {
 		const f = new Frame(code, run, slots, me, instance, statics);
 		instance?.retain();
 		const leave = (): Value => {
-			run.guard.leave();
 			if (f.handler.handling) this.session.err.clear();
 			const value = (slots[n] as Ref).get();
-			for (const cell of owned) {
-				const v = cell.get();
+			// Locals, With subjects and Me go at the callee's depth, so an error exit can collect them.
+			// Locals go in reverse order of declaration, as in Office.
+			for (let i = owned.length - 1; i >= 0; i--) {
+				const cell = owned[i] as Ref;
+				const v = cell instanceof ArrayCell ? cell.value : cell.get();
 				if (v.vt === 9) release(v);
+				else if (v.vt === 8192 && cell instanceof ArrayCell) v.v.releaseAll();
 			}
+			for (const v of f.with) if (v) release(v);
+			unhold();
 			instance?.release();
+			run.guard.leave();
 			return value;
+		};
+		/** An error leaves the procedure: its locals terminate before any caller's handler runs. */
+		const fail = (e: unknown): MaybePromise<never> => {
+			leave();
+			const g = collectGarbage(run, f.depth, f.since);
+			if (g instanceof Promise)
+				return g.then(() => {
+					throw e;
+				});
+			throw e;
 		};
 		let r;
 		try {
 			r = execute(f);
 		} catch (e) {
-			leave();
-			throw e;
+			return fail(e);
 		}
-		if (r instanceof Promise)
-			return r.then(leave, (e: unknown) => {
-				leave();
-				throw e;
-			});
+		if (r instanceof Promise) return r.then(leave, fail);
 		return leave();
 	}
 

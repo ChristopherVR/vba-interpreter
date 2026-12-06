@@ -19,6 +19,7 @@ import type { RunContext } from '../run-context';
 import { ClassInstance, type Access } from './class-instance';
 import { InterfaceView } from './interface-view';
 import { escape } from './lifetime';
+import { isCountingStore } from '../../runtime/index';
 import { ElementRef } from '../storage';
 
 /** The object a value holds: error 91 for Nothing, 424 for a value that is not an object. */
@@ -28,11 +29,12 @@ export function objectOf(v: Value): VbaObject {
 	return v.v;
 }
 
-const values = (args: readonly (Ref | null)[]): Value[] =>
+/** Argument values for a host member: objects escape, unless the host counts its references. */
+const values = (args: readonly (Ref | null)[], counting: boolean): Value[] =>
 	args.map((a) => {
 		if (!a) return MISSING;
 		const v = a.get();
-		escape(v);
+		if (!counting) escape(v);
 		return v;
 	});
 
@@ -51,7 +53,7 @@ export function member(
 		return o.instance.dispatch(o.member(name), access, args, named, value, run, true);
 	if (name.toLowerCase() === '_newenum' && o.enumerate && args.length === 0)
 		return vObj(enumerator(o));
-	const list = values(args);
+	const list = values(args, isCountingStore(o));
 	switch (access) {
 		case 'get':
 			return o.get(name, list, named);

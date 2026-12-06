@@ -75,6 +75,7 @@ export * from './copy';
 export * from './host';
 export * from './host-class';
 export * from './collection';
+export * from './lifetime';
 export * from './information';
 export * from './strings';
 export * from './strings-search';

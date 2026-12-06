@@ -9,6 +9,8 @@ import type { RunContext } from './run-context';
 export class Frame {
 	/** The subject of each With block, by block id. */
 	readonly with: Value[] = [];
+	/** The storage of a With block over a user-defined type: `.X` reads and writes the variable. */
+	readonly withRefs: Ref[] = [];
 	/** Per-loop state (For limits and step, For Each iterators), by loop id. */
 	readonly loops: unknown[] = [];
 	/** Return points of GoSub. */
@@ -16,6 +18,8 @@ export class Frame {
 	readonly handler = new ErrorHandlerState();
 	/** The call depth of this activation (Class_Terminate checks use it). */
 	readonly depth: number;
+	/** The termination queue's mark when the activation began. */
+	readonly since: number;
 	/** The last line number passed (Erl reads it after an error). */
 	line = 0;
 	/** Erl: the line number before the statement that raised the trapped error. */
@@ -33,6 +37,7 @@ export class Frame {
 		readonly statics: Ref[],
 	) {
 		this.depth = run.guard.depth;
+		this.since = run.terminations.mark;
 	}
 
 	get session(): VbaSession {

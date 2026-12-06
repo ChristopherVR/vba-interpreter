@@ -171,7 +171,10 @@ function indexCall(
 			return indexValue(a, [i], [], f);
 		};
 	}
-	return dynamicCall(x, target, args, access, value);
+	// Storing into an element of a declared array evaluates the right-hand side before the
+	// indexes; a Variant holding an array evaluates the indexes first (as Office does).
+	const rhsFirst = value !== undefined && x.ctx.typeOf(target).kind === 'array';
+	return indexed(x, x.value(target), args, access, value, rhsFirst);
 }
 
 function dynamicCall(
@@ -191,8 +194,23 @@ function indexed(
 	args: readonly Argument[],
 	access: Access,
 	value: Eval | undefined,
+	rhsFirst = false,
 ): Eval {
 	const parts = indexParts(x, args);
+	if (rhsFirst && value)
+		return (f) => {
+			const r = value(f);
+			const store = (rv: Value): ReturnType<Eval> => {
+				const a = base(f);
+				const on = (av: Value): ReturnType<Eval> => {
+					const list = collect(parts, f);
+					const put = (vals: Value[]) => indexValue(av, vals, [], f, access, rv);
+					return list instanceof Promise ? list.then(put) : put(list);
+				};
+				return a instanceof Promise ? a.then(on) : on(a);
+			};
+			return r instanceof Promise ? r.then(store) : store(r);
+		};
 	return (f) => {
 		const a = base(f);
 		const go = (av: Value): ReturnType<Eval> => {

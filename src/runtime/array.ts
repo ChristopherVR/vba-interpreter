@@ -6,6 +6,7 @@ import { copyValue, type CopySlots } from './copy';
 import { DEFAULT_ENV, chargeWork, type VbaEnv } from './env';
 import { VbaRuntimeError } from './errors';
 import { roundEven } from './fixed';
+import { escape, release, retain } from './lifetime';
 import { checkArraySize } from './limits';
 import {
 	EMPTY,
@@ -69,6 +70,12 @@ export interface ArrayOptions {
 	readonly init?: () => Value;
 	/** Regional settings for element coercion and the size limits. */
 	readonly env?: VbaEnv;
+	/**
+	 * Count the references the elements hold (lifetime.ts): storing retains the new object and
+	 * releases the old one, Erase and ReDim release what they drop, `releaseAll` releases every
+	 * element when the variable holding the array goes. Without it, executors escape stored objects.
+	 */
+	readonly counting?: boolean;
 }
 
 const int32 = (n: number): number => {
@@ -85,6 +92,7 @@ export class VbaArray implements CopySlots {
 	/** Raised while `For Each` walks the array or a ByRef element is borrowed (error 10). */
 	locked = 0;
 	readonly fixed: boolean;
+	readonly counting: boolean;
 	private readonly init: () => Value;
 	private readonly env: VbaEnv;
 
@@ -95,6 +103,7 @@ export class VbaArray implements CopySlots {
 		options: ArrayOptions = {},
 	) {
 		this.fixed = options.fixed ?? false;
+		this.counting = options.counting ?? false;
 		this.env = options.env ?? DEFAULT_ENV;
 		this.init = options.init ?? (() => defaultFor(elemVt));
 		this.bounds = [];
@@ -148,8 +157,21 @@ export class VbaArray implements CopySlots {
 	 * and UDTs copied, see copy.ts).
 	 */
 	set(indices: readonly number[], value: Value): void {
-		const offset = this.offset(indices);
-		this.data[offset] = this.coerce(value);
+		this.store(this.offset(indices), value);
+	}
+
+	private store(offset: number, value: Value): void {
+		const next = this.coerce(value);
+		if (this.counting) {
+			retain(next);
+			release(this.data[offset] as Value);
+		}
+		this.data[offset] = next;
+	}
+
+	/** Releases every element's reference (a counting array whose variable goes away). */
+	releaseAll(): void {
+		if (this.counting) for (const v of this.data) release(v);
 	}
 
 	/** The storage offset of a one-dimensional index. */
@@ -167,8 +189,7 @@ export class VbaArray implements CopySlots {
 
 	/** `set([index], value)` for a one-dimensional array, without the index tuple. */
 	set1(index: number, value: Value): void {
-		const offset = this.offset1(index);
-		this.data[offset] = this.coerce(value);
+		this.store(this.offset1(index), value);
 	}
 
 	private coerce(value: Value): Value {
@@ -207,7 +228,9 @@ export class VbaArray implements CopySlots {
 	redim(bounds: readonly Bound[], preserve = false, inVariant = false): void {
 		if (this.fixed || this.locked > 0) throw new VbaRuntimeError(10);
 		if (!preserve || this.bounds.length === 0) {
+			const dropped = this.data;
 			this.allocate(bounds);
+			if (this.counting) for (const v of dropped) release(v);
 			return;
 		}
 		const rank = this.bounds.length;
@@ -228,6 +251,7 @@ export class VbaArray implements CopySlots {
 		checkArraySize(count, rank, this.env.limits);
 		chargeWork(this.env, count);
 		const kept = this.data.slice(0, Math.min(count, this.data.length));
+		if (this.counting) for (const v of this.data.slice(kept.length)) release(v);
 		while (kept.length < count) kept.push(this.init());
 		this.data = kept;
 		this.bounds = [...this.bounds.slice(0, -1), { lo: last.lo, hi: last.hi }];
@@ -236,6 +260,7 @@ export class VbaArray implements CopySlots {
 	/** `Erase`: a fixed array is reset to default values, a resizable one loses its storage. */
 	erase(): void {
 		if (this.locked > 0) throw new VbaRuntimeError(10);
+		this.releaseAll();
 		if (this.fixed) this.data = this.data.map(() => this.init());
 		else {
 			this.bounds = [];
@@ -255,6 +280,8 @@ export class VbaArray implements CopySlots {
 	/** A copy sharing the element values (copy.ts copies the nested ones). */
 	shallowCopy(fixed = this.fixed): VbaArray {
 		chargeWork(this.env, this.data.length);
+		// The copy does not count: its objects may now outlive this array's references.
+		if (this.counting) for (const v of this.data) escape(v);
 		const out = new VbaArray(this.elemVt, [], { init: this.init, env: this.env, fixed });
 		out.bounds = this.bounds.map((b) => ({ ...b }));
 		out.data = this.data.slice();

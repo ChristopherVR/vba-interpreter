@@ -1,0 +1,11 @@
+{
+    "output":  [
+                   "1: 1002",
+                   " after -1 and raise 1004",
+                   "2: 1004",
+                   "3: 1006"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

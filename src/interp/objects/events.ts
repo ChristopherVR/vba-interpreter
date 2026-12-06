@@ -2,7 +2,7 @@
 // `<variable>_<event>` handlers to it, and replacing it disconnects them.
 import type { EventSink, Ref, Value } from '../../runtime/index';
 import type { BoundProcedure } from '../../semantic/index';
-import { andThen } from '../async';
+import { isTrappable } from '../../exec/outcome';
 import type { Services } from '../services';
 import { ObjectCell } from '../storage';
 import type { ClassInstance } from './class-instance';
@@ -48,10 +48,21 @@ export function handlerSink(
 			const h = handlers.get(event.toLowerCase());
 			if (!h) return undefined;
 			const params = args.slice(0, h.params.length);
-			return services.enter(
-				(run) => andThen(services.invoke(h, params, [], owner, run), () => undefined),
-				undefined,
-			);
+			return services.enter((run) => {
+				// An error that leaves an event handler is unhandled: no On Error of the code that
+				// raised the event traps it, as in Office.
+				const unhandled = (e: unknown): never => {
+					if (isTrappable(e) && typeof e === 'object' && e !== null) run.untrappable.set(e, null);
+					throw e;
+				};
+				let r;
+				try {
+					r = services.invoke(h, params, [], owner, run);
+				} catch (e) {
+					return unhandled(e);
+				}
+				return r instanceof Promise ? r.then(() => undefined, unhandled) : undefined;
+			}, undefined);
 		},
 	};
 }

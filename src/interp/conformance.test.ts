@@ -5,10 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { loadConformanceCases, runConformanceCase } from '../conformance/run';
 import { createInterpreter } from './program';
 
-const KNOWN_GAPS: Readonly<Record<string, string>> = {
-	class_as_new: 'Class_Terminate of objects held in arrays or collections never runs',
-	class_init_terminate: 'Class_Terminate of objects held in arrays or collections never runs',
-};
+const KNOWN_GAPS: Readonly<Record<string, string>> = {};
 
 const cases = loadConformanceCases().filter((c) => c.expected !== undefined);
 

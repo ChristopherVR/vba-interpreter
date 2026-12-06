@@ -25,6 +25,7 @@ import {
 	vLng,
 	vSng,
 	vStr,
+	type Ref,
 	type Value,
 } from '../../runtime/index';
 import { isVariant, type StaticType } from '../../semantic/index';
@@ -207,8 +208,9 @@ export class ExpressionCompiler implements RefCompiler {
 					throw new VbaRuntimeError(91);
 				};
 			const id = block.id;
-			raw = (f) => f.with[id] ?? NOTHING;
 			type = block.subjectType;
+			raw =
+				type.kind === 'udt' ? (f) => (f.withRefs[id] as Ref).get() : (f) => f.with[id] ?? NOTHING;
 		}
 		if (type.kind !== 'object' || !type.classModule) return raw;
 		const cast = this.ctx.services.castObject(type);

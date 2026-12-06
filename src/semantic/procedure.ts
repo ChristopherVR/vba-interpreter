@@ -68,8 +68,18 @@ export class BoundProcedure {
 		return this.declaration.procedureKind;
 	}
 
+	/** Callable from other modules by early binding: Public or Friend. */
 	get isPublic(): boolean {
 		return this.declaration.scope !== 'Private';
+	}
+
+	/**
+	 * Who may call it: `public` everyone, `friend` early-bound callers in the project only (late
+	 * binding through `As Object` raises 438), `private` its own module.
+	 */
+	get visibility(): 'public' | 'friend' | 'private' {
+		const scope = this.declaration.scope;
+		return scope === 'Private' ? 'private' : scope === 'Friend' ? 'friend' : 'public';
 	}
 
 	/** `Module1.Foo`. */

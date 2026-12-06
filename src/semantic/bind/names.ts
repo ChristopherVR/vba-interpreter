@@ -5,6 +5,7 @@ import type { DictionaryAccess, MemberAccess, NameExpression, NameRef } from '..
 import type { Binding } from '../bindings';
 import { libraryEntry } from '../library/index';
 import { PropertyGroup } from '../procedure';
+import type { ModuleMemberSymbol } from '../module';
 import { memberBinding, isVisible } from '../scope';
 import { OBJECT, scalarType, VARIANT, type StaticType } from '../types';
 import type { BindContext } from './context';
@@ -180,6 +181,11 @@ function qualifiedMember(
 		}
 		case 'me': {
 			const symbol = object.module.members.get(key);
+			if (symbol && !isPublicMember(symbol)) {
+				// `Me` is the object's public interface: its Private members are not on it.
+				ctx.report('method-or-data-member-not-found', member.span, member.name);
+				return { kind: 'unresolved', name: member.name, number: 438 };
+			}
 			if (symbol) {
 				const b = memberBinding(symbol, object.module.perInstance ? 'self' : 'none');
 				addCallee(ctx, b);
@@ -233,9 +239,15 @@ function classMember(ctx: BindContext, className: string, member: NameRef): Bind
 		ctx.report('method-or-data-member-not-found', member.span, member.name);
 		return { kind: 'unresolved', name: member.name, number: 438 };
 	}
+	if (!isPublicMember(symbol)) {
+		// A Private member is not part of the class's interface, even through `Me`.
+		ctx.report('method-or-data-member-not-found', member.span, member.name);
+		return { kind: 'unresolved', name: member.name, number: 438 };
+	}
 	if (project.isImplemented(m)) return undefined;
 	if (symbol instanceof PropertyGroup) {
 		const procs = [symbol.method, symbol.get, symbol.let, symbol.set].filter((p) => p !== null);
+		// A property with a Private part is bound late (run time raises 438 for that part).
 		if (!procs.every((p) => p.isPublic)) return undefined;
 		const b: Binding = { kind: 'procedure', group: symbol, receiver: 'object' };
 		addCallee(ctx, b);
@@ -244,4 +256,9 @@ function classMember(ctx: BindContext, className: string, member: NameRef): Bind
 	if (symbol.kind === 'variable' && symbol.isPublic)
 		return { kind: 'member', name: member.name, objectType: OBJECT, dictionary: false };
 	return undefined;
+}
+
+/** A member on the module's public interface: a non-Private procedure (any part of a property) or variable. */
+function isPublicMember(symbol: ModuleMemberSymbol): boolean {
+	return symbol instanceof PropertyGroup ? symbol.isPublic : symbol.isPublic;
 }

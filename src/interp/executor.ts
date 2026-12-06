@@ -55,27 +55,30 @@ function recover(f: Frame, e: unknown, pc: number): number {
  * ended in a frame at call depth `depth` (or in its callees). A Terminate that waits on its host
  * makes the caller wait too; its errors do not reach the caller.
  */
-export function collectGarbage(run: RunContext, depth = 0): MaybePromise<void> {
-	const queue = run.terminations;
-	const due = queue.filter((t) => t.depth >= depth);
+export function collectGarbage(run: RunContext, depth = 0, since = 0): MaybePromise<void> {
+	const due = run.terminations.take(depth, since);
 	if (due.length === 0) return undefined;
-	const keep = queue.filter((t) => t.depth < depth);
-	queue.length = 0;
-	queue.push(...keep);
+	// An error that leaves Class_Terminate is dropped, and Err is left as the interrupted code had it.
+	const err = run.session.err;
+	const swallow = (restore: () => void, e: unknown): void => {
+		if (!isTrappable(e)) throw e;
+		restore();
+	};
 	const next = (i: number): MaybePromise<void> => {
 		for (; i < due.length; i++) {
+			const restore = err.save();
 			let r: unknown;
 			try {
-				r = (due[i] as (typeof due)[number]).o.terminate(run);
+				r = (due[i] as (typeof due)[number]).terminate(run);
 			} catch (e) {
-				if (!isTrappable(e)) throw e;
+				swallow(restore, e);
 				continue;
 			}
 			if (r instanceof Promise)
 				return r.then(
 					() => next(i + 1),
 					(e: unknown) => {
-						if (!isTrappable(e)) throw e;
+						swallow(restore, e);
 						return next(i + 1);
 					},
 				);
@@ -101,8 +104,8 @@ export function execute(f: Frame, from = 0): MaybePromise<void> {
 			continue;
 		}
 		if (r instanceof Promise) return continueAsync(f, pc, r);
-		if (run.terminations.length > 0) {
-			const g = collectGarbage(run, f.depth);
+		if (run.terminations.size > 0) {
+			const g = collectGarbage(run, f.depth, f.since);
 			if (g instanceof Promise)
 				return continueAsync(
 					f,
@@ -134,7 +137,7 @@ async function continueAsync(
 	for (;;) {
 		try {
 			const next = r instanceof Promise ? await run.park(guard.wait(r)) : r;
-			if (run.terminations.length > 0) await collectGarbage(run, f.depth);
+			if (run.terminations.size > 0) await collectGarbage(run, f.depth, f.since);
 			pc = next === undefined ? pc + 1 : next;
 		} catch (e) {
 			pc = recover(f, e, pc);

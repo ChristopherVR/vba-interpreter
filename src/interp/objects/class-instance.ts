@@ -141,7 +141,8 @@ export class ClassInstance implements VbaObject, Counted {
 		}
 		const proc = pick(group, access);
 		if (!proc) throw new VbaRuntimeError(451);
-		if (!proc.isPublic && !internal) throw new VbaRuntimeError(438);
+		// Late binding reaches Public members only (a Friend member is early-bound only).
+		if (proc.visibility !== 'public' && !internal) throw new VbaRuntimeError(438);
 		const reading = access === 'get' || access === 'call';
 		const takes = proc.params.length;
 		if (reading && takes === 0 && args.length > 0) {
