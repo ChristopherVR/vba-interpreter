@@ -31,6 +31,25 @@ export const cLngPtr = conv(VT.LongLong);
 export const cSng = conv(VT.Single);
 export const cStr = conv(VT.String);
 /** `CVar(v)`: the value itself (an object's default member). */
+/**
+ * The runtime names of the C* functions that take the trailing `typed` flag. Executors read this
+ * rather than keeping their own list. cVar is not one: it never range-checks.
+ */
+export const TYPED_CONVERSIONS: ReadonlySet<string> = new Set([
+	'cBool',
+	'cByte',
+	'cCur',
+	'cDate',
+	'cDbl',
+	'cDec',
+	'cInt',
+	'cLng',
+	'cLngLng',
+	'cLngPtr',
+	'cSng',
+	'cStr',
+]);
+
 export const cVar = (v: Value): Value => scalar(v);
 /** `CVErr(n)`: an Error value, 0..65535. */
 export const cVErr = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => toErr(scalar(v), env);
