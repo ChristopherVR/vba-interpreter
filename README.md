@@ -83,7 +83,7 @@ would recognise.
 
 ## Compatibility
 
-The interpreter gives exactly the output Excel gave on **183 of 183** macros of its conformance corpus, captured
+The interpreter gives exactly the output Excel gave on **184 of 184** macros of its conformance corpus, captured
 from real Excel through its documented COM automation. The [compatibility page](https://christophervr.github.io/vba-interpreter/guide/compatibility)
 lists what is supported, the known gaps and what is refused.
 
