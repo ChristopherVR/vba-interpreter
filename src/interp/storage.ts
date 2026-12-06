@@ -14,6 +14,7 @@ import {
 	vArr,
 	vStr,
 	vUdt,
+	VT,
 	type Ref,
 	type Udt,
 	type UdtType,
@@ -222,4 +223,15 @@ export class AutoNewArray extends VbaArray {
 		super.set(indices, o);
 		return o;
 	}
+}
+
+/**
+ * Whether a place is declared as an object (a Let assigns its object's default member): an object
+ * variable, an element of an object array or an object field of a UDT.
+ */
+export function holdsObject(ref: Ref): boolean {
+	if (ref instanceof ObjectCell) return true;
+	if (ref instanceof ElementRef) return ref.array.elemVt === VT.Object;
+	if (ref instanceof FieldRef) return ref.udt.type.fields[ref.index]?.vt === VT.Object;
+	return false;
 }

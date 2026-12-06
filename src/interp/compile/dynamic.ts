@@ -13,7 +13,7 @@ import {
 import type { VariableSymbol } from '../../semantic/index';
 import { andThen, type MaybeValue } from '../async';
 import type { Frame } from '../frame';
-import { indexValue, member } from '../objects/members';
+import { indexValue, letRef, member } from '../objects/members';
 import type { CompileContext } from './context';
 import type { Access } from './types';
 import { variableRef, type RefAt } from './variables';
@@ -168,6 +168,7 @@ export class DynamicNames {
 					(v) => v,
 				);
 			}
+			if (access === 'let') return letRef(cell, value ?? { vt: 0 }, f.run);
 			cell.set(value ?? { vt: 0 });
 			return { vt: 0 };
 		}

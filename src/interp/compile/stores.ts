@@ -1,28 +1,25 @@
 // Assignments ([MS-VBAL] 5.4.3.8 Let, 5.4.3.9 Set): to a variable, element or field; to a Property
 // Let/Set of the project; to a member or default member of a run-time object; to a name resolved
-// at run time. Let assigns the simple value of the right-hand side (an object's default member),
-// Set requires an object.
+// at run time. Let follows the rules of the place it stores to (runtime/let-member.ts), Set
+// requires an object.
 import type { Expression, DictionaryAccess, MemberAccess } from '../../lang/index';
 import { EMPTY, VbaRuntimeError, vStr, type Ref, type Value } from '../../runtime/index';
 import type { VariableSymbol, ParamSymbol } from '../../semantic/index';
 import type { MaybeValue } from '../async';
 import type { Frame } from '../frame';
-import { member, objectOf } from '../objects/members';
-import { scalarOf } from '../ops';
+import { letRef, member, objectOf } from '../objects/members';
 import { TempCell } from '../storage';
 import { invocationValue } from './calls';
 import type { Compiler, Eval, RefEval } from './types';
 import { variableRef } from './variables';
 
-/** The right-hand side as Let or Set sees it. */
+/**
+ * The right-hand side as Let or Set sees it: a Let's value as it is (each place decides how much of
+ * an object's default member it reads), a Set's checked to be an object.
+ */
 export function rhs(x: Compiler, e: Expression, kind: 'let' | 'set'): Eval {
 	const v = x.value(e);
-	if (kind === 'let')
-		return (f) => {
-			const r = v(f);
-			if (r instanceof Promise) return r.then((y) => (y.vt === 9 ? scalarOf(y) : y));
-			return r.vt === 9 ? scalarOf(r) : r;
-		};
+	if (kind === 'let') return v;
 	return (f) => {
 		const r = v(f);
 		if (r instanceof Promise) return r.then(requireObject);
@@ -35,19 +32,18 @@ function requireObject(v: Value): Value {
 	return v;
 }
 
-/** Stores into a reference once the value is known. */
-function storeRef(ref: RefEval, value: Eval): Eval {
+/** Stores into a reference once the value is known: Let by the place's rules, Set as it is. */
+function storeRef(ref: RefEval, kind: 'let' | 'set', value: Eval): Eval {
 	return (f) => {
 		const v = value(f);
 		const put = (val: Value): MaybeValue => {
+			const at = (cell: Ref): MaybeValue => {
+				if (kind === 'let') return letRef(cell, val, f.run);
+				cell.set(val);
+				return EMPTY;
+			};
 			const r = ref(f);
-			if (r instanceof Promise)
-				return r.then((cell) => {
-					cell.set(val);
-					return EMPTY;
-				});
-			r.set(val);
-			return EMPTY;
+			return r instanceof Promise ? r.then(at) : at(r);
 		};
 		return v instanceof Promise ? v.then(put) : put(v);
 	};
@@ -60,13 +56,14 @@ function variableStore(
 	value: Eval,
 ): Eval {
 	const ref = variableRef(x.ctx, sym);
-	if (kind === 'let' && sym.type.kind === 'object')
+	if (kind === 'let') {
+		const objectTyped = sym.type.kind === 'object';
 		return (f) => {
 			const v = value(f);
-			const put = (val: Value) =>
-				member(objectOf(ref(f).get()), '', 'let', [], undefined, f.run, val);
-			return v instanceof Promise ? v.then(put) : put(v);
+			if (v instanceof Promise) return v.then((val) => letRef(ref(f), val, f.run, objectTyped));
+			return letRef(ref(f), v, f.run, objectTyped);
 		};
+	}
 	return (f) => {
 		const v = value(f);
 		if (v instanceof Promise)
@@ -132,7 +129,7 @@ export function assignTo(x: Compiler, target: Expression, kind: 'let' | 'set', v
 		case 'DictionaryAccess':
 			return memberStore(x, target, kind, value);
 		default:
-			return storeRef(x.ref(target), value);
+			return storeRef(x.ref(target), kind, value);
 	}
 }
 
@@ -147,7 +144,7 @@ function memberStore(
 		case 'variable':
 			return variableStore(x, b.symbol, kind, value);
 		case 'udtField':
-			return storeRef(x.ref(target), value);
+			return storeRef(x.ref(target), kind, value);
 		case 'procedure':
 			return invocationValue(x, target, target, [], kind, value);
 		case 'member':

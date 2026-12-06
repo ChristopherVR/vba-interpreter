@@ -1,0 +1,33 @@
+{
+    "output":  [
+                   "declared",
+                   "  init leaf",
+                   "  leaf let Integer",
+                   "as new Integer:5",
+                   "  leaf let Integer",
+                   "again Integer:6",
+                   "  init leaf",
+                   "read as new Empty:Empty",
+                   "  init leaf",
+                   "  leaf let Integer",
+                   "array as new Integer:7",
+                   "  init leaf",
+                   "  leaf let Integer",
+                   "module as new Integer:8",
+                   "  init wrap",
+                   "  init leaf",
+                   "  leaf let String",
+                   "as new wrap CLeaf:\u003cCLeaf\u003e",
+                   "as new wrap string iv",
+                   "  init leaf",
+                   "  leaf let CWrap",
+                   "as new from wrap CWrap:\u003cCWrap\u003e",
+                   "  init leaf",
+                   "  leaf let Integer",
+                   "recreated Integer:9",
+                   "let to collection 438 0"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

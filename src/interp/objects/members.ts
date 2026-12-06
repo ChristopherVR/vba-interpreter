@@ -4,8 +4,13 @@
 import {
 	MISSING,
 	VbaRuntimeError,
+	hostLet,
+	isCountingStore,
+	letInto,
+	letMember,
 	toLng,
 	vObj,
+	type LetPort,
 	type NamedArgs,
 	type Ref,
 	type Value,
@@ -19,8 +24,7 @@ import type { RunContext } from '../run-context';
 import { ClassInstance, type Access } from './class-instance';
 import { InterfaceView } from './interface-view';
 import { escape } from './lifetime';
-import { isCountingStore, letMember } from '../../runtime/index';
-import { ElementRef } from '../storage';
+import { ElementRef, holdsObject } from '../storage';
 
 /** The object a value holds: error 91 for Nothing, 424 for a value that is not an object. */
 export function objectOf(v: Value): VbaObject {
@@ -48,6 +52,9 @@ export function member(
 	run: RunContext,
 	value?: Value,
 ): MaybeValue {
+	// A member without a Let whose result is an object takes the value through that object's
+	// default member (`ActiveCell = 5`).
+	if (access === 'let') return done(letMember(o, name, args, value as Value, letPort(run, named)));
 	if (o instanceof ClassInstance) return o.dispatch(name, access, args, named, value, run);
 	if (o instanceof InterfaceView)
 		return o.instance.dispatch(o.member(name), access, args, named, value, run, true);
@@ -59,13 +66,6 @@ export function member(
 			return o.get(name, list, named);
 		case 'call':
 			return o.call(name, list, named);
-		case 'let':
-			// A read-only member's result takes the value through its default member (`ActiveCell = 5`).
-			return done(
-				letMember(o, name, list, value as Value, (t, v) =>
-					andThen(member(t, '', 'let', [], undefined, run, v), () => undefined),
-				),
-			);
 		case 'set':
 			// A store that counts its references (a Dictionary) holds the object counted.
 			if (!isCountingStore(o)) escape(value as Value);
@@ -75,6 +75,43 @@ export function member(
 
 const EMPTY_RESULT: Value = { vt: 0 };
 const done = (r: MaybePromise<void>): MaybeValue => andThen(r, () => EMPTY_RESULT);
+
+/**
+ * Members as `letMember` reaches them: class instances take argument references (ByRef works),
+ * host objects values. Named arguments go to the member named, never to a default member.
+ */
+function letPort(run: RunContext, named: NamedArgs | undefined): LetPort<Ref | null> {
+	const nm = (name: string) => (name === '' ? undefined : named);
+	return {
+		let(o, name, args, value) {
+			if (o instanceof ClassInstance) return o.dispatch(name, 'let', args, nm(name), value, run);
+			if (o instanceof InterfaceView)
+				return o.instance.dispatch(o.member(name), 'let', args, nm(name), value, run, true);
+			// A host keeps what it is given, unless it counts its references (a Dictionary).
+			const counting = isCountingStore(o);
+			return hostLet(o, name, values(args, counting), value, counting ? undefined : escape);
+		},
+		get: (o, name, args) => member(o, name, 'get', args, nm(name), run),
+	};
+}
+
+/**
+ * `place = value` ([MS-VBAL] 5.4.3.8): through the default member of the object a place declared
+ * as an object holds, else the value's default member read once, stored at the place's own type.
+ * `objectTyped` defaults to what the place itself says (an object variable, element or field).
+ */
+export function letRef(
+	place: Ref,
+	value: Value,
+	run: RunContext,
+	objectTyped = holdsObject(place),
+): MaybeValue {
+	if (!objectTyped && value.vt !== 9) {
+		place.set(value);
+		return EMPTY_RESULT;
+	}
+	return done(letInto(place, objectTyped, value, letPort(run, undefined)));
+}
 
 /** `obj.[_NewEnum]`: an object that enumerates what `obj` enumerates. */
 function enumerator(o: VbaObject): VbaObject {
@@ -122,7 +159,8 @@ export function indexValue(
 				return s.then(() => indexValue(value, args, refs, f, access, newValue));
 			idx.push(indexOf(s, f.session));
 		}
-		if (access === 'let' || access === 'set') {
+		if (access === 'let') return letRef(new ElementRef(value.v, idx), newValue as Value, f.run);
+		if (access === 'set') {
 			new ElementRef(value.v, idx).set(newValue as Value);
 			return EMPTY_RESULT;
 		}

@@ -77,6 +77,14 @@ property you mean. VBA reads and writes an object's default member when an objec
 `Worksheets.Item("Data")`. The interpreter asks for the default member with the name `""`, which
 `hostClass` maps to `defaultMember`.
 
+A Let (an assignment without `Set`) of an object reads its default member once, as Excel does:
+`v = Range("A1")` stores what `Value` returns, and if that is itself an object, a Variant keeps
+the object while a typed variable converts it in turn. Your member's `let` receives the same
+value a variable would store. When your object is the target (`x = 5` where `x` holds it), its
+default member's `let` is called; if that member has only a `get` (error 383) and returns an
+object, the value goes to that object's default member instead. The runtime's `letValue`,
+`letDefault`, `letMember` and `hostLet` implement these rules for both executors.
+
 One case needs care. A member without parameters that returns a collection can be called with
 arguments: `Worksheets("Data")` arrives as `get('Worksheets', ["Data"])` on the global object, in
 one call. Office's object models apply such extra arguments to the result's default member, and

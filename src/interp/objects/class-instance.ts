@@ -3,6 +3,8 @@
 // Class_Terminate.
 import {
 	MISSING,
+	letDefault,
+	letValue,
 	scalar,
 	toLng,
 	VbaRuntimeError,
@@ -17,7 +19,7 @@ import { PropertyGroup, type BoundModule, type BoundProcedure } from '../../sema
 import { andThen, type MaybePromise, type MaybeValue } from '../async';
 import type { RunContext } from '../run-context';
 import type { Services } from '../services';
-import { TempCell } from '../storage';
+import { holdsObject, TempCell } from '../storage';
 import { counted, type Counted } from './lifetime';
 
 export type Access = 'get' | 'let' | 'set' | 'call';
@@ -164,8 +166,9 @@ export class ClassInstance implements VbaObject, Counted {
 		const ref = this.vars[slot] as Ref;
 		if (access === 'let' || access === 'set') {
 			if (args.length > 0) throw new VbaRuntimeError(450);
+			if (access === 'let') return letField(ref, value ?? MISSING);
 			ref.set(value ?? MISSING);
-			return { vt: 0 };
+			return EMPTY;
 		}
 		const v = ref.get();
 		return args.length === 0 ? v : applyArgs(v, args, run);
@@ -203,6 +206,20 @@ export class ClassInstance implements VbaObject, Counted {
 		if (!p) return done();
 		return andThen(this.services.invoke(p, [], [], this, run), done) as MaybeValue | undefined;
 	}
+}
+
+/**
+ * `obj.Field = value`: a field takes the value's default member read once (as a Property Let
+ * would), and an object field passes that on to its own object's default member.
+ */
+function letField(ref: Ref, value: Value): MaybeValue {
+	return andThen(letValue(value), (v): MaybeValue => {
+		if (!holdsObject(ref)) {
+			ref.set(v);
+			return EMPTY;
+		}
+		return andThen(letDefault(ref.get(), v), () => EMPTY);
+	});
 }
 
 /** Places positional and named arguments (and a Let/Set value) on a procedure's parameters. */
