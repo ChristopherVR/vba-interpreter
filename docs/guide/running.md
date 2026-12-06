@@ -80,7 +80,8 @@ member's Promise: it would wait for itself until the time limit stops it.
 :::
 
 - A run-time error the macro does not handle ends the run with its VBA number and message, where
-  it was raised, and the `stack` of procedures it passed through, innermost first.
+  it was raised, and the `stack` of procedures it passed through, innermost first (at most
+  `MAX_STACK_FRAMES`, 64, frames).
 - Errors handled with `On Error` stay inside the program, as in VBA.
 - Compile errors are in `program.diagnostics` as soon as the program is created, in the VBA
   editor's wording. A procedure whose module has one, or that calls into such a module, cannot

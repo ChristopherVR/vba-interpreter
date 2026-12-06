@@ -75,13 +75,15 @@ completed ["Hello, VBA 42 "]
 | Run macros against your own objects          | `createInterpreter` with host objects such as `Range` ([guide](https://christophervr.github.io/vba-interpreter/guide/host-objects))                               |
 | Contain untrusted code                       | Step, time, memory and depth limits, cancelling, no file or network access ([guide](https://christophervr.github.io/vba-interpreter/guide/security))              |
 
-There is no `eval` or `new Function` anywhere: source is parsed and interpreted. Calls that would
+There is no `eval` or `new Function` anywhere: source is parsed and interpreted. Sizes are capped
+per value (one string, one array), not in total, so run untrusted macros in a Worker you can
+terminate. Calls that would
 leave the sandbox (`Shell`, `CreateObject`, `Declare`, file I/O) raise the error a VBA user
 would recognise.
 
 ## Compatibility
 
-The interpreter gives exactly the output Excel gave on **171 of 173** macros of its conformance corpus, captured
+The interpreter gives exactly the output Excel gave on **183 of 183** macros of its conformance corpus, captured
 from real Excel through its documented COM automation. The [compatibility page](https://christophervr.github.io/vba-interpreter/guide/compatibility)
 lists what is supported, the known gaps and what is refused.
 

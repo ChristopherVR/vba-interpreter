@@ -60,6 +60,10 @@ the first run) can wrap any executor:
 - `LimitGuard` counts steps, watches the clock and reads the cancel sources for one run.
 - `outcomeOf`, `completed`, `compileFailure` and `notRun` turn the way a run ended into a
   `VbaRunResult`, and `isTrappable` says what `On Error` may catch.
+- `CompileGate` decides which procedures a compile error blocks, so both executors refuse the
+  same ones.
+- `normalizeDocumentObjects` looks up `globals` and `documentObjects` by case-insensitive name.
+- `MAX_STACK_FRAMES` caps the `stack` of a `VbaRunError`.
 - `refsOf` makes the references `fireEvent` takes.
 
 The [API reference](../api/exec/) documents each one.

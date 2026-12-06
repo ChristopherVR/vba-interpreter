@@ -61,7 +61,9 @@ function writeGenerated() {
 		.map(([name, reason]) => `| \`${name}\` | ${escape(reason)} |`);
 	writeFileSync(
 		join(dir, 'known-gaps.md'),
-		`${note}| Case | What differs from Excel |\n| --- | --- |\n${gapRows.join('\n')}\n`,
+		gapRows.length === 0
+			? `${note}None today: every corpus case matches Excel.\n`
+			: `${note}| Case | What differs from Excel |\n| --- | --- |\n${gapRows.join('\n')}\n`,
 	);
 
 	const groups = new Map();

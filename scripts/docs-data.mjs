@@ -31,7 +31,8 @@ export function readCorpus() {
  */
 export function readKnownGaps() {
 	const text = readFileSync(new URL('src/interp/conformance.test.ts', root), 'utf8');
-	const block = /const KNOWN_GAPS[^=]*=\s*\{([\s\S]*?)\n\};/.exec(text);
+	// The table may be empty (`= {};`) or one entry per line.
+	const block = /const KNOWN_GAPS[^=]*=\s*\{(\}|[\s\S]*?\n\})\s*;/.exec(text);
 	if (!block) throw new Error('KNOWN_GAPS not found in src/interp/conformance.test.ts');
 	const gaps = {};
 	const entry = /(\w+):\s*(['"`])((?:\\.|(?!\2)[\s\S])*)\2\s*,?/g;

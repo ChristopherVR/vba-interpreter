@@ -101,6 +101,12 @@ the message naming what ran out. Module variables keep whatever values they had;
 Allocation limits are different: they raise the ordinary VBA error (7 or 14), which a macro may
 handle, as it could in Office when memory runs out.
 
+::: warning There is no total memory budget
+The size limits apply to one value at a time: one string, one array, one collection. Many values
+each under the limits can still use a lot of memory together. When that matters, run untrusted
+macros in a [Worker](#running-in-a-worker) you can terminate.
+:::
+
 ## Cancelling a run
 
 There are three ways to stop a macro from outside, from the gentlest to the strongest:

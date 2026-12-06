@@ -2,7 +2,7 @@ maxStringLength: 16777216
 maxArrayElements: 4194304
 maxArrayRank: 60
 maxCollectionItems: 1048576
-maxCallDepth: 2000
+maxCallDepth: 1000
 maxIterations: 10000000
 maxSteps: 50000000
 maxMillis: 30000
