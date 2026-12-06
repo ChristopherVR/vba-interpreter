@@ -1,10 +1,23 @@
 // Logical (bitwise) operators ([MS-VBAL] 5.6.9.8): Not And Or Xor Eqv Imp, with Null handled as
 // VBA's three-valued logic. Booleans stay Boolean; other operands work on Byte, Integer, Long or
 // LongLong bit patterns.
-import { scalar, toBool, toInt, toLLng, toLng } from './coerce';
+//
+// `strict` is true when neither operand is declared Variant, as for the arithmetic operators. A
+// Variant String that spells a Boolean ("True", "False") then acts as that Boolean, as observed in
+// Office (`v = "True": v And True` is True); a typed String is always read as a number, so
+// `"True" And True` raises 13.
+import { boolText, scalar, toBool, toInt, toLLng, toLng } from './coerce';
+import { DEFAULT_ENV, type VbaEnv } from './env';
 import { VbaRuntimeError } from './errors';
-import { EN_US, type VbaLocale } from './locale';
 import { NULL, vBool, vByte, vInt, vLLng, vLng, type Value } from './value';
+
+/** A Variant String spelling a Boolean reads as that Boolean when the operator is not strict. */
+function operand(v: Value, strict: boolean, env: VbaEnv): Value {
+	v = scalar(v);
+	if (strict || v.vt !== 8) return v;
+	const b = boolText(v.v, env);
+	return b === undefined ? v : vBool(b);
+}
 
 /** The effective type of a binary logical operator: 11 Boolean, 17 Byte, 2 Integer, 3 Long, 20 LongLong. */
 function logicalType(a: Value, b: Value): number {
@@ -26,12 +39,12 @@ function logicalType(a: Value, b: Value): number {
 }
 
 /** A value's bits as a bigint in the effective type (Null is undefined). */
-function bits(v: Value, t: number, loc: VbaLocale): bigint | undefined {
+function bits(v: Value, t: number, env: VbaEnv): bigint | undefined {
 	if (v.vt === 1) return undefined;
-	if (t === 20) return toLLng(v, loc);
-	if (t === 11 || t === 2) return BigInt(toInt(v, loc));
-	if (t === 17) return BigInt(toLng(v, loc));
-	return BigInt(toLng(v, loc));
+	if (t === 20) return toLLng(v, env);
+	if (t === 11 || t === 2) return BigInt(toInt(v, env));
+	if (t === 17) return BigInt(toLng(v, env));
+	return BigInt(toLng(v, env));
 }
 
 /** All bits set in the type: True, -1, 255 for Byte. */
@@ -55,12 +68,12 @@ function wrap(x: bigint, t: number): Value {
 type Rule = (x: bigint | undefined, y: bigint | undefined, t: number) => bigint | undefined;
 
 function binary(rule: Rule) {
-	return (a: Value, b: Value, loc: VbaLocale = EN_US): Value => {
-		a = scalar(a);
-		b = scalar(b);
+	return (a: Value, b: Value, strict = false, env: VbaEnv = DEFAULT_ENV): Value => {
+		a = operand(a, strict, env);
+		b = operand(b, strict, env);
 		const t = logicalType(a, b);
 		if (t === 1) return NULL;
-		const r = rule(bits(a, t, loc), bits(b, t, loc), t);
+		const r = rule(bits(a, t, env), bits(b, t, env), t);
 		return r === undefined ? NULL : wrap(r, t);
 	};
 }
@@ -89,8 +102,8 @@ export const imp = binary((x, y, t) => {
 });
 
 /** `Not a`. */
-export function not(a: Value, loc: VbaLocale = EN_US): Value {
-	a = scalar(a);
+export function not(a: Value, strict = false, env: VbaEnv = DEFAULT_ENV): Value {
+	a = operand(a, strict, env);
 	switch (a.vt) {
 		case 1:
 			return NULL;
@@ -109,7 +122,7 @@ export function not(a: Value, loc: VbaLocale = EN_US): Value {
 		case 10:
 			throw new VbaRuntimeError(13);
 		default:
-			return vLng(~toLng(a, loc));
+			return vLng(~toLng(a, env));
 	}
 }
 
@@ -117,9 +130,9 @@ export function not(a: Value, loc: VbaLocale = EN_US): Value {
  * The truth of an `If`, `While` or `Until` condition. Null counts as False (VBA takes the Else
  * branch); anything that does not convert raises error 13.
  */
-export function cond(v: Value, loc: VbaLocale = EN_US): boolean {
+export function cond(v: Value, env: VbaEnv = DEFAULT_ENV): boolean {
 	v = scalar(v);
 	if (v.vt === 1) return false;
 	if (v.vt === 10 || v.vt === 8192 || v.vt === 36) throw new VbaRuntimeError(13);
-	return toBool(v, loc);
+	return toBool(v, env);
 }

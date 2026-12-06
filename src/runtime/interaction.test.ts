@@ -3,7 +3,6 @@ import { printLine } from './debug';
 import { VbaRuntimeError } from './errors';
 import { curDir, kill, openFile } from './filesystem';
 import { createObject, doEvents, environ, inputBox, msgBox, shell } from './interaction';
-import { EN_US } from './locale';
 import { createSession } from './session';
 import { EMPTY_STR, NULL, vDbl, vInt, vStr } from './value';
 
@@ -64,16 +63,12 @@ describe('Interaction', () => {
 
 describe('Debug.Print layout', () => {
 	it('pads numbers and uses 14-column print zones', () => {
-		expect(printLine([{ value: vInt(5) }, { sep: ';' }, { value: vInt(-3) }], EN_US).text).toBe(
-			' 5 -3 ',
-		);
-		expect(printLine([{ value: vStr('a') }, { sep: ',' }, { value: vStr('b') }], EN_US).text).toBe(
+		expect(printLine([{ value: vInt(5) }, { sep: ';' }, { value: vInt(-3) }]).text).toBe(' 5 -3 ');
+		expect(printLine([{ value: vStr('a') }, { sep: ',' }, { value: vStr('b') }]).text).toBe(
 			`a${' '.repeat(13)}b`,
 		);
-		expect(printLine([{ value: NULL }, { spc: 2 }, { value: vDbl(1.5) }], EN_US).text).toBe(
-			'Null   1.5 ',
-		);
-		expect(printLine([{ value: vStr('x') }, { sep: ';' }], EN_US).newline).toBe(false);
-		expect(printLine([{ tab: 5 }, { value: vStr('y') }], EN_US).text).toBe('    y');
+		expect(printLine([{ value: NULL }, { spc: 2 }, { value: vDbl(1.5) }]).text).toBe('Null   1.5 ');
+		expect(printLine([{ value: vStr('x') }, { sep: ';' }]).newline).toBe(false);
+		expect(printLine([{ tab: 5 }, { value: vStr('y') }]).text).toBe('    y');
 	});
 });

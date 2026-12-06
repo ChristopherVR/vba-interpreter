@@ -14,9 +14,9 @@ import {
 import { digitsOf, exactOfFloat, roundExact, shift } from './format-number';
 import { renderString } from './format-string';
 import { formatKind, lexSection, splitSections } from './format-tokens';
-import { DEFAULT_LIMITS, makeLimits } from './limits';
-import { EN_US, makeLocale } from './locale';
-import type { VbaEnv } from './session';
+import { makeLimits } from './limits';
+import { makeLocale } from './locale';
+import { DEFAULT_ENV, makeEnv, type VbaEnv } from './env';
 import { EMPTY, NULL, vCur, vDate, vDbl, vDec, vInt, vStr, type Value } from './value';
 
 const s = (v: Value): unknown => (v as { v?: unknown }).v;
@@ -30,7 +30,7 @@ const errOf = (fn: () => unknown): number | undefined => {
 	return undefined;
 };
 
-const DE: VbaEnv = {
+const DE: VbaEnv = makeEnv({
 	locale: makeLocale({
 		tag: 'de-DE',
 		decimal: ',',
@@ -42,8 +42,7 @@ const DE: VbaEnv = {
 		currencyPositive: 3,
 		currencyNegative: 8,
 	}),
-	limits: DEFAULT_LIMITS,
-};
+});
 
 describe('format tokens', () => {
 	it('splits sections outside quotes and escapes', () => {
@@ -87,22 +86,24 @@ describe('exact digits', () => {
 
 describe('formatValue', () => {
 	it('formats numbers, dates and strings from plain arguments', () => {
-		expect(formatValue(vDbl(1234.5), '#,##0.00', 1, 1, EN_US)).toBe('1,234.50');
-		expect(formatValue(vDate(45351), 'yyyy-mm-dd', 1, 1, EN_US)).toBe('2024-02-29');
-		expect(formatValue(vStr('abc'), '>@@@@', 1, 1, EN_US)).toBe(' ABC');
+		expect(formatValue(vDbl(1234.5), '#,##0.00', 1, 1, DEFAULT_ENV)).toBe('1,234.50');
+		expect(formatValue(vDate(45351), 'yyyy-mm-dd', 1, 1, DEFAULT_ENV)).toBe('2024-02-29');
+		expect(formatValue(vStr('abc'), '>@@@@', 1, 1, DEFAULT_ENV)).toBe(' ABC');
 	});
 
 	it('keeps Currency and Decimal exact', () => {
-		expect(formatValue(vCur(123456789012345678n), '0.0000', 1, 1, EN_US)).toBe(
+		expect(formatValue(vCur(123456789012345678n), '0.0000', 1, 1, DEFAULT_ENV)).toBe(
 			'12345678901234.5678',
 		);
-		expect(formatValue(vDec(12345678901234567890125n, 3), '0.00', 1, 1, EN_US)).toBe(
+		expect(formatValue(vDec(12345678901234567890125n, 3), '0.00', 1, 1, DEFAULT_ENV)).toBe(
 			'12345678901234567890.13',
 		);
 	});
 
 	it('rejects arrays and records with Type mismatch', () => {
-		expect(errOf(() => formatValue({ vt: 8192 } as unknown as Value, '0', 1, 1, EN_US))).toBe(13);
+		expect(errOf(() => formatValue({ vt: 8192 } as unknown as Value, '0', 1, 1, DEFAULT_ENV))).toBe(
+			13,
+		);
 	});
 });
 
@@ -170,24 +171,30 @@ describe('limits', () => {
 	it('formats long runs of placeholders in linear time', () => {
 		const zeros = '0'.repeat(200_000);
 		const started = performance.now();
-		expect(formatValue(vDbl(1.5), `0.${zeros}`, 1, 1, EN_US)).toHaveLength(200_002);
-		expect(formatValue(vDbl(1.5), `${zeros}`, 1, 1, EN_US)).toHaveLength(200_000);
-		expect(formatValue(vDate(45351), 'd'.repeat(200_000), 1, 1, EN_US).length).toBeGreaterThan(0);
-		expect(formatValue(vStr('x'), '@'.repeat(200_000), 1, 1, EN_US)).toHaveLength(200_000);
+		expect(formatValue(vDbl(1.5), `0.${zeros}`, 1, 1, DEFAULT_ENV)).toHaveLength(200_002);
+		expect(formatValue(vDbl(1.5), `${zeros}`, 1, 1, DEFAULT_ENV)).toHaveLength(200_000);
+		expect(
+			formatValue(vDate(45351), 'd'.repeat(200_000), 1, 1, DEFAULT_ENV).length,
+		).toBeGreaterThan(0);
+		expect(formatValue(vStr('x'), '@'.repeat(200_000), 1, 1, DEFAULT_ENV)).toHaveLength(200_000);
 		expect(performance.now() - started).toBeLessThan(5_000);
 	});
 
 	it('raises Out of string space past the string limit', () => {
 		const small = makeLimits({ maxStringLength: 100 });
-		expect(errOf(() => formatValue(vDbl(1), '0'.repeat(101), 1, 1, EN_US, small))).toBe(14);
-		expect(errOf(() => formatValue(vStr('x'), '@'.repeat(101), 1, 1, EN_US, small))).toBe(14);
-		const env: VbaEnv = { locale: EN_US, limits: small };
+		expect(
+			errOf(() => formatValue(vDbl(1), '0'.repeat(101), 1, 1, makeEnv({ limits: small }))),
+		).toBe(14);
+		expect(
+			errOf(() => formatValue(vStr('x'), '@'.repeat(101), 1, 1, makeEnv({ limits: small }))),
+		).toBe(14);
+		const env: VbaEnv = makeEnv({ limits: small });
 		expect(
 			errOf(() => formatNumber(vDbl(1), vInt(200), undefined, undefined, undefined, env)),
 		).toBe(14);
 	});
 
 	it('raises Overflow instead of scaling by thousands of "%" signs', () => {
-		expect(errOf(() => formatValue(vDbl(1), `0${'%'.repeat(5_000)}`, 1, 1, EN_US))).toBe(6);
+		expect(errOf(() => formatValue(vDbl(1), `0${'%'.repeat(5_000)}`, 1, 1, DEFAULT_ENV))).toBe(6);
 	});
 });

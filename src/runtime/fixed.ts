@@ -14,12 +14,18 @@ const overflow = (): never => {
 
 const POW10: bigint[] = [];
 for (let i = 0, p = 1n; i <= 60; i++, p *= 10n) POW10.push(p);
-/** 10^n as a bigint, for 0 <= n <= 60. */
+/** The largest power of ten computed; callers keep their exponents far below it. */
+const MAX_POW10 = 1000;
+/** 10^n as a bigint, for 0 <= n <= 1000 (error 6 beyond: no VBA value needs more). */
 export function pow10(n: number): bigint {
 	const p = POW10[n];
-	if (p === undefined) throw new VbaRuntimeError(6);
-	return p;
+	if (p !== undefined) return p;
+	if (!Number.isInteger(n) || n < 0 || n > MAX_POW10) throw new VbaRuntimeError(6);
+	return 10n ** BigInt(n);
 }
+
+/** The number of decimal digits of |m| (1 for 0). */
+export const digitCount = (m: bigint): number => (m < 0n ? -m : m).toString().length;
 
 const abs = (x: bigint): bigint => (x < 0n ? -x : x);
 
@@ -71,15 +77,30 @@ export interface Dec {
 	readonly s: number;
 }
 
-/** Fits a mantissa and scale into Decimal's range: rounds away scale, else overflows. */
+/** `m / 10^drop` rounded half to even (0 when every digit is dropped). */
+function dropDigits(m: bigint, drop: number): bigint {
+	if (drop <= 0) return m;
+	if (drop > digitCount(m) + 1) return 0n;
+	return divRoundEven(m, pow10(drop));
+}
+
+/**
+ * Fits a mantissa and scale into Decimal's range: drops the fewest decimals needed, rounding once
+ * from the exact value (never twice), else overflows.
+ */
 export function decFit(m: bigint, s: number): Dec {
-	while (s > DEC_MAX_SCALE || (abs(m) > DEC_MAX && s > 0)) {
-		const drop = s > DEC_MAX_SCALE ? s - DEC_MAX_SCALE : 1;
-		m = divRoundEven(m, pow10(drop));
+	if (s > DEC_MAX_SCALE || (abs(m) > DEC_MAX && s > 0)) {
+		let drop = Math.max(0, s - DEC_MAX_SCALE);
+		if (abs(m) > DEC_MAX) drop = Math.max(drop, Math.min(s, digitCount(m) - digitCount(DEC_MAX)));
+		let r = dropDigits(m, drop);
+		while (abs(r) > DEC_MAX && drop < s) r = dropDigits(m, ++drop);
+		m = r;
 		s -= drop;
 	}
 	if (abs(m) > DEC_MAX) overflow();
 	if (s < 0) {
+		if (m === 0n) return { m, s: 0 };
+		if (-s > digitCount(DEC_MAX)) overflow();
 		m *= pow10(-s);
 		s = 0;
 		if (abs(m) > DEC_MAX) overflow();
@@ -114,15 +135,27 @@ export function decSub(a: Dec, b: Dec): Dec {
 
 export const decMul = (a: Dec, b: Dec): Dec => decFit(a.m * b.m, a.s + b.s);
 
-/** Quotient to 28 decimals (or fewer when the integer part needs the digits), half to even. */
+/**
+ * The quotient, rounded once, half to even, at the largest scale (at most 28) whose mantissa fits
+ * 96 bits: Office's 29 significant digits (CDec(806426) / 533 = 1512.9943714821763602251407129).
+ */
 export function decDiv(a: Dec, b: Dec): Dec {
 	if (b.m === 0n) throw new VbaRuntimeError(11);
-	// q = (a.m / 10^a.s) / (b.m / 10^b.s); compute at scale 28 + headroom, then fit.
-	const target = DEC_MAX_SCALE;
-	const shift = target - a.s + b.s;
-	const n = shift >= 0 ? a.m * pow10(shift) : a.m;
-	const d = shift >= 0 ? b.m : b.m * pow10(-shift);
-	return decTrim(decFit(divRoundEven(n, d), target));
+	const quotientAt = (scale: number): bigint => {
+		const shift = scale - a.s + b.s;
+		const n = shift >= 0 ? a.m * pow10(shift) : a.m;
+		const d = shift >= 0 ? b.m : b.m * pow10(-shift);
+		return divRoundEven(n, d);
+	};
+	let scale = DEC_MAX_SCALE;
+	let q = quotientAt(scale);
+	while (abs(q) > DEC_MAX && scale > 0) {
+		// Drop as many digits as the excess needs, then one more if rounding carried over.
+		scale = Math.max(0, scale - Math.max(1, digitCount(q) - digitCount(DEC_MAX)));
+		q = quotientAt(scale);
+	}
+	if (abs(q) > DEC_MAX) overflow();
+	return decTrim({ m: q, s: scale });
 }
 
 export function decCmp(a: Dec, b: Dec): number {

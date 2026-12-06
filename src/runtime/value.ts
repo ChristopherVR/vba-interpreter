@@ -3,6 +3,8 @@
 // `TypeName(x)` read it directly. Arrays and UDTs are mutable containers held by a value; they are
 // copied on assignment (`copyValue`), never shared.
 import type { VbaArray } from './array';
+import { combine } from './date-serial';
+import { VbaRuntimeError } from './errors';
 import type { VbaObject } from './host';
 import type { Udt } from './udt';
 
@@ -103,8 +105,20 @@ export const vLLng = (v: bigint): VLLng => ({ vt: 20, v });
 export const vArr = (v: VbaArray): VArr => ({ vt: 8192, v });
 export const vUdt = (v: Udt): VUdt => ({ vt: 36, v });
 
-/** Converts a plain JS value (number, string, boolean, null, undefined) to a Variant. */
-export function fromJs(value: unknown): Value {
+const VALUE_TYPES: ReadonlySet<number> = new Set([
+	0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14, 17, 20, 36, 8192,
+]);
+
+/** True for a runtime `Value` (an object with a known `vt`). */
+export const isValue = (x: unknown): x is Value =>
+	typeof x === 'object' && x !== null && VALUE_TYPES.has((x as { vt?: unknown }).vt as number);
+
+/**
+ * Converts a plain JS value (number, string, boolean, bigint, Date, null, undefined) to a Variant;
+ * a `Value` passes through. Anything else raises error 458 (a type VBA cannot hold). A Date reads
+ * as local time in the given time zone (minutes east of UTC; default the machine's).
+ */
+export function fromJs(value: unknown, utcOffset?: (instant: Date) => number): Value {
 	if (value === undefined) return EMPTY;
 	if (value === null) return NULL;
 	if (typeof value === 'number') {
@@ -116,14 +130,26 @@ export function fromJs(value: unknown): Value {
 	}
 	if (typeof value === 'string') return vStr(value);
 	if (typeof value === 'boolean') return vBool(value);
-	if (typeof value === 'bigint') return vLLng(value);
-	if (value instanceof Date) return vDate(jsDateToSerial(value));
-	return value as Value;
+	if (typeof value === 'bigint') {
+		if (value !== BigInt.asIntN(64, value)) throw new VbaRuntimeError(6);
+		return vLLng(value);
+	}
+	if (value instanceof Date) return vDate(jsDateToSerial(value, utcOffset?.(value)));
+	if (isValue(value)) return value;
+	throw new VbaRuntimeError(458);
 }
 
-/** Local calendar time of a JS Date as an OLE serial (the host clock reads it). */
-export function jsDateToSerial(d: Date): number {
-	const day = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000 + 25_569;
-	const time = (d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds()) / 86_400;
-	return day + time;
+/**
+ * The local calendar time of a JS Date as an OLE serial, in a time zone `offset` minutes east of
+ * UTC (default: the machine's). Milliseconds are dropped, as the VBA clock functions do.
+ */
+export function jsDateToSerial(d: Date, offset: number = -d.getTimezoneOffset()): number {
+	const t = d.getTime() + offset * 60_000;
+	const day = Math.floor(t / 86_400_000);
+	const seconds = Math.floor((t - day * 86_400_000) / 1000);
+	return combine(day + 25_569, seconds / 86_400);
 }
+
+/** True when an optional argument was supplied (not `undefined` and not `Missing`). */
+export const given = (v: Value | undefined): v is Value =>
+	v !== undefined && !(v.vt === 10 && v.v === MISSING_CODE);

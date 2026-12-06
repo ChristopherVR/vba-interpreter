@@ -56,10 +56,9 @@ import {
 	vStr,
 	type Value,
 } from '../../value';
-import { DEFAULT_ENV } from '../../session';
-import { CAPTURE_LOCALE as L, type Probe } from '../probe';
+import { CAPTURE_ENV as L, type Probe } from '../probe';
 
-const E = { ...DEFAULT_ENV, locale: L };
+const E = L;
 const p = (id: string, vba: string, run: () => Value, text = false): Probe => ({
 	id,
 	vba,
@@ -137,115 +136,107 @@ export const probes: readonly Probe[] = [
 	p('chrw.big', 'ChrW(65536)', () => chrW(vLng(65_536), E)),
 	// InStr, InStrRev, StrComp, Replace
 	p('instr.basic', 'InStr("hello", "l")', () =>
-		inStr(undefined, s('hello'), s('l'), undefined, false, E),
+		inStr(undefined, s('hello'), s('l'), undefined, 0, E),
 	),
 	p('instr.start', 'InStr(4, "hello", "l")', () =>
-		inStr(i(4), s('hello'), s('l'), undefined, false, E),
+		inStr(i(4), s('hello'), s('l'), undefined, 0, E),
 	),
 	p('instr.none', 'InStr("hello", "z")', () =>
-		inStr(undefined, s('hello'), s('z'), undefined, false, E),
+		inStr(undefined, s('hello'), s('z'), undefined, 0, E),
 	),
 	p('instr.emptyfind', 'InStr(3, "hello", "")', () =>
-		inStr(i(3), s('hello'), s(''), undefined, false, E),
+		inStr(i(3), s('hello'), s(''), undefined, 0, E),
 	),
 	p('instr.emptyfind.past', 'InStr(6, "hello", "")', () =>
-		inStr(i(6), s('hello'), s(''), undefined, false, E),
+		inStr(i(6), s('hello'), s(''), undefined, 0, E),
 	),
 	p('instr.emptyfind.far', 'InStr(9, "hello", "")', () =>
-		inStr(i(9), s('hello'), s(''), undefined, false, E),
+		inStr(i(9), s('hello'), s(''), undefined, 0, E),
 	),
-	p('instr.emptyboth', 'InStr("", "")', () => inStr(undefined, s(''), s(''), undefined, false, E)),
+	p('instr.emptyboth', 'InStr("", "")', () => inStr(undefined, s(''), s(''), undefined, 0, E)),
 	p('instr.case', 'InStr("Hello", "h")', () =>
-		inStr(undefined, s('Hello'), s('h'), undefined, false, E),
+		inStr(undefined, s('Hello'), s('h'), undefined, 0, E),
 	),
 	p('instr.text', 'InStr(1, "Hello", "h", vbTextCompare)', () =>
-		inStr(i(1), s('Hello'), s('h'), i(1), false, E),
+		inStr(i(1), s('Hello'), s('h'), i(1), 0, E),
 	),
 	p(
 		'instr.option.text',
 		'InStr("Hello", "h")',
-		() => inStr(undefined, s('Hello'), s('h'), undefined, true, E),
+		() => inStr(undefined, s('Hello'), s('h'), undefined, 1, E),
 		true,
 	),
-	p('instr.null', 'InStr("abc", Null)', () =>
-		inStr(undefined, s('abc'), NULL, undefined, false, E),
-	),
-	p('instr.zero', 'InStr(0, "abc", "a")', () => inStr(i(0), s('abc'), s('a'), undefined, false, E)),
+	p('instr.null', 'InStr("abc", Null)', () => inStr(undefined, s('abc'), NULL, undefined, 0, E)),
+	p('instr.zero', 'InStr(0, "abc", "a")', () => inStr(i(0), s('abc'), s('a'), undefined, 0, E)),
 	p('instr.type', 'TypeName(InStr("abc", "b"))', () =>
-		typeName(inStr(undefined, s('abc'), s('b'), undefined, false, E)),
+		typeName(inStr(undefined, s('abc'), s('b'), undefined, 0, E)),
 	),
 	p('instrrev.basic', 'InStrRev("hello", "l")', () =>
-		inStrRev(s('hello'), s('l'), undefined, undefined, false, E),
+		inStrRev(s('hello'), s('l'), undefined, undefined, 0, E),
 	),
 	p('instrrev.start', 'InStrRev("hello", "l", 3)', () =>
-		inStrRev(s('hello'), s('l'), i(3), undefined, false, E),
+		inStrRev(s('hello'), s('l'), i(3), undefined, 0, E),
 	),
 	p('instrrev.past', 'InStrRev("hello", "l", 9)', () =>
-		inStrRev(s('hello'), s('l'), i(9), undefined, false, E),
+		inStrRev(s('hello'), s('l'), i(9), undefined, 0, E),
 	),
 	p('instrrev.empty', 'InStrRev("hello", "")', () =>
-		inStrRev(s('hello'), s(''), undefined, undefined, false, E),
+		inStrRev(s('hello'), s(''), undefined, undefined, 0, E),
 	),
 	p('instrrev.zero', 'InStrRev("hello", "l", 0)', () =>
-		inStrRev(s('hello'), s('l'), i(0), undefined, false, E),
+		inStrRev(s('hello'), s('l'), i(0), undefined, 0, E),
 	),
 	p('instrrev.long', 'InStrRev("hello", "llo", 4)', () =>
-		inStrRev(s('hello'), s('llo'), i(4), undefined, false, E),
+		inStrRev(s('hello'), s('llo'), i(4), undefined, 0, E),
 	),
-	p('strcomp.bin', 'StrComp("a", "B")', () => strComp(s('a'), s('B'), undefined, false, E)),
-	p('strcomp.text', 'StrComp("a", "B", vbTextCompare)', () =>
-		strComp(s('a'), s('B'), i(1), false, E),
-	),
-	p('strcomp.eq', 'StrComp("abc", "ABC", 1)', () => strComp(s('abc'), s('ABC'), i(1), false, E)),
-	p('strcomp.null', 'StrComp("a", Null)', () => strComp(s('a'), NULL, undefined, false, E)),
-	p('strcomp.db', 'StrComp("a", "b", 2)', () => strComp(s('a'), s('b'), i(2), false, E)),
+	p('strcomp.bin', 'StrComp("a", "B")', () => strComp(s('a'), s('B'), undefined, 0, E)),
+	p('strcomp.text', 'StrComp("a", "B", vbTextCompare)', () => strComp(s('a'), s('B'), i(1), 0, E)),
+	p('strcomp.eq', 'StrComp("abc", "ABC", 1)', () => strComp(s('abc'), s('ABC'), i(1), 0, E)),
+	p('strcomp.null', 'StrComp("a", Null)', () => strComp(s('a'), NULL, undefined, 0, E)),
+	p('strcomp.db', 'StrComp("a", "b", 2)', () => strComp(s('a'), s('b'), i(2), 0, E)),
 	p('replace.basic', 'Replace("a-b-c", "-", "+")', () =>
-		replace(s('a-b-c'), s('-'), s('+'), undefined, undefined, undefined, false, E),
+		replace(s('a-b-c'), s('-'), s('+'), undefined, undefined, undefined, 0, E),
 	),
 	p('replace.start', 'Replace("a-b-c", "-", "+", 3)', () =>
-		replace(s('a-b-c'), s('-'), s('+'), i(3), undefined, undefined, false, E),
+		replace(s('a-b-c'), s('-'), s('+'), i(3), undefined, undefined, 0, E),
 	),
 	p('replace.count', 'Replace("a-b-c", "-", "+", 1, 1)', () =>
-		replace(s('a-b-c'), s('-'), s('+'), i(1), i(1), undefined, false, E),
+		replace(s('a-b-c'), s('-'), s('+'), i(1), i(1), undefined, 0, E),
 	),
 	p('replace.text', 'Replace("aXbxc", "x", "_", , , vbTextCompare)', () =>
-		replace(s('aXbxc'), s('x'), s('_'), undefined, undefined, i(1), false, E),
+		replace(s('aXbxc'), s('x'), s('_'), undefined, undefined, i(1), 0, E),
 	),
 	p('replace.emptyfind', 'Replace("abc", "", "x")', () =>
-		replace(s('abc'), s(''), s('x'), undefined, undefined, undefined, false, E),
+		replace(s('abc'), s(''), s('x'), undefined, undefined, undefined, 0, E),
 	),
 	p('replace.null', 'Replace(Null, "a", "b")', () =>
-		replace(NULL, s('a'), s('b'), undefined, undefined, undefined, false, E),
+		replace(NULL, s('a'), s('b'), undefined, undefined, undefined, 0, E),
 	),
 	p('replace.pastend', 'Replace("abc", "a", "b", 5)', () =>
-		replace(s('abc'), s('a'), s('b'), i(5), undefined, undefined, false, E),
+		replace(s('abc'), s('a'), s('b'), i(5), undefined, undefined, 0, E),
 	),
 	p('replace.overlap', 'Replace("aaaa", "aa", "b")', () =>
-		replace(s('aaaa'), s('aa'), s('b'), undefined, undefined, undefined, false, E),
+		replace(s('aaaa'), s('aa'), s('b'), undefined, undefined, undefined, 0, E),
 	),
 	// Split, Join, Filter
 	p('split.basic', 'Split("a,b,,c", ",")', () =>
-		split(s('a,b,,c'), s(','), undefined, undefined, false, E),
+		split(s('a,b,,c'), s(','), undefined, undefined, 0, E),
 	),
-	p('split.space', 'Split("a b")', () =>
-		split(s('a b'), undefined, undefined, undefined, false, E),
-	),
+	p('split.space', 'Split("a b")', () => split(s('a b'), undefined, undefined, undefined, 0, E)),
 	p('split.limit', 'Split("a,b,c", ",", 2)', () =>
-		split(s('a,b,c'), s(','), i(2), undefined, false, E),
+		split(s('a,b,c'), s(','), i(2), undefined, 0, E),
 	),
 	p('split.empty', 'UBound(Split(""))', () => {
-		const a = split(s(''), undefined, undefined, undefined, false, E);
+		const a = split(s(''), undefined, undefined, undefined, 0, E);
 		return vLng(a.vt === 8192 ? a.v.ubound(1) : 99);
 	}),
-	p('split.nodelim', 'Split("abc", "")', () =>
-		split(s('abc'), s(''), undefined, undefined, false, E),
-	),
+	p('split.nodelim', 'Split("abc", "")', () => split(s('abc'), s(''), undefined, undefined, 0, E)),
 	p('split.text', 'Split("aXbxc", "x", , vbTextCompare)', () =>
-		split(s('aXbxc'), s('x'), undefined, i(1), false, E),
+		split(s('aXbxc'), s('x'), undefined, i(1), 0, E),
 	),
-	p('split.null', 'Split(Null)', () => split(NULL, undefined, undefined, undefined, false, E)),
+	p('split.null', 'Split(Null)', () => split(NULL, undefined, undefined, undefined, 0, E)),
 	p('split.limit0', 'UBound(Split("a,b", ",", 0))', () => {
-		const a = split(s('a,b'), s(','), i(0), undefined, false, E);
+		const a = split(s('a,b'), s(','), i(0), undefined, 0, E);
 		return vLng(a.vt === 8192 ? a.v.ubound(1) : 99);
 	}),
 	p('join.basic', 'Join(Array("a", 1, True), "|")', () =>
@@ -263,15 +254,15 @@ export const probes: readonly Probe[] = [
 			s('ap'),
 			undefined,
 			undefined,
-			false,
+			0,
 			E,
 		),
 	),
 	p('filter.exclude', 'Filter(Array("apple", "berry"), "ap", False)', () =>
-		filter(vArr(arrayOf([s('apple'), s('berry')])), s('ap'), FALSE, undefined, false, E),
+		filter(vArr(arrayOf([s('apple'), s('berry')])), s('ap'), FALSE, undefined, 0, E),
 	),
 	p('filter.text', 'Filter(Array("Apple", "berry"), "ap", True, vbTextCompare)', () =>
-		filter(vArr(arrayOf([s('Apple'), s('berry')])), s('ap'), TRUE, i(1), false, E),
+		filter(vArr(arrayOf([s('Apple'), s('berry')])), s('ap'), TRUE, i(1), 0, E),
 	),
 	// StrConv
 	p('strconv.proper', 'StrConv("hello wORLD-foo bar", vbProperCase)', () =>
@@ -370,7 +361,7 @@ export const probes: readonly Probe[] = [
 	p('typename.arr', 'TypeName(Array(1))', () => typeName(vArr(arrayOf([i(1)])))),
 	p('vartype.arr', 'VarType(Array(1))', () => varType(vArr(arrayOf([i(1)])))),
 	p('vartype.split', 'VarType(Split("a"))', () =>
-		varType(split(s('a'), undefined, undefined, undefined, false, E)),
+		varType(split(s('a'), undefined, undefined, undefined, 0, E)),
 	),
 	p('typename.missing', '!v = TypeName(CVErr(448))', () => typeName(cVErr(i(448), E))),
 	// Collection

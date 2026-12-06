@@ -1,6 +1,7 @@
 // Dates to and from text under the regional settings ([MS-VBAL] 5.5.1.2.4): the default display
 // of a Date (`CStr`), and the date/time parser behind CDate, DateValue, TimeValue and IsDate.
 import { combine, dateParts, partsToSerial, DATE_MIN, DATE_MAX } from './date-serial';
+import { currentYear, DEFAULT_ENV } from './env';
 import { EN_US, type VbaLocale } from './locale';
 
 const pad = (n: number, width = 2): string => n.toString().padStart(width, '0');
@@ -178,7 +179,7 @@ function resolveTime(nums: readonly number[], pm: boolean | undefined): number |
 export function parseDate(
 	text: string,
 	loc: VbaLocale = EN_US,
-	year = new Date().getFullYear(),
+	year = currentYear(DEFAULT_ENV),
 ): number | undefined {
 	const source = text.trim();
 	if (source === '' || source.length > 64) return undefined;

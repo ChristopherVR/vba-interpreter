@@ -1,14 +1,16 @@
 // VBA.Strings, part 2 ([MS-VBAL] 6.1.2.11): searching, replacing, splitting, joining and
-// comparing. `optionText` is the calling module's `Option Compare Text`; it applies when the
-// Compare argument is omitted.
+// comparing. Each takes the Compare argument and, after it, the calling module's Option Compare
+// (`optionCompare`), which applies when Compare is omitted; text compare follows text-search.ts
+// (InStr, Replace, Split, Filter) and text-collate.ts (StrComp).
 import { VbaArray } from './array';
 import { scalar, toBool, toLng, toStr } from './coerce';
 import { strCompare } from './compare';
+import { compareArg, type CompareMode } from './compare-mode';
+import { DEFAULT_ENV, type VbaEnv } from './env';
 import { VbaRuntimeError } from './errors';
 import { checkArraySize, checkStringLength } from './limits';
-import { DEFAULT_ENV, given, type VbaEnv } from './session';
-import { compareMode, prepare } from './text-util';
-import { EMPTY_STR, NULL, VT, vArr, vInt, vLng, vStr, type Value } from './value';
+import { SearchText } from './text-search';
+import { EMPTY_STR, given, NULL, VT, vArr, vInt, vLng, vStr, type Value } from './value';
 
 const invalid = (): never => {
 	throw new VbaRuntimeError(5);
@@ -19,7 +21,14 @@ const nullUse = (): never => {
 
 function strOrNull(v: Value, env: VbaEnv): string | undefined {
 	v = scalar(v);
-	return v.vt === 1 ? undefined : toStr(v, env.locale);
+	return v.vt === 1 ? undefined : toStr(v, env);
+}
+
+/** A Start argument: a Long, Null raising 94. */
+function startArg(v: Value, env: VbaEnv): number {
+	const st = scalar(v);
+	if (st.vt === 1) nullUse();
+	return toLng(st, env);
 }
 
 /**
@@ -31,24 +40,22 @@ export function inStr(
 	s1: Value,
 	s2: Value,
 	compare?: Value,
-	optionText = false,
+	optionCompare: CompareMode = 0,
 	env: VbaEnv = DEFAULT_ENV,
 ): Value {
 	let from = 1;
 	if (given(start)) {
-		const st = scalar(start);
-		if (st.vt === 1) nullUse();
-		from = toLng(st, env.locale);
+		from = startArg(start, env);
 		if (from < 1) invalid();
 	}
-	const text = compareMode(compare, optionText, env);
+	const mode = compareArg(compare, optionCompare, env);
 	const a = strOrNull(s1, env);
 	const b = strOrNull(s2, env);
 	if (a === undefined || b === undefined) return NULL;
 	if (a === '') return vLng(0);
 	if (b === '') return vLng(from);
 	if (from > a.length) return vLng(0);
-	return vLng(prepare(a, text).indexOf(prepare(b, text), from - 1) + 1);
+	return vLng(SearchText.of(a, mode).indexOf(SearchText.of(b, mode), from - 1) + 1);
 }
 
 /** `InStrRev(s1, s2[, start[, compare]])`: searches backwards from `start` (-1 = the end). */
@@ -57,15 +64,13 @@ export function inStrRev(
 	s2: Value,
 	start?: Value,
 	compare?: Value,
-	optionText = false,
+	optionCompare: CompareMode = 0,
 	env: VbaEnv = DEFAULT_ENV,
 ): Value {
-	const text = compareMode(compare, optionText, env);
+	const mode = compareArg(compare, optionCompare, env);
 	let from = -1;
 	if (given(start)) {
-		const st = scalar(start);
-		if (st.vt === 1) nullUse();
-		from = toLng(st, env.locale);
+		from = startArg(start, env);
 		if (from === 0 || from < -1) invalid();
 	}
 	const a = strOrNull(s1, env);
@@ -74,8 +79,7 @@ export function inStrRev(
 	if (from === -1) from = a.length;
 	if (from > a.length) return vLng(0);
 	if (b === '') return vLng(from);
-	const at = prepare(a, text).lastIndexOf(prepare(b, text), from - b.length);
-	return vLng(from - b.length < 0 ? 0 : at + 1);
+	return vLng(SearchText.of(a, mode).lastIndexOf(SearchText.of(b, mode), from) + 1);
 }
 
 /** `StrComp(s1, s2[, compare])`: -1, 0 or 1; Null when either is Null. */
@@ -83,19 +87,20 @@ export function strComp(
 	s1: Value,
 	s2: Value,
 	compare?: Value,
-	optionText = false,
+	optionCompare: CompareMode = 0,
 	env: VbaEnv = DEFAULT_ENV,
 ): Value {
-	const text = compareMode(compare, optionText, env);
+	const mode = compareArg(compare, optionCompare, env);
 	const a = strOrNull(s1, env);
 	const b = strOrNull(s2, env);
 	if (a === undefined || b === undefined) return NULL;
-	return vInt(strCompare(a, b, text, env.locale));
+	return vInt(strCompare(a, b, mode));
 }
 
 /**
  * `Replace(expression, find, replace[, start[, count[, compare]]])`: the result starts at
- * `start`; `count` -1 replaces all.
+ * `start`; `count` -1 replaces all. Under text compare a match must cover whole characters
+ * (Replace("straße", "ss", "S", , , 1) is "straSe", but "s" does not split the ß).
  */
 export function replace(
 	expression: Value,
@@ -104,30 +109,30 @@ export function replace(
 	start?: Value,
 	count?: Value,
 	compare?: Value,
-	optionText = false,
+	optionCompare: CompareMode = 0,
 	env: VbaEnv = DEFAULT_ENV,
 ): Value {
-	const text = compareMode(compare, optionText, env);
+	const mode = compareArg(compare, optionCompare, env);
 	const s = strOrNull(expression, env) ?? nullUse();
 	const f = strOrNull(find, env) ?? nullUse();
 	const r = strOrNull(replacement, env) ?? nullUse();
-	const from = given(start) ? toLng(scalar(start), env.locale) : 1;
-	const max = given(count) ? toLng(scalar(count), env.locale) : -1;
+	const from = given(start) ? toLng(scalar(start), env) : 1;
+	const max = given(count) ? toLng(scalar(count), env) : -1;
 	if (from < 1 || max < -1) invalid();
 	if (from > s.length) return EMPTY_STR;
 	const source = s.slice(from - 1);
 	if (f === '' || max === 0) return vStr(source);
-	const hay = prepare(source, text);
-	const needle = prepare(f, text);
+	const hay = SearchText.of(source, mode);
+	const needle = SearchText.of(f, mode);
 	let out = '';
 	let at = 0;
 	let done = 0;
 	while (max === -1 || done < max) {
-		const hit = hay.indexOf(needle, at);
-		if (hit < 0) break;
-		out += source.slice(at, hit) + r;
+		const hit = hay.wholeMatch(needle, at);
+		if (!hit) break;
+		out += source.slice(at, hit.start) + r;
 		checkStringLength(out.length, env.limits);
-		at = hit + f.length;
+		at = hit.end;
 		done++;
 	}
 	out += source.slice(at);
@@ -138,7 +143,7 @@ export function replace(
 /** A String() array with lower bound 0. */
 function stringArray(items: readonly string[], env: VbaEnv): Value {
 	checkArraySize(items.length, 1, env.limits);
-	const a = new VbaArray(VT.String, [], { limits: env.limits });
+	const a = new VbaArray(VT.String, [], { env });
 	a.bounds = [{ lo: 0, hi: items.length - 1 }];
 	a.data = items.map((s) => (s === '' ? EMPTY_STR : vStr(s)));
 	return vArr(a);
@@ -150,26 +155,26 @@ export function split(
 	delimiter?: Value,
 	limit?: Value,
 	compare?: Value,
-	optionText = false,
+	optionCompare: CompareMode = 0,
 	env: VbaEnv = DEFAULT_ENV,
 ): Value {
-	const text = compareMode(compare, optionText, env);
+	const mode = compareArg(compare, optionCompare, env);
 	const s = strOrNull(expression, env) ?? nullUse();
 	const d = given(delimiter) ? (strOrNull(delimiter, env) ?? nullUse()) : ' ';
-	const max = given(limit) ? toLng(scalar(limit), env.locale) : -1;
+	const max = given(limit) ? toLng(scalar(limit), env) : -1;
 	if (max < -1) invalid();
 	if (s === '' || max === 0) return stringArray([], env);
 	if (d === '' || max === 1) return stringArray([s], env);
-	const hay = prepare(s, text);
-	const needle = prepare(d, text);
+	const hay = SearchText.of(s, mode);
+	const needle = SearchText.of(d, mode);
 	const parts: string[] = [];
 	let at = 0;
 	while (max === -1 || parts.length < max - 1) {
-		const hit = hay.indexOf(needle, at);
-		if (hit < 0) break;
-		parts.push(s.slice(at, hit));
+		const hit = hay.wholeMatch(needle, at);
+		if (!hit) break;
+		parts.push(s.slice(at, hit.start));
 		checkArraySize(parts.length, 1, env.limits);
-		at = hit + d.length;
+		at = hit.end;
 	}
 	parts.push(s.slice(at));
 	return stringArray(parts, env);
@@ -203,16 +208,16 @@ export function filter(
 	match: Value,
 	include?: Value,
 	compare?: Value,
-	optionText = false,
+	optionCompare: CompareMode = 0,
 	env: VbaEnv = DEFAULT_ENV,
 ): Value {
-	const text = compareMode(compare, optionText, env);
+	const mode = compareArg(compare, optionCompare, env);
 	const a = listOf(source);
-	const m = prepare(strOrNull(match, env) ?? nullUse(), text);
-	const keep = given(include) ? toBool(scalar(include), env.locale) : true;
+	const m = SearchText.of(strOrNull(match, env) ?? nullUse(), mode);
+	const keep = given(include) ? toBool(scalar(include), env) : true;
 	const items = a.values().map((item) => strOrNull(item, env) ?? nullUse());
 	return stringArray(
-		items.filter((s) => prepare(s, text).includes(m) === keep),
+		items.filter((s) => SearchText.of(s, mode).includes(m) === keep),
 		env,
 	);
 }
@@ -223,12 +228,10 @@ export function inStrB(
 	s1: Value,
 	s2: Value,
 	compare?: Value,
-	optionText = false,
+	optionCompare: CompareMode = 0,
 	env: VbaEnv = DEFAULT_ENV,
 ): Value {
-	const from = given(start)
-		? vLng(Math.floor((toLng(scalar(start), env.locale) - 1) / 2) + 1)
-		: undefined;
-	const r = inStr(from, s1, s2, compare, optionText, env);
+	const from = given(start) ? vLng(Math.floor((toLng(scalar(start), env) - 1) / 2) + 1) : undefined;
+	const r = inStr(from, s1, s2, compare, optionCompare, env);
 	return r.vt === 3 && r.v > 0 ? vLng(r.v * 2 - 1) : r;
 }

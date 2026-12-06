@@ -3,8 +3,8 @@
 // arguments raise error 5.
 import { toDbl } from './coerce';
 import { VbaRuntimeError } from './errors';
-import { DEFAULT_ENV, given, type VbaEnv } from './session';
-import { vDbl, type Value } from './value';
+import { DEFAULT_ENV, type VbaEnv } from './env';
+import { vDbl, type Value, given } from './value';
 
 const invalid = (): never => {
 	throw new VbaRuntimeError(5);
@@ -24,8 +24,8 @@ export function growth(rate: number, nper: number): number {
 	return g;
 }
 
-export const num = (v: Value, env: VbaEnv): number => toDbl(v, env.locale);
-const opt = (v: Value | undefined, env: VbaEnv): number => (given(v) ? toDbl(v, env.locale) : 0);
+export const num = (v: Value, env: VbaEnv): number => toDbl(v, env);
+const opt = (v: Value | undefined, env: VbaEnv): number => (given(v) ? toDbl(v, env) : 0);
 /** `Due`: 0 at the end of the period, anything else at the beginning. */
 const dueArg = (v: Value | undefined, env: VbaEnv): number => (opt(v, env) !== 0 ? 1 : 0);
 

@@ -3,15 +3,16 @@ import { VbaArray } from './array';
 import { bytesToStr } from './arith';
 import { scalar, toLng, toStr } from './coerce';
 import { VbaRuntimeError } from './errors';
-import { checkArraySize } from './limits';
-import { DEFAULT_ENV, type VbaEnv } from './session';
-import { ansiChar, ansiCode } from './text-util';
+import { checkArraySize, checkStringLength } from './limits';
+import { DEFAULT_ENV, type VbaEnv } from './env';
+import { ansiChar, ansiCode, ansiRoundTrip } from './ansi';
+import { toLower, toProper, toUpper } from './text-case';
 import { NULL, VT, vArr, vByte, vStr, type Value } from './value';
 
 /** A string's UTF-16LE bytes as a zero-based Byte() array (`b = s` for a Byte array). */
 export function strToBytes(s: string, env: VbaEnv = DEFAULT_ENV): Value {
 	checkArraySize(s.length * 2, 1, env.limits);
-	const a = new VbaArray(VT.Byte, [], { limits: env.limits });
+	const a = new VbaArray(VT.Byte, [], { env });
 	a.bounds = [{ lo: 0, hi: s.length * 2 - 1 }];
 	const data: Value[] = [];
 	for (let i = 0; i < s.length; i++) {
@@ -28,18 +29,6 @@ export function bytesOf(v: Value): string {
 	return bytesToStr(v.v.values().map((b) => (b as { v: number }).v));
 }
 
-const WORD_BREAK = /[\s\0]/;
-
-function properCase(s: string): string {
-	let out = '';
-	let start = true;
-	for (const ch of s) {
-		out += start ? ch.toUpperCase() : ch.toLowerCase();
-		start = WORD_BREAK.test(ch);
-	}
-	return out;
-}
-
 /**
  * `StrConv(s, conversion)`: vbUpperCase 1, vbLowerCase 2, vbProperCase 3, vbUnicode 64 (ANSI bytes
  * to text), vbFromUnicode 128 (text to ANSI bytes, two per character). The East Asian width and
@@ -48,12 +37,15 @@ function properCase(s: string): string {
 export function strConv(s: Value, conversion: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	const v = scalar(s);
 	if (v.vt === 1) return NULL;
-	const text = v.vt === 8192 ? bytesOf(v) : toStr(v, env.locale);
-	const mode = toLng(scalar(conversion), env.locale);
-	let out = text;
-	if ((mode & 3) === 1) out = out.toUpperCase();
-	else if ((mode & 3) === 2) out = out.toLowerCase();
-	else if ((mode & 3) === 3) out = properCase(out);
+	const text = v.vt === 8192 ? bytesOf(v) : toStr(v, env);
+	const mode = toLng(scalar(conversion), env);
+	// The case conversions work on the ANSI form of the text, as Office's do (StrConv("Ā", vbUpperCase)
+	// is "A"), and never change its length.
+	const caseMode = mode & 3;
+	let out = caseMode === 0 ? text : ansiRoundTrip(text);
+	if (caseMode === 1) out = toUpper(out);
+	else if (caseMode === 2) out = toLower(out);
+	else if (caseMode === 3) out = toProper(out);
 	if (mode & (4 | 8 | 16 | 32)) throw new VbaRuntimeError(5);
 	if ((mode & 64) !== 0 && (mode & 128) !== 0) throw new VbaRuntimeError(5);
 	if (mode & 128) {
@@ -71,6 +63,7 @@ export function strConv(s: Value, conversion: Value, env: VbaEnv = DEFAULT_ENV):
 			unpacked +=
 				ansiChar(u & 0xff) + (i === out.length - 1 && u >> 8 === 0 ? '' : ansiChar(u >> 8));
 		}
+		checkStringLength(unpacked.length, env.limits);
 		out = unpacked;
 	}
 	if (mode & ~(3 | 4 | 8 | 16 | 32 | 64 | 128 | 256 | 512)) throw new VbaRuntimeError(5);

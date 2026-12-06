@@ -19,12 +19,11 @@ import {
 	year,
 } from '../../datetime';
 import { isDate } from '../../information';
-import { DEFAULT_LIMITS } from '../../limits';
-import type { VbaEnv } from '../../session';
+import type { VbaEnv } from '../../env';
 import { FALSE, NULL, TRUE, VT, vBool, vDate, vDbl, vInt, vStr, type Value } from '../../value';
-import { CAPTURE_LOCALE as L, type Probe } from '../probe';
+import { CAPTURE_ENV as L, type Probe } from '../probe';
 
-const env: VbaEnv = { locale: L, limits: DEFAULT_LIMITS };
+const env: VbaEnv = L;
 const p = (id: string, vba: string, run: () => Value): Probe => ({ id, vba, run });
 const s = vStr;
 const q = (text: string): string => `"${text.replaceAll('"', '""')}"`;

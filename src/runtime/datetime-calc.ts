@@ -4,15 +4,15 @@ import { combine, dateParts, DATE_MAX, DATE_MIN, partsToSerial, serialDay } from
 import { dateArg, dayOfWeekArg } from './datetime';
 import { VbaRuntimeError } from './errors';
 import { roundEven } from './fixed';
-import { DEFAULT_ENV, given, type VbaEnv } from './session';
-import { NULL, vDate, vDbl, vInt, vLng, type Value } from './value';
+import { DEFAULT_ENV, type VbaEnv } from './env';
+import { NULL, vDate, vDbl, vInt, vLng, type Value, given } from './value';
 import { weekdayOf, weekOfYear } from './week';
 
 type Interval = 'yyyy' | 'q' | 'm' | 'y' | 'd' | 'w' | 'ww' | 'h' | 'n' | 's';
 const INTERVALS = new Set<string>(['yyyy', 'q', 'm', 'y', 'd', 'w', 'ww', 'h', 'n', 's']);
 
 function intervalArg(v: Value, env: VbaEnv): Interval {
-	const s = toStr(v, env.locale).toLowerCase();
+	const s = toStr(v, env).toLowerCase();
 	if (!INTERVALS.has(s)) throw new VbaRuntimeError(5);
 	return s as Interval;
 }
@@ -45,7 +45,7 @@ export function dateAdd(
 	env: VbaEnv = DEFAULT_ENV,
 ): Value {
 	const unit = intervalArg(interval, env);
-	const n0 = toDbl(number, env.locale);
+	const n0 = toDbl(number, env);
 	const d = dateArg(date, env);
 	if (d === undefined) return NULL;
 	if (!Number.isFinite(n0)) throw new VbaRuntimeError(6);
@@ -153,7 +153,7 @@ const weekStartOffset = (fd: number): number => fd;
 
 function weekArg(v: Value | undefined, env: VbaEnv): number {
 	if (!given(v)) return 1;
-	const n = roundEven(toDbl(v, env.locale));
+	const n = roundEven(toDbl(v, env));
 	if (n < 0 || n > 3) throw new VbaRuntimeError(5);
 	return n;
 }

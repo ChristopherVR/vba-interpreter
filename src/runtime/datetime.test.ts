@@ -4,7 +4,8 @@ import { parseDate, windowYear } from './date-text';
 import { dateAdd, dateDiff, datePart } from './datetime-calc';
 import { date, dateS, dateSerial, now, time, timer, timeS, timeSerial, weekday } from './datetime';
 import { VbaRuntimeError } from './errors';
-import { createSession, DEFAULT_ENV } from './session';
+import { DEFAULT_ENV } from './env';
+import { createSession } from './session';
 import { NULL, vDate, vDbl, vInt, vStr, type Value } from './value';
 import { weekOfYear } from './week';
 

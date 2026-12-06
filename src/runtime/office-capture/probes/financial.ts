@@ -2,13 +2,12 @@
 import { VbaArray } from '../../array';
 import { ddb, fv, ipmt, nper, pmt, ppmt, pv, sln, syd } from '../../financial';
 import { irr, mirr, npv, rate } from '../../financial-iter';
-import { DEFAULT_LIMITS } from '../../limits';
 import { round } from '../../math';
-import type { VbaEnv } from '../../session';
+import type { VbaEnv } from '../../env';
 import { NULL, VT, vArr, vBool, vDbl, vInt, vStr, type Value } from '../../value';
-import { CAPTURE_LOCALE as L, type Probe } from '../probe';
+import { CAPTURE_ENV as L, type Probe } from '../probe';
 
-const env: VbaEnv = { locale: L, limits: DEFAULT_LIMITS };
+const env: VbaEnv = L;
 const p = (id: string, vba: string, run: () => Value): Probe => ({ id, vba, run });
 /**
  * Results that Office computes with extended precision or by iteration agree with ours to about

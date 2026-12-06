@@ -2,7 +2,8 @@
 // per `Type` declaration; each value is a `Udt` whose fields are coerced to their declared types.
 import { defaultFor, type VbaArray } from './array';
 import { fixLen, letAs } from './coerce';
-import { copyValue } from './copy';
+import { copyValue, type CopySlots } from './copy';
+import { DEFAULT_ENV, type VbaEnv } from './env';
 import { VbaRuntimeError } from './errors';
 import { VT, vStr, vUdt, type Value } from './value';
 
@@ -21,9 +22,11 @@ export interface UdtField {
 export class UdtType {
 	private readonly index = new Map<string, number>();
 
+	/** @param env the regional settings field assignments coerce with. */
 	constructor(
 		readonly name: string,
 		readonly fields: readonly UdtField[],
+		readonly env: VbaEnv = DEFAULT_ENV,
 	) {
 		fields.forEach((f, i) => this.index.set(f.name.toLowerCase(), i));
 	}
@@ -51,7 +54,7 @@ function initial(f: UdtField): Value {
 	return defaultFor(f.vt);
 }
 
-export class Udt {
+export class Udt implements CopySlots {
 	constructor(
 		readonly type: UdtType,
 		readonly values: Value[],
@@ -65,15 +68,45 @@ export class Udt {
 	set(field: string, value: Value): void {
 		const i = this.type.fieldIndex(field);
 		const f = this.type.fields[i] as UdtField;
-		this.values[i] = coerceField(f, value);
+		this.values[i] = coerceField(f, this.values[i] as Value, value, this.type.env);
 	}
 
+	/** A deep copy (array and UDT fields are copied too). */
 	copy(): Udt {
-		return new Udt(this.type, this.values.map(copyValue));
+		return (copyValue({ vt: 36, v: this }) as { v: Udt }).v;
+	}
+
+	/** A copy sharing the field values (copy.ts copies the nested ones). */
+	shallowCopy(): Udt {
+		return new Udt(this.type, this.values.slice());
+	}
+
+	get slots(): Value[] {
+		return this.values;
 	}
 }
 
-function coerceField(f: UdtField, value: Value): Value {
+/**
+ * An array field takes a whole array of its element type; a fixed-size field (`a(1 To 3) As Long`)
+ * keeps its shape, so only an array of the same type and bounds replaces its elements.
+ */
+function arrayField(current: Value, value: Value): Value {
+	if (value.vt !== 8192) throw new VbaRuntimeError(13);
+	if (current.vt !== 8192) return copyValue(value);
+	const now = current.v;
+	const next = value.v;
+	if (now.elemVt !== VT.Variant && next.elemVt !== now.elemVt) throw new VbaRuntimeError(13);
+	if (!now.fixed) return { vt: 8192, v: next.copy(true) };
+	const sameShape =
+		now.rank === next.rank &&
+		now.bounds.every((b, i) => b.lo === next.bounds[i]?.lo && b.hi === next.bounds[i]?.hi);
+	if (!sameShape) throw new VbaRuntimeError(13);
+	const out = now.shallowCopy();
+	out.data = next.copy().data;
+	return { vt: 8192, v: out };
+}
+
+function coerceField(f: UdtField, current: Value, value: Value, env: VbaEnv): Value {
 	switch (f.vt) {
 		case VT.Variant:
 			return copyValue(value);
@@ -84,17 +117,19 @@ function coerceField(f: UdtField, value: Value): Value {
 			if (value.vt !== 36 || (f.type && value.v.type !== f.type)) throw new VbaRuntimeError(13);
 			return copyValue(value);
 		case VT.Array:
-			if (value.vt !== 8192) throw new VbaRuntimeError(13);
-			return copyValue(value);
+			return arrayField(current, value);
 		case VT.String: {
-			const s = letAs(VT.String, value);
+			const s = letAs(VT.String, value, env);
 			return f.fixedLength === undefined || s.vt !== 8 ? s : vStr(fixLen(s.v, f.fixedLength));
 		}
 		default:
-			return letAs(f.vt, value);
+			return letAs(f.vt, value, env);
 	}
 }
 
 /** Declares a UDT: `defineUdt('Point', [{ name: 'X', vt: VT.Long }, ...])`. */
-export const defineUdt = (name: string, fields: readonly UdtField[]): UdtType =>
-	new UdtType(name, fields);
+export const defineUdt = (
+	name: string,
+	fields: readonly UdtField[],
+	env: VbaEnv = DEFAULT_ENV,
+): UdtType => new UdtType(name, fields, env);
