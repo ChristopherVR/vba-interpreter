@@ -152,4 +152,24 @@ describe('review behaviours', () => {
 		await p.run('Main');
 		expect(lines).toEqual(['', ' 42 ']);
 	});
+	it('evaluates an index only after its base has settled', async () => {
+		const host = hostClass<null>({
+			name: 'Host',
+			members: { Slow: { get: () => new Promise<Value>((r) => setTimeout(() => r(vLng(1)), 1)) } },
+		})(null);
+		const lines: string[] = [];
+		const p = createInterpreter({
+			modules: [
+				mod(
+					'Module1',
+					'standard',
+					'Function GetArr() As Long()\n  Dim a(1) As Long, t\n  t = Host.Slow\n  Debug.Print "base"\n  GetArr = a\nEnd Function\nSub Main()\n  On Error Resume Next\n  Debug.Print GetArr()(1 / 0)\n  Debug.Print Err.Number\nEnd Sub\n',
+				),
+			],
+			globals: { Host: host },
+			session: { debug: { print: (l) => lines.push(l) } },
+		});
+		expect(await p.run('Main')).toMatchObject({ status: 'completed' });
+		expect(lines).toEqual(['base', ' 11 ']);
+	});
 });

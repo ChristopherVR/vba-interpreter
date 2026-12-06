@@ -91,8 +91,13 @@ export class LimitGuard implements WorkMeter {
 		if (this.cancel.signal?.aborted || this.cancel.isCancelled?.()) throw cancelled();
 	}
 
-	/** Waits for a host's Promise, racing the run's cancel and time limit. */
+	/**
+	 * Waits for a host's Promise, racing the run's cancel and time limit. `pending` is handled
+	 * before the checks, so when one of them throws its later rejection is not reported as
+	 * unhandled (the run is over and its outcome is the check's).
+	 */
 	wait<T>(pending: Promise<T>): Promise<T> {
+		pending.catch(() => undefined);
 		this.checkCancel();
 		if (this.now() > this.deadline) throw limitHit(this.limits);
 		return Promise.race([pending, this.aborted()]);

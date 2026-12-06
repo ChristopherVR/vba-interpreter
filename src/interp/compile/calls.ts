@@ -139,9 +139,12 @@ function indexCall(
 		const only = parts[0] as Part<Value>;
 		return (f) => {
 			const a = base(f);
+			// The index is evaluated only once the base has settled: never two host calls at once,
+			// and a failing index never leaves the base's Promise unhandled.
+			if (a instanceof Promise)
+				return a.then((av) => andThen(only(f), (iv) => indexValue(av, [iv], [], f)));
 			const i = only(f);
-			if (a instanceof Promise || i instanceof Promise)
-				return Promise.all([a, i]).then(([av, iv]) => indexValue(av, [iv], [], f));
+			if (i instanceof Promise) return i.then((iv) => indexValue(a, [iv], [], f));
 			if (a.vt === 8192 && (i.vt === 2 || i.vt === 3)) return a.v.get([i.v]);
 			if (a.vt === 8192) {
 				const s = scalarOf(i);
