@@ -10,7 +10,7 @@ import {
 import { ModuleDeclarer } from '../declare';
 import { DiagnosticSink } from '../diagnostics';
 import { BoundModule } from '../module';
-import { BindingTable, BoundProgram } from '../program';
+import { BindingTable, BoundProgram, readMayCall } from '../program';
 import type { BoundProcedure } from '../procedure';
 import { ProcedureScope, ProjectScope, ScopeChain, type HostNames } from '../scope';
 import { IdSource, type ConstSymbol } from '../symbols';
@@ -172,15 +172,12 @@ function connectHandlers(m: BoundModule, sink: DiagnosticSink): void {
  * default member of each class-typed operand it reads that way joins its callees.
  */
 function summarizeImplicitCalls(ctx: BindContext, p: BoundProcedure): void {
-	const model = { types: ctx.table.types, objectUses: ctx.table.objectUses };
 	for (const e of ctx.reads) {
-		if (model.objectUses.has(e)) continue;
-		const t = model.types.get(e);
-		if (t && t.kind !== 'variant' && t.kind !== 'object') continue;
+		if (!readMayCall(ctx.table, e)) continue;
 		p.facts.implicitCalls = true;
+		const t = ctx.table.types.get(e);
 		if (t?.kind !== 'object' || !t.classModule) continue;
-		const m = ctx.scope.project.module(t.classModule);
-		const d = m?.defaultMember;
+		const d = ctx.scope.project.module(t.classModule)?.defaultMember;
 		const proc = d ? (d.reader ?? d.method ?? d.any) : null;
 		if (proc) p.facts.callees.add(proc);
 	}

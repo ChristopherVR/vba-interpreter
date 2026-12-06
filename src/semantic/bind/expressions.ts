@@ -60,7 +60,10 @@ export class ExpressionBinder {
 			if (node.kind === 'CallOrIndex' && inv?.kind !== 'index' && inv?.kind !== 'dynamic')
 				return this.sharedWrite();
 			// `v(1) = 5` on a Variant holding an object Lets the object's default member.
-			if (node.kind === 'CallOrIndex' && inv?.kind === 'dynamic') this.sharedWrite();
+			if (node.kind === 'CallOrIndex' && inv?.kind === 'dynamic') {
+				this.sharedWrite();
+				this.defaultLet(null);
+			}
 			if (node.kind === 'MemberAccess' && node.object === null) return this.sharedWrite();
 			node = node.kind === 'CallOrIndex' ? node.target : (node.object as Expression);
 			part = true;
@@ -82,6 +85,7 @@ export class ExpressionBinder {
 			(how === 'let' && !part && b.symbol.type.kind === 'object')
 		)
 			this.sharedWrite();
+		if (how === 'let' && !part && b.symbol.type.kind === 'object') this.defaultLet(b.symbol.type);
 		const u = b.symbol.usage;
 		if (part) u.partWritten = true;
 		else if (how === 'let') u.letWritten = true;
@@ -90,6 +94,20 @@ export class ExpressionBinder {
 		else if (how === 'redim') u.redimmed = true;
 		else if (how === 'string') u.stringStatement = true;
 		else u.passedByRef = true;
+	}
+
+	/**
+	 * A Let that assigns an object's default member runs code implicitly: the procedure gets
+	 * `implicitCalls`, and a class's default Property Let joins its callees.
+	 */
+	private defaultLet(type: StaticType | null): void {
+		const p = this.ctx.procedure;
+		if (!p) return;
+		p.facts.implicitCalls = true;
+		if (type?.kind !== 'object' || !type.classModule) return;
+		const d = this.ctx.scope.project.module(type.classModule)?.defaultMember;
+		const proc = d ? (d.let ?? d.set) : null;
+		if (proc) p.facts.callees.add(proc);
 	}
 
 	/** Records that the procedure writes storage another activation can see. */

@@ -5,7 +5,8 @@
 //   lang       syntax: lexer, parser, AST
 //   runtime    values, operators, library, host object protocol (knows no syntax)
 //   semantic   binding of the AST: symbols, scopes, types, call sites (knows no values)
-//   exec       the executor contract (types over lang and runtime)
+//   exec       the executor contract and the pieces every executor shares (guard, outcomes,
+//              compile gate) over lang, runtime and semantic
 //   interp     the tree-walking executor
 //   conformance  the corpus runner (a test helper over the contract)
 //   index.ts   the package root (the interpreter and the contract)
@@ -19,7 +20,7 @@ const ALLOWED = {
 	lang: ['lang'],
 	runtime: ['runtime'],
 	semantic: ['semantic', 'lang'],
-	exec: ['exec', 'lang', 'runtime'],
+	exec: ['exec', 'lang', 'runtime', 'semantic'],
 	interp: ['interp', 'exec', 'semantic', 'runtime', 'lang'],
 	conformance: ['conformance', 'exec', 'runtime'],
 	'index.ts': ['interp', 'exec'],

@@ -133,8 +133,12 @@ export class LimitGuard implements WorkMeter {
 		return this.steps + (this.interval - this.untilCheck);
 	}
 
-	/** Enters a procedure: error 28 (Out of stack space) past the call depth limit, as VBA. */
+	/**
+	 * Enters a procedure: error 28 (Out of stack space) past the call depth limit, as VBA. An
+	 * aborted signal is seen here too (reading it is cheap); `isCancelled` waits for the next check.
+	 */
 	enter(): void {
+		if (this.cancel.signal?.aborted) throw cancelled();
 		if (++this.depth > this.limits.maxCallDepth) {
 			this.depth--;
 			throw new VbaRuntimeError(28);

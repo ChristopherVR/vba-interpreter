@@ -15,7 +15,7 @@ import type { Binding, LibraryConstant } from '../../semantic/index';
 import type { Frame } from '../frame';
 import { member, objectOf } from '../objects/members';
 import { procedureCall } from './calls';
-import { TempCell } from '../storage';
+import { AutoNewCell, TempCell } from '../storage';
 import type { Access, Compiler, Eval } from './types';
 import { variableRef } from './variables';
 
@@ -45,6 +45,13 @@ export function bindingValue(
 		case 'implicit':
 		case 'result': {
 			const ref = variableRef(x.ctx, b.symbol);
+			if (b.symbol.kind === 'variable' && b.symbol.isNew && b.symbol.bounds === null)
+				// `Dim o As New C`: the first use creates the object, waiting for an asynchronous
+				// Class_Initialize when there is one.
+				return (f) => {
+					const cell = ref(f);
+					return cell instanceof AutoNewCell ? cell.ensure(f.run) : cell.get();
+				};
 			return (f) => ref(f).get();
 		}
 		case 'const': {

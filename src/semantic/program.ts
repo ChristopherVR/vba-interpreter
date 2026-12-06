@@ -19,6 +19,21 @@ export class BindingTable {
 	readonly objectUses = new Set<Expression>();
 }
 
+/**
+ * `BoundProgram.mayCallDefault` over the side tables: a Variant or Object value read for its value,
+ * unless it is passed on as an object, is an operator's result, or is the result of a library
+ * function that never returns an object (`Len(s)`, `Mid(s, 2)`).
+ */
+export function readMayCall(table: BindingTable, e: Expression): boolean {
+	// An operator's result is never an object (its operands are reads of their own).
+	if (e.kind === 'Binary' || e.kind === 'Unary' || e.kind === 'TypeOf') return false;
+	if (table.objectUses.has(e)) return false;
+	const t = table.types.get(e);
+	if (t !== undefined && t.kind !== 'variant' && t.kind !== 'object') return false;
+	const inv = table.invocations.get(e);
+	return !(inv?.kind === 'library' && !inv.entry.mayReturnObject);
+}
+
 export class BoundProgram {
 	private readonly byName = new Map<string, BoundModule>();
 
@@ -42,9 +57,7 @@ export class BoundProgram {
 	 * call anything.
 	 */
 	mayCallDefault(e: Expression): boolean {
-		if (this.table.objectUses.has(e)) return false;
-		const t = this.table.types.get(e);
-		return t === undefined || t.kind === 'variant' || t.kind === 'object';
+		return readMayCall(this.table, e);
 	}
 
 	/** What a `Name`, `Me`, `MemberAccess`, `DictionaryAccess` or `CallOrIndex` refers to. */

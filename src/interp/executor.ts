@@ -7,7 +7,7 @@ import type { MaybePromise } from './async';
 import { nextOf } from './error-handler';
 import type { Frame } from './frame';
 import type { RunContext } from './run-context';
-import { isTrappable } from '../exec/index';
+import { MAX_STACK_FRAMES, isTrappable } from '../exec/outcome';
 
 /** Adds this frame to the call stack of an error that leaves it. */
 function note(f: Frame, e: unknown, pc: number): void {
@@ -18,6 +18,7 @@ function note(f: Frame, e: unknown, pc: number): void {
 		stack = [];
 		f.run.stacks.set(e, stack);
 	}
+	if (stack.length >= MAX_STACK_FRAMES) return;
 	stack.push({
 		module: f.code.bound.module.name,
 		procedure: f.code.bound.name,

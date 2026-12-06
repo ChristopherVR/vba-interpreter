@@ -94,4 +94,31 @@ describe('implicit calls', () => {
 		]);
 		expect(proc(p, 'F').facts.implicitCalls).toBe(false);
 	});
+
+	it('does not count the result of a library function that never returns an object', () => {
+		const p = bindProgram([
+			std('Module1', 'Function F(ByVal s As String) As Boolean\n  F = Len(s) > 3\nEnd Function\n'),
+		]);
+		expect(proc(p, 'F').facts.implicitCalls).toBe(false);
+	});
+
+	it('counts a default-member Let, with the class default Let as a callee', () => {
+		const withLet = cls(
+			'C2',
+			'Public Property Get Value() As Long\nAttribute Value.VB_UserMemId = 0\nEnd Property\nPublic Property Let Value(ByVal x As Long)\nAttribute Value.VB_UserMemId = 0\nEnd Property\n',
+		);
+		const p = bindProgram([
+			std(
+				'Module1',
+				'Sub P(ByVal o As Object)\n  o = 3\nEnd Sub\nSub Q(ByVal c As C2)\n  c = 3\nEnd Sub\n',
+			),
+			withLet,
+		]);
+		expect(proc(p, 'Module1.P').facts.implicitCalls).toBe(true);
+		const q = proc(p, 'Module1.Q').facts;
+		expect(q.implicitCalls).toBe(true);
+		expect([...q.callees].map((c) => `${c.qualifiedName} ${c.kind}`)).toContain(
+			'C2.Value PropertyLet',
+		);
+	});
 });

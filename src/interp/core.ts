@@ -43,7 +43,7 @@ import { defaultInterface, release, retain } from './objects/lifetime';
 import { debugObject, errObject } from './objects/library-objects';
 import { RunContext, type Terminable } from './run-context';
 import { RunScheduler } from './scheduler';
-import type { CompileGate } from './compile-gate';
+import type { CompileGate } from '../exec/compile-gate';
 import { VbaCompileError } from '../exec/outcome';
 import type { HostScope, Services } from './services';
 import { ArrayCell, ElementRef, TempCell, VariantCell } from './storage';

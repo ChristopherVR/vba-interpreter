@@ -22,6 +22,8 @@ import {
 	type VObj,
 } from '../runtime/index';
 import { defaultInterface, escape, release, retain } from './objects/lifetime';
+import type { MaybePromise } from './async';
+import type { RunContext } from './run-context';
 
 /** A Variant variable. Holds any value; object references are counted. */
 export class VariantCell implements Ref {
@@ -98,8 +100,20 @@ export class AutoNewCell extends ObjectCell {
 	constructor(
 		private readonly create: () => Value,
 		cast?: (v: Value) => Value,
+		/** Creates the object, waiting for an asynchronous Class_Initialize (compiled reads). */
+		private readonly createLater?: (run: RunContext) => MaybePromise<Value>,
 	) {
 		super(cast);
+	}
+	/** The object, created first when Nothing; a Promise only for an asynchronous Class_Initialize. */
+	ensure(run: RunContext): MaybePromise<Value> {
+		if (this.value.v !== null || !this.createLater) return this.get();
+		const r = this.createLater(run);
+		const keep = (v: Value): Value => {
+			if (this.value.v === null) this.set(v);
+			return this.value;
+		};
+		return r instanceof Promise ? r.then(keep) : keep(r);
 	}
 	override get(): Value {
 		if (this.value.v === null) this.set(this.create());

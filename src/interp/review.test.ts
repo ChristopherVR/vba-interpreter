@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { VbaSourceModule } from '../exec/index';
 import { createInterpreter } from './program';
+import { hostClass, vLng, type Value } from '../runtime/index';
 
 const mod = (name: string, kind: VbaSourceModule['kind'], source: string): VbaSourceModule => ({
 	name,
@@ -103,5 +104,27 @@ describe('review behaviours', () => {
 			),
 		]);
 		expect(lines).toEqual(['added', 'bye', 'removed']);
+	});
+
+	it('waits for an asynchronous Class_Initialize of a Dim As New variable', async () => {
+		const host = hostClass<null>({
+			name: 'Host',
+			members: { Slow: { get: () => new Promise<Value>((r) => setTimeout(() => r(vLng(7)), 1)) } },
+		})(null);
+		const lines: string[] = [];
+		const p = createInterpreter({
+			modules: [
+				mod(
+					'C1',
+					'class',
+					'Public N As Long\nPrivate Sub Class_Initialize()\n  N = Host.Slow\nEnd Sub\n',
+				),
+				mod('Module1', 'standard', 'Sub Main()\n  Dim o As New C1\n  Debug.Print o.N\nEnd Sub\n'),
+			],
+			globals: { Host: host },
+			session: { debug: { print: (l) => lines.push(l) } },
+		});
+		expect(await p.run('Main')).toMatchObject({ status: 'completed' });
+		expect(lines).toEqual([' 7 ']);
 	});
 });

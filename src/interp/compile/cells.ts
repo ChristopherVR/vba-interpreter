@@ -17,6 +17,7 @@ import {
 	newArray,
 } from '../storage';
 import type { ConstEvaluator } from './const-eval';
+import type { RunContext } from '../run-context';
 
 /** The element `VarType` of arrays of a static type. */
 export function elementVt(t: StaticType): number {
@@ -62,7 +63,8 @@ export class CellFactories {
 			case 'object': {
 				const cast = this.services.castObject(type);
 				if (options.isNew) {
-					return () => new AutoNewCell(this.creator(type), cast);
+					const later = (run: RunContext) => this.services.createObject(type, run);
+					return () => new AutoNewCell(this.creator(type), cast, later);
 				}
 				return () => new ObjectCell(cast);
 			}

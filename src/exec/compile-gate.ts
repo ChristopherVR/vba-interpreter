@@ -1,7 +1,7 @@
 // Which procedures can run: VBA compiles a module when one of its procedures is first used, so a
 // compile error blocks the procedures of its module and every procedure that calls into it, and
 // nothing else.
-import type { VbaProgramDiagnostic } from '../exec/contract';
+import type { VbaProgramDiagnostic } from './contract';
 import type { BoundModule, BoundProcedure, BoundProgram } from '../semantic/index';
 
 export class CompileGate {

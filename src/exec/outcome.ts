@@ -61,8 +61,11 @@ export function outcomeOf(e: unknown, facts: RunFacts): VbaRunResult {
 	return runtimeFailure(err, facts);
 }
 
+/** At most this many procedures are listed in an error's stack (the innermost ones). */
+export const MAX_STACK_FRAMES = 64;
+
 function runtimeFailure(err: VbaRuntimeError, facts: RunFacts): VbaRunResult {
-	const stack = facts.stack ?? [];
+	const stack = (facts.stack ?? []).slice(0, MAX_STACK_FRAMES);
 	const at = stack[0];
 	const error: VbaRunError = {
 		number: err.number,

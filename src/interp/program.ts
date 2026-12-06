@@ -15,7 +15,7 @@ import { compileFailure, notRun } from '../exec/outcome';
 import { listProcedures } from '../lang/index';
 import { createSession, type Ref, type Value } from '../runtime/index';
 import { bindProgram, type BoundProcedure, type BoundProgram } from '../semantic/index';
-import { CompileGate } from './compile-gate';
+import { CompileGate } from '../exec/compile-gate';
 import { InterpreterCore } from './core';
 import type { RunContext } from './run-context';
 import type { RunScheduler } from './scheduler';

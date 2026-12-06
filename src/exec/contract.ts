@@ -39,8 +39,11 @@ export interface VbaSessionOptions {
 }
 
 /**
- * Execution bounds on top of the runtime's allocation limits (`maxCallDepth` is the runtime's).
- * Every run (and every host callback, see `VbaProgram`) gets the whole budget.
+ * Execution bounds on top of the runtime's allocation limits. Every run (and every host callback,
+ * see `VbaProgram`) gets the whole budget. `maxCallDepth` (error 28 beyond it) defaults to 1000
+ * here, under the runtime's 2000: an interpreter frame takes several JavaScript frames, and Node's
+ * default stack holds about 900 of them. An executor also reports a JavaScript stack overflow as
+ * error 28, so a deep recursion on a small stack ends the same way, only earlier.
  */
 export interface VbaExecLimits extends VbaLimits {
 	/** Most statements (and loop iterations) one run may execute. */
@@ -54,6 +57,7 @@ export interface VbaExecLimits extends VbaLimits {
 
 export const DEFAULT_EXEC_LIMITS: VbaExecLimits = Object.freeze({
 	...DEFAULT_LIMITS,
+	maxCallDepth: 1_000,
 	maxSteps: 50_000_000,
 	maxMillis: 30_000,
 });
@@ -137,7 +141,7 @@ export interface VbaRunError {
 	readonly procedure?: string;
 	readonly line?: number;
 	readonly column?: number;
-	/** The procedures the error left, innermost first (empty for a compile error). */
+	/** The procedures the error left, innermost first, at most 64 (empty for a compile error). */
 	readonly stack?: readonly VbaStackFrame[];
 }
 
