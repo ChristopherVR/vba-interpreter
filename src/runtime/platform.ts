@@ -1,0 +1,110 @@
+// What a program may reach outside its own memory: files, environment variables, the clock and the
+// objects `CreateObject` can make. A host passes a `VbaPlatform` to the session; every capability it
+// leaves out stays refused with the error VBA gives when the feature is unavailable (445 for file
+// statements, 429 for objects nobody registered). The runtime never reaches Node's or the
+// browser's APIs itself: `vba-interpreter/node` and `vba-interpreter/browser` build platforms.
+import type { MaybePromise, VbaObject } from './host';
+import type { VbaSession } from './session';
+
+/**
+ * A path inside a platform's file system: the names under its root, in order, already checked by
+ * the runtime (no `..`, no drive, no device names, no stream names, no wildcards). `[]` is the root.
+ */
+export type VbaFilePath = readonly string[];
+
+/** What `stat` reports about a file or folder. */
+export interface VbaFileStat {
+	readonly kind: 'file' | 'directory';
+	/** Bytes (0 for a folder). */
+	readonly size: number;
+	/** The last change, read back by `FileDateTime` in the session's time zone. */
+	readonly modified: Date;
+	readonly readOnly?: boolean;
+	readonly hidden?: boolean;
+}
+
+/** One entry of a folder listing. */
+export interface VbaDirEntry extends VbaFileStat {
+	/** The name as stored (its case kept). */
+	readonly name: string;
+}
+
+/** Limits a file system puts on what a program may hold or write. */
+export interface VbaFileLimits {
+	/** Largest file a program may open or write, in bytes (default 16 MiB). */
+	readonly maxFileBytes: number;
+	/** Most files open at once (default 64; VBA itself allows 511). */
+	readonly maxOpenFiles: number;
+}
+
+export const DEFAULT_FILE_LIMITS: VbaFileLimits = Object.freeze({
+	maxFileBytes: 16 * 1024 * 1024,
+	maxOpenFiles: 64,
+});
+
+/**
+ * A file system as the runtime uses it: whole-file reads and writes plus folder operations. The
+ * runtime keeps an open file's bytes in memory and writes them back on `Close`, at the end of a
+ * run and on `Reset`/`End`, so every statement between is synchronous; only these calls may wait.
+ *
+ * Methods fail with `VbaRuntimeError`s carrying VBA's file error numbers: 53 file not found, 76
+ * path not found, 58 file already exists, 70 permission denied, 75 path/file access error, 61
+ * disk full. Paths arrive checked (see {@link VbaFilePath}); an implementation confines them under
+ * its root and must not follow links out of it.
+ */
+export interface VbaFileSystem {
+	/** False: every write, delete, rename and new folder fails with error 70 (Permission denied). */
+	readonly writable: boolean;
+	/** The drive letter paths are shown with (`C:\data\a.txt`); default `C`. */
+	readonly drive?: string;
+	readonly limits?: Partial<VbaFileLimits>;
+	/** The file or folder at `path`, or null when there is none. */
+	stat(path: VbaFilePath): MaybePromise<VbaFileStat | null>;
+	/** A file's bytes. */
+	read(path: VbaFilePath): MaybePromise<Uint8Array>;
+	/** Creates or replaces a file; its folder must exist (error 76). */
+	write(path: VbaFilePath, data: Uint8Array): MaybePromise<void>;
+	/** A folder's entries, in the order `Dir` returns them. */
+	list(path: VbaFilePath): MaybePromise<readonly VbaDirEntry[]>;
+	/** Deletes a file. */
+	remove(path: VbaFilePath): MaybePromise<void>;
+	makeDirectory(path: VbaFilePath): MaybePromise<void>;
+	/** Deletes an empty folder (error 75 when it is not empty). */
+	removeDirectory(path: VbaFilePath): MaybePromise<void>;
+	/** Moves a file or folder; the target must not exist (error 58). */
+	rename(from: VbaFilePath, to: VbaFilePath): MaybePromise<void>;
+	/** `SetAttr`: sets the read-only and hidden flags; absent means error 75. */
+	setAttributes?(
+		path: VbaFilePath,
+		attributes: { readOnly: boolean; hidden: boolean },
+	): MaybePromise<void>;
+}
+
+/** Makes the object `CreateObject("ProgId")` returns. Synchronous; its members may wait. */
+export type VbaObjectFactory = (session: VbaSession) => VbaObject;
+
+/**
+ * The capabilities a program runs with. Every field is optional and opt-in: an empty platform is
+ * the sandbox (no files, no environment variables, the machine clock, only the built-in objects).
+ */
+export interface VbaPlatform {
+	/** A name for diagnostics (`'sandbox'`, `'node'`, `'browser'`, a host's own). */
+	readonly name: string;
+	/** Files for `Open`, `Dir`, `Kill`, `FileSystemObject` and the rest; absent: error 445. */
+	readonly files?: VbaFileSystem;
+	/** `Environ(name)`; absent: every variable reads as "". */
+	readonly environ?: (name: string) => string | undefined;
+	/** The current instant for Now, Date, Time, Timer and Randomize; absent: the machine clock. */
+	readonly clock?: () => Date;
+	/**
+	 * Extra classes for `CreateObject`, by ProgID (case-insensitive). They come before the
+	 * built-in `Scripting.Dictionary`, `VBScript.RegExp` and `Scripting.FileSystemObject`. Any
+	 * other ProgID raises 429: there is no COM.
+	 */
+	readonly objects?: Readonly<Record<string, VbaObjectFactory>>;
+	/** `GetObject(path, class)`; absent: error 429. */
+	readonly getObject?: (path: string, progId: string) => MaybePromise<VbaObject>;
+}
+
+/** The sandbox: no capability at all. */
+export const SANDBOX_PLATFORM: VbaPlatform = Object.freeze({ name: 'sandbox' });

@@ -63,7 +63,9 @@ describe('Interaction', () => {
 
 	it('names what the sandbox cannot do', async () => {
 		expect(failure(() => shell())).toBe('445 Shell is not supported in this environment');
-		expect(failure(() => createObject(vStr('Scripting.FileSystemObject')))).toMatch(/^429 /);
+		expect(failure(() => createObject(createSession(), vStr('Excel.Application')))).toMatch(
+			/^429 /,
+		);
 		expect(failure(() => kill())).toBe('445 Kill is not supported in this environment');
 		expect(failure(() => curDir())).toMatch(/^445 /);
 		expect(failure(() => openFile())).toMatch(/^445 Open/);

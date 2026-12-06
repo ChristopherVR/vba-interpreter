@@ -170,12 +170,13 @@ const INTERACTION: LibraryFunction[] = [
 	fn('Shell', 'shell', 'pure', 'PathName WindowStyle', { required: 1 }),
 	fn('SendKeys', 'sendKeys', 'pure', 'String Wait', { required: 1, statement: true }),
 	fn('AppActivate', 'appActivate', 'pure', 'Title Wait', { required: 1, statement: true }),
-	fn('CreateObject', 'createObject', 'env', 'Class ServerName', {
+	fn('CreateObject', 'createObject', 'session', 'Class ServerName', {
 		required: 1,
 		mayReturnObject: true,
 	}),
-	fn('GetObject', 'getObject', 'pure', 'PathName Class', {
+	fn('GetObject', 'getObject', 'session', 'PathName Class', {
 		required: 0,
+		async: true,
 		mayReturnObject: true,
 	}),
 	fn('GetSetting', 'getSetting', 'pure', 'AppName Section Key Default', { required: 3 }),

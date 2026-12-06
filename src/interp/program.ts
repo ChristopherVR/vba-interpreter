@@ -51,6 +51,7 @@ class Interpreter implements VbaProgram {
 			...(s.environ ? { environ: s.environ } : {}),
 			...(s.clock ? { clock: s.clock } : {}),
 			...(s.projectName ? { projectName: s.projectName } : {}),
+			...(s.platform ? { platform: s.platform } : {}),
 		});
 		this.core = new InterpreterCore(
 			this.bound,
