@@ -1,0 +1,17 @@
+{
+    "output":  [
+                   "-2 -5 -1 1 -0.5",
+                   "Integer:-2 Integer:0 Double:0.5 String:True",
+                   "True -1",
+                   "True",
+                   "True",
+                   "False",
+                   "-1",
+                   "False True True True False",
+                   "string yes to Boolean 13",
+                   "Boolean:True Integer:3 Integer:6"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

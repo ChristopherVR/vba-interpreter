@@ -1,0 +1,18 @@
+{
+    "output":  [
+                   "level1 start",
+                   " level2 start",
+                   "  level3 start",
+                   "caught 1001 from Level3",
+                   " level2 start",
+                   "  level3 start",
+                   " own handler took 1001",
+                   "Err after callee handled it 0",
+                   " level2 start",
+                   "  level3 start",
+                   "top handler 1001 deep failure"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

@@ -1,0 +1,11 @@
+{
+    "output":  [
+                   "handlers that ran 2",
+                   "a:hello; b:hello;",
+                   "after a unsubscribes 1",
+                   "a:hello; b:hello;b:again;"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

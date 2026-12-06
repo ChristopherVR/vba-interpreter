@@ -1,0 +1,10 @@
+{
+    "output":  [
+                   "global config(global)",
+                   "local global",
+                   "factory False"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

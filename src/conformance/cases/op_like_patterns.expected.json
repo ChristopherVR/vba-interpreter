@@ -1,0 +1,15 @@
+{
+    "output":  [
+                   "True True False True False",
+                   "True False False True",
+                   "True False True True False",
+                   "True True True False True",
+                   "True True True False",
+                   "True True False True",
+                   "True False True True",
+                   "unclosed bracket 93"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

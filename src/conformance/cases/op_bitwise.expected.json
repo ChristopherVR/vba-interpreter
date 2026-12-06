@@ -1,0 +1,15 @@
+{
+    "output":  [
+                   "8 14 6 -1 -6 0",
+                   "Byte:8 Byte:250 Long:3 Long:2",
+                   "Boolean:True Integer:1 Boolean:True Boolean:False",
+                   "240 -32767 65280",
+                   "True False True",
+                   "255 6 Long:65535",
+                   "5 True False",
+                   "1"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

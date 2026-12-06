@@ -1,0 +1,16 @@
+{
+    "output":  [
+                   "1=I 4=IV 9=IX 14=XIV 40=XL 90=XC 400=CD 1994=MCMXCIV 2024=MMXXIV 3999=MMMCMXCIX",
+                   "XII -\u003e 12",
+                   "mcmxc -\u003e 1990",
+                   "IIII -\u003e invalid: not canonical: IIII",
+                   "IC -\u003e invalid: not canonical: IC",
+                   "XXIV -\u003e 24",
+                   "ABC -\u003e invalid: bad digit A",
+                   "sum of valid 2026 MMXXVI",
+                   "zero 5 ToRoman"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

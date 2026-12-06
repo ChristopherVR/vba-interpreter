@@ -7,7 +7,7 @@
 // True, "ß" Like "?s" is False), as observed in Office.
 import { scalar, toStr } from './coerce';
 import type { CompareMode } from './compare-mode';
-import { DEFAULT_ENV, type VbaEnv } from './env';
+import { DEFAULT_ENV, chargeWork, type VbaEnv } from './env';
 import { VbaRuntimeError } from './errors';
 import {
 	charge,
@@ -166,5 +166,8 @@ export function like(
 	a = scalar(a);
 	b = scalar(b);
 	if (a.vt === 1 || b.vt === 1) return NULL;
-	return vBool(likeMatch(toStr(a, env), toStr(b, env), compare, env));
+	const text = toStr(a, env);
+	const pattern = toStr(b, env);
+	chargeWork(env, text.length * Math.max(1, pattern.length >> 4));
+	return vBool(likeMatch(text, pattern, compare, env));
 }

@@ -1,0 +1,13 @@
+{
+    "output":  [
+                   "False False True True",
+                   "False False True",
+                   "0 3",
+                   "1 0 0",
+                   "xAxA xxxx",
+                   "True True True"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

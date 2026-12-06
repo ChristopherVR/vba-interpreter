@@ -1,0 +1,11 @@
+{
+    "output":  [
+                   "(3,4)",
+                   "(30,4) (0,0)",
+                   "clone (100,0)",
+                   "original (1,0)"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

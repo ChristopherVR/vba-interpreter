@@ -1,0 +1,12 @@
+{
+    "output":  [
+                   "hello 42 1.5 True",
+                   "Integer:1 Long:70000 Double:2.5 String:x Date:2024-01-02",
+                   "Empty Null Nothing",
+                   "[10,20,30] Variant():[1,b]",
+                   ""
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

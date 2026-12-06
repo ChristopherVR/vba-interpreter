@@ -1,0 +1,13 @@
+{
+    "output":  [
+                   "array element 105",
+                   "udt fields 101 b+",
+                   "udt in array 100",
+                   "variant array elements [10,20,30]",
+                   "property passed ByRef is a copy 1",
+                   "public field of a class is passed as a copy too 0"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

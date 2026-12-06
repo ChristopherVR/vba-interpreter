@@ -1,0 +1,12 @@
+{
+    "output":  [
+                   "10 20 30 40  10",
+                   "00 10 01 11 02 12 ",
+                   "String Integer Boolean Null ",
+                   "exited at 2",
+                   "none"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

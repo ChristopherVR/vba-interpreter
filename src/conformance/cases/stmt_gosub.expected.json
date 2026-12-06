@@ -1,0 +1,13 @@
+{
+    "output":  [
+                   "4;8;back8",
+                   "outer\u003einner\u003couter",
+                   "now returning without GoSub"
+               ],
+    "result":  null,
+    "error":  {
+                  "number":  3,
+                  "description":  "Return without GoSub"
+              },
+    "ended":  false
+}

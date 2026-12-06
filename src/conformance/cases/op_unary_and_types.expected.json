@@ -1,0 +1,15 @@
+{
+    "output":  [
+                   "Byte:2 Integer:2 Long:2 Double:2",
+                   "Double:2 Currency:2 Currency:2 Currency:2",
+                   "Double:1.5 Long:1 Integer:-1 Integer:-1",
+                   "Date:1900-01-01 Double:0 Date:1900-01-01",
+                   "Double:2 Double:0.5 Integer:-3 Double:3"
+               ],
+    "result":  null,
+    "error":  {
+                  "number":  6,
+                  "description":  "Overflow"
+              },
+    "ended":  false
+}

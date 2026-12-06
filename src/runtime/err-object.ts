@@ -47,6 +47,17 @@ export class ErrObject {
 		this.file = text;
 	}
 
+	/**
+	 * The current state, to put back with the returned function (an executor that swallows an
+	 * error, such as one leaving Class_Terminate, leaves Err as the interrupted code had it).
+	 */
+	save(): () => void {
+		const { number, desc, src, file, helpContext, lastDllError, raised } = this;
+		return () => {
+			Object.assign(this, { number, desc, src, file, helpContext, lastDllError, raised });
+		};
+	}
+
 	/** `Err.Clear`: also what `Resume`, `On Error`, `Exit Sub/Function/Property` do. */
 	clear(): void {
 		this.number = 0;

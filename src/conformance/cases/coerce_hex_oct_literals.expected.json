@@ -1,0 +1,14 @@
+{
+    "output":  [
+                   "Integer:255 Integer:32767 Integer:-1 Integer:-32768 Long:65535 Long:65536",
+                   "Integer:15 Integer:-1 Long:65535 Long:-1 Long:2147483647",
+                   "FF FFFF FFFF FFFF A 10 177777 0",
+                   "FFFF FFFF 2 2 177770",
+                   "String:FF Null:Null",
+                   "Double:1 Single:1 Currency:1 Integer:1 Long:1 Long:100000 Long:32768 Double:2147483648",
+                   "Double:1.5 Double:1000 Double:1000"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

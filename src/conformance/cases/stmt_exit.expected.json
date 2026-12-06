@@ -1,0 +1,14 @@
+{
+    "output":  [
+                   "5 -1",
+                   "[] assigned",
+                   "negative, leaving",
+                   "kept 4",
+                   "99",
+                   "99",
+                   "12"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

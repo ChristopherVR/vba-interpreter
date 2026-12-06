@@ -1,0 +1,13 @@
+{
+    "output":  [
+                   "1 5 9 25",
+                   "4",
+                   "3 10 n=3",
+                   "10",
+                   "2 green blue",
+                   "copy 1 999"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

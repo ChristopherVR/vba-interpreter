@@ -1,0 +1,10 @@
+{
+    "output":  [
+                   "10 20 21 ",
+                   "string condition loops 3",
+                   "skipped"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

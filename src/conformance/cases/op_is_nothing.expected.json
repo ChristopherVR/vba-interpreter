@@ -1,0 +1,13 @@
+{
+    "output":  [
+                   "True True",
+                   "True False False True",
+                   "True True False",
+                   "False True",
+                   "True True Nothing",
+                   "Is on a non-object Variant 424"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

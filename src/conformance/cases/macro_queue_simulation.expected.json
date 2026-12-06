@@ -1,0 +1,10 @@
+{
+    "output":  [
+                   "arrivals 37 served 27 left in queue 10",
+                   "max queue 10 average wait 6.74",
+                   "queue every 10 minutes: 1 1 5 6 8 10"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

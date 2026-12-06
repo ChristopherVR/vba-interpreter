@@ -1,0 +1,22 @@
+{
+    "output":  [
+                   "  init",
+                   " in with exit for",
+                   "after loop",
+                   "  init",
+                   " in with exit sub",
+                   "  terminate exit sub",
+                   "after ExitSubInWith",
+                   "  init",
+                   "  init",
+                   "  terminate goto 0",
+                   "  init",
+                   "  terminate goto 1",
+                   "  terminate goto 2",
+                   "after goto loop",
+                   "  terminate exit for"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

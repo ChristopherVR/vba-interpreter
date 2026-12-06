@@ -1,0 +1,16 @@
+{
+    "output":  [
+                   "Integer + 1 6 32767",
+                   "Integer * Integer into Long 6 0",
+                   "CLng first 0 40000",
+                   "Variant widens Long:32768",
+                   "Long Variant widens Double:2147483648",
+                   "Byte Variant widens Integer:256",
+                   "Byte overflow 6 255",
+                   "Long overflow 6 2147483647",
+                   "negate -32768 6 -32768"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

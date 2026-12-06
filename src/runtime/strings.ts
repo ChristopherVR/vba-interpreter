@@ -4,7 +4,7 @@
 import { scalar, toLng, toStr } from './coerce';
 import { VbaRuntimeError } from './errors';
 import { checkStringLength } from './limits';
-import { DEFAULT_ENV, type VbaEnv } from './env';
+import { DEFAULT_ENV, chargeWork, type VbaEnv } from './env';
 import { ansiChar, ansiCode } from './ansi';
 import { toLower, toUpper } from './text-case';
 import { EMPTY_STR, NULL, vInt, vLng, vStr, type Value, given } from './value';
@@ -36,6 +36,7 @@ function wrapV(v: Value, env: VbaEnv, f: (s: string) => string): Value {
 	const s = str(v, env);
 	if (s === undefined) return NULL;
 	checkStringLength(s.length, env.limits);
+	chargeWork(env, s.length);
 	return out(f(s));
 }
 
@@ -43,6 +44,7 @@ function wrapV(v: Value, env: VbaEnv, f: (s: string) => string): Value {
 function wrapS(v: Value, env: VbaEnv, f: (s: string) => string): Value {
 	const s = str(v, env) ?? nullUse();
 	checkStringLength(s.length, env.limits);
+	chargeWork(env, s.length);
 	return out(f(s));
 }
 
@@ -159,6 +161,7 @@ function trimEnd(s: string): string {
 export function space(n: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	const k = count(n, env);
 	checkStringLength(k, env.limits);
+	chargeWork(env, k);
 	return out(' '.repeat(k));
 }
 
@@ -182,6 +185,7 @@ export function stringS(n: Value, ch: Value, env: VbaEnv = DEFAULT_ENV): Value {
 		unit = ansiChar(code % 256);
 	}
 	checkStringLength(k, env.limits);
+	chargeWork(env, k);
 	return out(unit.repeat(k));
 }
 

@@ -1,0 +1,21 @@
+{
+    "output":  [
+                   "CDate literal 6",
+                   "CDate const 6",
+                   "CDate double 6",
+                   "CDate variant 13",
+                   "CDate negated 6",
+                   "CDate paren 6",
+                   "CDate expression 6",
+                   "CDate string 13",
+                   "CInt literal 6",
+                   "CInt variant 6",
+                   "CByte double 6",
+                   "CByte variant 6",
+                   "CLng string 6",
+                   "CDate variant expression 13"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

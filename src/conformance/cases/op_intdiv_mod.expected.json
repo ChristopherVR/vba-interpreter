@@ -1,0 +1,16 @@
+{
+    "output":  [
+                   "3 -3 -3 3",
+                   "1 -1 1 -1",
+                   "4 4 2 0 1",
+                   "Integer:3 Long:3 Long:3 Long:1",
+                   "Byte:4 Byte:1",
+                   "Long:3 Long:2",
+                   "int div by zero 11",
+                   "mod by zero 11",
+                   "divisor rounds to zero 11"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

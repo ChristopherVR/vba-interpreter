@@ -11,6 +11,11 @@ interpreter. It knows nothing about Office file formats: reading `vbaProject.bin
 host through the host object protocol (in the `ooxml` repository). The private `vba-to-js` compiler
 builds on the same `lang` and `runtime` subpaths, so their APIs are shared contracts.
 
+## Architecture
+The layers (`lang`, `runtime`, `semantic`, `exec`, `interp`, `conformance`), the main classes, the
+path from source to execution and where to add a statement or library function are described in
+`docs/architecture.md`; `bun run check:layers` enforces the layering.
+
 ## Rules
 - Clean room: only [MS-VBAL], [MS-OVBA], Microsoft's public VBA language and library reference, and
   observable output of real Office through its documented COM automation. Never disassemble,

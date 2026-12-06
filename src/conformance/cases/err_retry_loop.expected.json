@@ -1,0 +1,15 @@
+{
+    "output":  [
+                   "succeeded on attempt 1",
+                   "  caught 1001 attempt 1 failed",
+                   "  caught 1002 attempt 2 failed",
+                   "succeeded on attempt 3",
+                   "  caught 1001 attempt 1 failed",
+                   "  caught 1002 attempt 2 failed",
+                   "gave up after 2 errors",
+                   "Err after giving up 0"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

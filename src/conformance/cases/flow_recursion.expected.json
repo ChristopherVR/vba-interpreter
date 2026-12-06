@@ -1,0 +1,12 @@
+{
+    "output":  [
+                   "1 120 3628800 2.43290200817664E+18",
+                   "1 55 6765",
+                   "4 9 7",
+                   "True True False",
+                   "21 9,0,8,1,7"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

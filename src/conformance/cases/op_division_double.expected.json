@@ -1,0 +1,15 @@
+{
+    "output":  [
+                   "Double:2 Double:3.5 Double:0.333333333333333",
+                   "Single:0.25 Single:0.3333333",
+                   "Double:2.5 Decimal:0.3333333333333333333333333333",
+                   "Double:1 Double:0.666666666666667",
+                   "Long from 3.5 4",
+                   "Long from 2.5 2",
+                   "1/0 11",
+                   "0/0 6"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

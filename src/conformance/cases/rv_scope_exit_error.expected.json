@@ -1,0 +1,10 @@
+{
+    "output":  [
+                   "  init",
+                   "  terminate local of Fails",
+                   "handler 5"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

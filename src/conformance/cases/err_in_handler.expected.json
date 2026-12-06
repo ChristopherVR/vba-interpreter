@@ -1,0 +1,14 @@
+{
+    "output":  [
+                   " worker handler got 5001",
+                   "caller got 5002 second, from handler",
+                   "rethrown 11 RethrowWithContext context: Division by zero",
+                   " worker handler got 5001"
+               ],
+    "result":  null,
+    "error":  {
+                  "number":  5002,
+                  "description":  "second, from handler"
+              },
+    "ended":  false
+}

@@ -1,0 +1,12 @@
+{
+    "output":  [
+                   "width 15",
+                   "items 2",
+                   "after Set 1 z",
+                   "[] MID",
+                   "invalid 5 Width must not be negative 15"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

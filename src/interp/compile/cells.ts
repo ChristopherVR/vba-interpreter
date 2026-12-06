@@ -1,0 +1,118 @@
+// Storage factories: for a declared type, the function that creates a fresh variable of it
+// ([MS-VBAL] 5.2.3.1.3 default values). Fixed array bounds are constant expressions, evaluated
+// once when the factory is built.
+import { VT, VbaRuntimeError, defaultFor, vObj, type Ref, type Value } from '../../runtime/index';
+import type { ArrayBound } from '../../lang/index';
+import type { StaticType } from '../../semantic/index';
+import type { Services } from '../services';
+import {
+	ArrayCell,
+	AutoNewArray,
+	AutoNewCell,
+	FixedStringCell,
+	ObjectCell,
+	ScalarCell,
+	UdtCell,
+	VariantCell,
+	newArray,
+} from '../storage';
+import type { ConstEvaluator } from './const-eval';
+import type { RunContext } from '../run-context';
+
+/** The element `VarType` of arrays of a static type. */
+export function elementVt(t: StaticType): number {
+	switch (t.kind) {
+		case 'scalar':
+			return t.vt;
+		case 'object':
+			return VT.Object;
+		case 'udt':
+			return VT.UserDefinedType;
+		default:
+			return VT.Variant;
+	}
+}
+
+export interface CellOptions {
+	readonly bounds: readonly ArrayBound[] | null;
+	readonly isNew: boolean;
+	/** Option Base of the declaring module. */
+	readonly base: number;
+}
+
+export class CellFactories {
+	constructor(
+		private readonly services: Services,
+		private readonly consts: ConstEvaluator,
+	) {}
+
+	/** The factory for a variable of `type`. */
+	make(type: StaticType, options: CellOptions): () => Ref {
+		const env = this.services.session;
+		switch (type.kind) {
+			case 'variant':
+				return () => new VariantCell();
+			case 'scalar': {
+				if (type.fixedLength) {
+					const n = this.consts.number(type.fixedLength);
+					return () => new FixedStringCell(n, env);
+				}
+				const vt = type.vt;
+				return () => new ScalarCell(vt, env);
+			}
+			case 'object': {
+				const cast = this.services.castObject(type);
+				if (options.isNew) {
+					const later = (run: RunContext) => this.services.createObject(type, run);
+					return () => new AutoNewCell(this.creator(type), cast, later);
+				}
+				return () => new ObjectCell(cast);
+			}
+			case 'udt': {
+				const udt = this.services.udtType(type.udt);
+				return () => new UdtCell(udt);
+			}
+			case 'array': {
+				const element = type.element;
+				const vt = elementVt(element);
+				const init = this.elementInit(element);
+				const bounds = (options.bounds ?? []).map((b) => ({
+					lo: b.lower ? this.consts.number(b.lower) : options.base,
+					hi: this.consts.number(b.upper),
+				}));
+				const fixed = bounds.length > 0;
+				// Arrays that can hold objects count their elements' references (Class_Terminate).
+				const counting = element.kind === 'object' || element.kind === 'variant';
+				if (options.isNew && element.kind === 'object') {
+					const create = this.creator(element);
+					return () =>
+						new ArrayCell(new AutoNewArray(vt, bounds, { fixed, env, counting }, create), env);
+				}
+				return () => new ArrayCell(newArray(vt, bounds, fixed, env, init, counting), env);
+			}
+		}
+	}
+
+	/** Creates a new object of `type` (for As New), synchronously. */
+	creator(type: StaticType): () => Value {
+		return () => {
+			const r = this.services.createObject(type, this.services.activeRun());
+			if (r instanceof Promise)
+				throw new VbaRuntimeError(51, 'As New with an asynchronous Class_Initialize');
+			return r;
+		};
+	}
+	/** A fresh element of an array or field of `t` (UDTs and objects need more than a default). */
+	elementInit(t: StaticType): (() => Value) | undefined {
+		if (t.kind === 'udt') {
+			const udt = this.services.udtType(t.udt);
+			return () => ({ vt: 36, v: udt.create() });
+		}
+		if (t.kind === 'object') return () => vObj(null);
+		if (t.kind === 'scalar' && t.fixedLength) {
+			const n = this.consts.number(t.fixedLength);
+			return () => ({ vt: 8, v: '\0'.repeat(n) });
+		}
+		return t.kind === 'scalar' ? () => defaultFor(t.vt) : undefined;
+	}
+}

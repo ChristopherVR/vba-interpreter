@@ -1,0 +1,10 @@
+{
+    "output":  [
+                   "line 10",
+                   "error 11 at erl 30",
+                   "erl after resume 0"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

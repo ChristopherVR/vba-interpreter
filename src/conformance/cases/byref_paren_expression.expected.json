@@ -1,0 +1,15 @@
+{
+    "output":  [
+                   "Twice (x) 3",
+                   "Call Twice(x) 6",
+                   "Twice x 12",
+                   "Twice x + 0 12",
+                   "Call Twice((x)) 12",
+                   "r = TwiceF(x) 24 24",
+                   "r = TwiceF((x)) 48 24",
+                   "literal argument is fine"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

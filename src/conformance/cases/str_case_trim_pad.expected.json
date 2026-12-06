@@ -1,0 +1,14 @@
+{
+    "output":  [
+                   "MIXED 123 mixed 123 TRUE 1.5",
+                   "[a b] [a  ] [  a] True",
+                   "[   ] [] **** aaa AA True",
+                   "Null:Null Null:Null String:qq String: ",
+                   "[      42] [ab    ]",
+                   "negative Space 5",
+                   "empty character 5"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

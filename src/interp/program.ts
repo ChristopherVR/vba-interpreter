@@ -1,0 +1,142 @@
+// The interpreter as a `VbaProgram` (exec/contract.ts): binds the project once, then runs
+// procedures and event handlers through the run scheduler, which turns each ending into a
+// `VbaRunResult`.
+import type {
+	VbaExecLimits,
+	VbaProcedure,
+	VbaProgram,
+	VbaProgramDiagnostic,
+	VbaProgramOptions,
+	VbaRunResult,
+} from '../exec/contract';
+import { DEFAULT_EXEC_LIMITS } from '../exec/contract';
+import { normalizeDocumentObjects } from '../exec/host-scope';
+import { compileFailure, notRun } from '../exec/outcome';
+import { listProcedures } from '../lang/index';
+import { createSession, type Ref, type Value } from '../runtime/index';
+import { bindProgram, type BoundProcedure, type BoundProgram } from '../semantic/index';
+import { CompileGate } from '../exec/compile-gate';
+import { InterpreterCore } from './core';
+import type { RunContext } from './run-context';
+import type { RunScheduler } from './scheduler';
+import { TempCell } from './storage';
+
+const DEFAULT_YIELD_MILLIS = 100;
+
+class Interpreter implements VbaProgram {
+	readonly diagnostics: readonly VbaProgramDiagnostic[];
+	private readonly bound: BoundProgram;
+	private readonly core: InterpreterCore;
+	private readonly gate: CompileGate;
+
+	constructor(options: VbaProgramOptions) {
+		const limits: VbaExecLimits = { ...DEFAULT_EXEC_LIMITS, ...options.limits };
+		this.bound = bindProgram(options.modules, {
+			...(options.constants ? { constants: options.constants } : {}),
+			globals: Object.keys(options.globals ?? {}),
+			globalObject: options.globalObject !== undefined,
+			documentObjects: Object.keys(options.documentObjects ?? {}),
+		});
+		this.diagnostics = this.bound.diagnostics.map((d) => ({ ...d }));
+		this.gate = new CompileGate(this.bound, this.diagnostics);
+		const s = options.session ?? {};
+		// The meter reports big runtime operations to the guard of the run in progress.
+		const meter = { charge: (work: number) => this.core.current?.guard.charge(work) };
+		const session = createSession({
+			limits,
+			meter,
+			...(s.locale ? { locale: s.locale } : {}),
+			...(s.ui ? { ui: s.ui } : {}),
+			...(s.debug ? { debug: s.debug } : {}),
+			...(s.environ ? { environ: s.environ } : {}),
+			...(s.clock ? { clock: s.clock } : {}),
+			...(s.projectName ? { projectName: s.projectName } : {}),
+		});
+		this.core = new InterpreterCore(
+			this.bound,
+			session,
+			{
+				globals: normalizeDocumentObjects(options.globals),
+				globalObject: options.globalObject,
+				documentObjects: normalizeDocumentObjects(options.documentObjects),
+			},
+			limits,
+			{
+				signal: options.signal,
+				isCancelled: options.isCancelled,
+				yieldMillis: options.yieldMillis ?? DEFAULT_YIELD_MILLIS,
+			},
+			this.gate,
+		);
+	}
+
+	private get scheduler(): RunScheduler {
+		return this.core.scheduler;
+	}
+
+	get isRunning(): boolean {
+		return this.scheduler.isRunning;
+	}
+
+	procedures(): VbaProcedure[] {
+		return this.bound.modules.flatMap((m) =>
+			listProcedures(m.ast, { moduleKind: m.kind, moduleName: m.name }).map((p) => {
+				const bound = m.procedures.find(
+					(b) => b.name.toLowerCase() === p.name.toLowerCase() && b.kind === p.kind,
+				);
+				return {
+					...p,
+					module: m.name,
+					moduleKind: m.kind,
+					canRun: bound ? this.gate.blocking(bound) === null : this.gate.moduleError(m) === null,
+				};
+			}),
+		);
+	}
+
+	run(name: string, args: readonly Value[] = []): Promise<VbaRunResult> {
+		const found = this.bound.findGroup(name);
+		if (found === 'ambiguous')
+			return Promise.resolve(notRun(35, `Ambiguous name detected: ${name}`));
+		const proc = found ? (found.method ?? found.get) : null;
+		if (!proc || proc.module.perInstance)
+			return Promise.resolve(notRun(35, `Sub or Function not defined: ${name}`));
+		return this.start(proc, () => args.map((v) => new TempCell(v)), proc.kind !== 'Sub');
+	}
+
+	fireEvent(objectName: string, event: string, args: readonly Ref[]): Promise<VbaRunResult> {
+		const m = this.bound.module(objectName);
+		const host = this.core.host.documentObjects.get(objectName.toLowerCase());
+		const proc = m && host ? m.handler(host.typeName(), event) : null;
+		if (!proc) return Promise.resolve({ status: 'completed', ok: true, steps: 0 });
+		return this.start(proc, () => args.slice(0, proc.params.length), false);
+	}
+
+	reset(): Promise<void> {
+		return this.scheduler.serial(() => this.core.reset());
+	}
+
+	dispose(): void {
+		this.scheduler.disposed = true;
+		this.core.reset();
+	}
+
+	/** Runs `proc` in a run of its own, or inside the run in progress when called from it. */
+	private start(
+		proc: BoundProcedure,
+		args: () => Ref[],
+		isFunction: boolean,
+	): Promise<VbaRunResult> {
+		const blocked = this.gate.blocking(proc);
+		if (blocked) return Promise.resolve(compileFailure(blocked));
+		const body = (run: RunContext) => this.core.invoke(proc, args(), [], null, run);
+		const joined = this.scheduler.joinable;
+		if (joined) return this.scheduler.nested(joined, body, isFunction);
+		return this.scheduler.serial(() => this.scheduler.execute(body, isFunction));
+	}
+}
+
+/** The tree-walking interpreter: binds `options.modules` and returns the runnable program. */
+export function createInterpreter(options: VbaProgramOptions): VbaProgram {
+	return new Interpreter(options);
+}

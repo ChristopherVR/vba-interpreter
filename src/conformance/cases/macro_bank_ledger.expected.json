@@ -1,0 +1,14 @@
+{
+    "output":  [
+                   "transfer A -\u003e B 300.25 ok",
+                   "transfer B -\u003e C 1000 failed: -2147221493 insufficient funds in B",
+                   "transfer A -\u003e Z 5 failed: 5 Invalid procedure call or argument",
+                   "transfer C -\u003e A 0 failed: -2147221494 amount must be positive",
+                   "A 702.3774 +1000-300.25~0.8747~0.8758~0.8769",
+                   "B 552.8179 +250.5+300.25~0.6884~0.6893~0.6902",
+                   "C 0 "
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

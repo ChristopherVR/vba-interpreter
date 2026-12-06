@@ -1,0 +1,10 @@
+{
+    "output":  [
+                   "6 abc acb bac bca cba cab",
+                   "24 abcd abdc acbd acdb adbc dcba",
+                   "abc abd abe acd ace ade bcd bce bde cde"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

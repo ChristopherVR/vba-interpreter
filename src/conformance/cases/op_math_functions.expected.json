@@ -1,0 +1,15 @@
+{
+    "output":  [
+                   "3 -4 3 -3 -1 -0",
+                   "Integer:3 Double:3 Currency:3 Single:-2 Double:4",
+                   "5 5.5 Integer:3 Double:2 -1 0 1 Integer:-1",
+                   "4 1.4142135623731 1 2.71828182845905 0 2 2",
+                   "3.14159265359 0 1 1"
+               ],
+    "result":  null,
+    "error":  {
+                  "number":  5,
+                  "description":  "Invalid procedure call or argument"
+              },
+    "ended":  false
+}

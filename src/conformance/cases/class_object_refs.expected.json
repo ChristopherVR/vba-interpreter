@@ -1,0 +1,15 @@
+{
+    "output":  [
+                   "Sales 3 13100",
+                   "raise seen through the department 13600",
+                   "Sales True",
+                   "Ann 5500 Sales",
+                   "Bob 4200 Sales",
+                   "Cy 3900 Sales",
+                   "still in collection Ann",
+                   "Cy True Bob"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

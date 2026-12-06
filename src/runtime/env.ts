@@ -17,6 +17,8 @@ export interface VbaEnv {
 	readonly utcOffset: (instant: Date) => number;
 	/** Compiled Like patterns, owned by the session; without one nothing is cached. */
 	readonly likeCache?: LikePatternCache | undefined;
+	/** Receives the work big operations do (`chargeWork`); executors use it for their time limit. */
+	readonly meter?: WorkMeter | undefined;
 }
 
 export interface EnvOptions {
@@ -25,6 +27,7 @@ export interface EnvOptions {
 	readonly clock?: () => Date;
 	readonly utcOffset?: (instant: Date) => number;
 	readonly likeCache?: LikePatternCache;
+	readonly meter?: WorkMeter;
 }
 
 /** The machine's time zone (the default only; hosts that know better pass `utcOffset`). */
@@ -36,6 +39,22 @@ export const fixedUtcOffset =
 	() =>
 		minutes;
 
+/**
+ * Where operations report work proportional to their size (characters or elements processed), so
+ * an executor can check its time budget after one big operation instead of only every N
+ * statements. Small operations report nothing.
+ */
+export interface WorkMeter {
+	charge(work: number): void;
+}
+
+/** Operations smaller than this report no work (the per-statement count covers them). */
+export const WORK_REPORT_MIN = 1024;
+
+/** Reports `work` units of an operation to the environment's meter, when it is big enough. */
+export function chargeWork(env: VbaEnv, work: number): void {
+	if (work >= WORK_REPORT_MIN && env.meter) env.meter.charge(work);
+}
 const machineClock = (): Date => new Date();
 
 /** An environment with the given settings; anything omitted takes the default. */
@@ -46,6 +65,7 @@ export function makeEnv(options: EnvOptions = {}): VbaEnv {
 		clock: options.clock ?? machineClock,
 		utcOffset: options.utcOffset ?? machineUtcOffset,
 		likeCache: options.likeCache,
+		meter: options.meter,
 	});
 }
 

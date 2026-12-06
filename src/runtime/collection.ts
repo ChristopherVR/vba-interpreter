@@ -2,12 +2,14 @@
 // match as Option Compare Text strings do (text-collate.ts): case, width and "ß"/"ss" are ignored,
 // accents are not. Item is the default member; For Each visits the items in order. Errors follow
 // VBA: 457 duplicate key, 13 a key that is not a string, 5 an unknown key or any index of an empty
-// collection, 9 an index out of range. Add stores a copy of an array or UDT item (copy.ts).
+// collection, 9 an index out of range. Add stores a copy of an array or UDT item (copy.ts) and
+// counts an object item's reference (lifetime.ts); Remove releases it.
 import { scalar, toLng } from './coerce';
 import { copyValue } from './copy';
 import { DEFAULT_ENV, type VbaEnv } from './env';
 import { VbaRuntimeError } from './errors';
 import { hostClass } from './host-class';
+import { countsReferences, release, retain } from './lifetime';
 import type { VbaObject } from './host';
 import { textKey } from './text-collate';
 import { given, MISSING, vLng, vObj, type Value } from './value';
@@ -56,6 +58,7 @@ export class CollectionState {
 		if (given(before)) at = this.position(before, 9);
 		else if (given(after)) at = this.position(after, 9) + 1;
 		const entry: Entry = { key: k, value: copyValue(item) };
+		retain(entry.value);
 		this.entries.splice(at, 0, entry);
 		if (k !== undefined) this.keys.set(textKey(k), entry);
 	}
@@ -71,6 +74,7 @@ export class CollectionState {
 		const at = this.position(index, 9);
 		const [entry] = this.entries.splice(at, 1);
 		if (entry?.key !== undefined) this.keys.delete(textKey(entry.key));
+		if (entry) release(entry.value);
 	}
 }
 
@@ -118,9 +122,9 @@ const makeCollection = hostClass<CollectionState>({
 
 /** `New Collection`. */
 export function newCollection(env: VbaEnv = DEFAULT_ENV): Value {
-	return vObj(makeCollection(new CollectionState(env)));
+	return vObj(collectionObject(env));
 }
 
 /** The object of a new Collection, for hosts that build their own. */
 export const collectionObject = (env: VbaEnv = DEFAULT_ENV): VbaObject =>
-	makeCollection(new CollectionState(env));
+	countsReferences(makeCollection(new CollectionState(env)));

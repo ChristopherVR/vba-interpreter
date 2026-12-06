@@ -1,0 +1,12 @@
+{
+    "output":  [
+                   "3 3.5",
+                   "3.5 two 1",
+                   "x 1 0 True",
+                   "pop on empty -2147220991 Stack is empty",
+                   "25 16 9 4 1 "
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

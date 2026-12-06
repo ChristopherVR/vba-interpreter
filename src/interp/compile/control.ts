@@ -1,0 +1,263 @@
+// Structured statements ([MS-VBAL] 5.4.2): If, Select Case, For, For Each, Do, While and With,
+// laid out as conditional jumps around their bodies.
+import type {
+	CaseTest,
+	ForEachStatement,
+	ForStatement,
+	IfStatement,
+	SelectCaseStatement,
+	Expression,
+} from '../../lang/index';
+import {
+	EMPTY,
+	eq,
+	ge,
+	gt,
+	le,
+	lt,
+	ne,
+	type CompareMode,
+	type Ref,
+	type Value,
+} from '../../runtime/index';
+import type { MaybePromise } from '../async';
+import { closeCursor, type Frame } from '../frame';
+import { release, retain } from '../objects/lifetime';
+import { CodeBuilder, Target } from './builder';
+import { forEachInit, forEachNext } from './for-each';
+import { forInit, forNext } from './for-loop';
+import type { StatementHandlers, StatementCompilerLike } from './statement-types';
+import type { Instr } from './types';
+import { condition, isTrue } from './truth';
+
+/** Emits `if not cond goto target`. */
+function jumpUnless(
+	b: CodeBuilder,
+	cond: (f: Frame) => MaybePromise<boolean>,
+	target: Target,
+): void {
+	b.emit((f) => {
+		const r = cond(f);
+		return r instanceof Promise
+			? r.then((ok) => (ok ? undefined : target.pc))
+			: r
+				? undefined
+				: target.pc;
+	});
+}
+
+function jumpIf(b: CodeBuilder, cond: (f: Frame) => MaybePromise<boolean>, target: Target): void {
+	b.emit((f) => {
+		const r = cond(f);
+		return r instanceof Promise
+			? r.then((ok) => (ok ? target.pc : undefined))
+			: r
+				? target.pc
+				: undefined;
+	});
+}
+
+type Compare = typeof eq;
+const COMPARE: Record<string, Compare> = {
+	'=': eq,
+	'<>': ne,
+	'<': lt,
+	'>': gt,
+	'<=': le,
+	'>=': ge,
+};
+
+export const CONTROL: Pick<
+	StatementHandlers,
+	'If' | 'SelectCase' | 'For' | 'ForEach' | 'DoLoop' | 'While' | 'With'
+> = {
+	If: (c, s: IfStatement) => {
+		const end = new Target();
+		for (const branch of s.branches) {
+			const next = new Target();
+			c.at(branch);
+			jumpUnless(c.b, condition(c.x.scalar(branch.condition)), next);
+			c.block(branch.body);
+			c.b.jump(end);
+			c.b.mark(next);
+		}
+		if (s.elseBody) c.block(s.elseBody);
+		c.b.mark(end);
+	},
+	SelectCase: (c, s: SelectCaseStatement) => {
+		const id = c.b.block();
+		const subject = c.x.scalar(s.subject);
+		const subjectTyped = c.x.ctx.program.isTypedOperand(s.subject);
+		const evaluate = c.b.effect((f) => {
+			const v = subject(f);
+			if (v instanceof Promise)
+				return v.then((y) => {
+					f.loops[id] = y;
+					return y;
+				});
+			f.loops[id] = v;
+			return v;
+		});
+		const end = new Target();
+		for (const clause of s.cases) {
+			const next = new Target();
+			c.at(clause);
+			const tests = clause.tests.map((t) => caseTest(c, t, id, subjectTyped));
+			jumpUnless(c.b, anyOf(tests), next);
+			c.block(clause.body);
+			c.b.jump(end);
+			c.b.mark(next);
+		}
+		if (s.elseBody) c.block(s.elseBody);
+		c.b.mark(end);
+		// Resume Next after an error in the subject skips the whole Select Case, as Excel does.
+		(c.b.code[evaluate] as Instr).skip = end;
+	},
+	For: (c, s: ForStatement) => {
+		const exit = new Target();
+		const body = new Target();
+		const id = c.b.block();
+		forInit(c, s, id, exit);
+		c.b.mark(body);
+		c.b.loops.push({ kind: 'For', exit });
+		c.block(s.body);
+		c.b.loops.pop();
+		c.at(s);
+		forNext(c, s, id, body);
+		c.b.mark(exit);
+	},
+	ForEach: (c, s: ForEachStatement) => {
+		const exit = new Target();
+		const fetch = new Target();
+		const id = c.b.block();
+		forEachInit(c, s, id);
+		c.b.mark(fetch);
+		forEachNext(c, s, id, exit);
+		c.b.loops.push({ kind: 'For', exit, cursor: id });
+		c.block(s.body);
+		c.b.loops.pop();
+		c.b.jump(fetch);
+		c.b.mark(exit);
+		c.b.emit((f) => {
+			closeCursor(f, id);
+			return undefined;
+		});
+	},
+	DoLoop: (c, s) => {
+		const top = new Target();
+		const exit = new Target();
+		const cond = s.condition;
+		const test = cond ? condition(c.x.scalar(cond.expression)) : null;
+		c.b.mark(top);
+		if (cond && test && cond.position === 'pre') {
+			c.at(cond);
+			if (cond.mode === 'While') jumpUnless(c.b, test, exit);
+			else jumpIf(c.b, test, exit);
+		}
+		c.b.loops.push({ kind: 'Do', exit });
+		c.block(s.body);
+		c.b.loops.pop();
+		if (cond && test && cond.position === 'post') {
+			c.at(cond);
+			if (cond.mode === 'While') jumpIf(c.b, test, top);
+			else jumpUnless(c.b, test, top);
+		} else c.b.jump(top);
+		c.b.mark(exit);
+	},
+	While: (c, s) => {
+		const top = new Target();
+		const exit = new Target();
+		c.b.mark(top);
+		jumpUnless(c.b, condition(c.x.scalar(s.condition)), exit);
+		c.block(s.body);
+		c.b.jump(top);
+		c.b.mark(exit);
+	},
+	With: (c, s) => {
+		const block = c.x.ctx.procedure?.withBlocks.find((w) => w.statement === s);
+		const id = block?.id ?? -1;
+		if (block?.subjectType.kind === 'udt') {
+			// A With over a UDT binds its storage: assigning the whole variable inside the block
+			// does not detach `.field` from it.
+			const storage = c.x.ref(s.object);
+			c.b.effect((f) => {
+				const r = storage(f);
+				const keep = (ref: Ref): Value => {
+					f.withRefs[id] = ref;
+					return EMPTY;
+				};
+				return r instanceof Promise ? r.then(keep) : keep(r);
+			});
+			c.block(s.body);
+			return;
+		}
+		const subject = c.x.value(s.object);
+		c.b.effect((f) => {
+			const v = subject(f);
+			// Entering the block again (GoTo) replaces the subject; leaving it by Exit For, Exit Do
+			// or GoTo keeps it until then or until the procedure ends, as in Office.
+			const keep = (y: Value): Value => {
+				retain(y);
+				const old = f.with[id];
+				f.with[id] = y;
+				if (old) release(old);
+				return y;
+			};
+			return v instanceof Promise ? v.then(keep) : keep(v);
+		});
+		c.block(s.body);
+		c.b.emit((f) => {
+			const v = f.with[id];
+			f.with[id] = EMPTY;
+			if (v) release(v);
+			return undefined;
+		});
+	},
+};
+
+function anyOf(
+	tests: ((f: Frame) => MaybePromise<boolean>)[],
+): (f: Frame) => MaybePromise<boolean> {
+	return (f) => {
+		for (let i = 0; i < tests.length; i++) {
+			const r = (tests[i] as (f: Frame) => MaybePromise<boolean>)(f);
+			if (r instanceof Promise) return r.then((ok) => (ok ? true : anyOf(tests.slice(i + 1))(f)));
+			if (r) return true;
+		}
+		return false;
+	};
+}
+
+function caseTest(
+	c: StatementCompilerLike,
+	t: CaseTest,
+	id: number,
+	subjectTyped: boolean,
+): (f: Frame) => MaybePromise<boolean> {
+	const compare: CompareMode = c.x.ctx.compareText ? 1 : 0;
+	const test = (e: Expression, op: Compare) => {
+		const v = c.x.scalar(e);
+		const typed = subjectTyped || c.x.ctx.program.isTypedOperand(e);
+		return (f: Frame): MaybePromise<boolean> => {
+			const r = v(f);
+			const check = (y: Value) =>
+				isTrue(op(f.loops[id] as Value, y, compare, typed, f.session), f.session);
+			return r instanceof Promise ? r.then(check) : check(r);
+		};
+	};
+	switch (t.kind) {
+		case 'CaseValue':
+			return test(t.value, eq);
+		case 'CaseIs':
+			return test(t.value, COMPARE[t.operator] as Compare);
+		case 'CaseRange': {
+			const from = test(t.from, ge);
+			const to = test(t.to, le);
+			return (f) => {
+				const a = from(f);
+				if (a instanceof Promise) return a.then((ok) => (ok ? to(f) : false));
+				return a ? to(f) : false;
+			};
+		}
+	}
+}

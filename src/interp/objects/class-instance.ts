@@ -1,0 +1,253 @@
+// An object of a class module ([MS-VBAL] 5.2.4): its fields and Static locals, member dispatch
+// for callers that only know the host object protocol, events, and the reference count behind
+// Class_Terminate.
+import {
+	MISSING,
+	scalar,
+	toLng,
+	VbaRuntimeError,
+	type EventSink,
+	type NamedArgs,
+	type Ref,
+	type Value,
+	type VbaObject,
+	type VObj,
+} from '../../runtime/index';
+import { PropertyGroup, type BoundModule, type BoundProcedure } from '../../semantic/index';
+import { andThen, type MaybePromise, type MaybeValue } from '../async';
+import type { RunContext } from '../run-context';
+import type { Services } from '../services';
+import { TempCell } from '../storage';
+import { counted, type Counted } from './lifetime';
+
+export type Access = 'get' | 'let' | 'set' | 'call';
+
+const temps = (args: readonly Value[]): Ref[] => args.map((a) => new TempCell(a));
+const EMPTY: Value = { vt: 0 };
+
+export class ClassInstance implements VbaObject, Counted {
+	readonly vars: Ref[] = [];
+	readonly statics = new Map<BoundProcedure, Ref[]>();
+	private readonly sinks = new Set<EventSink>();
+	private refs = 0;
+	private escaped = false;
+	private terminated = false;
+
+	constructor(
+		readonly module: BoundModule,
+		private readonly services: Services,
+	) {
+		counted(this);
+	}
+
+	typeName(): string {
+		return this.module.name;
+	}
+
+	identity(): unknown {
+		return this;
+	}
+
+	get(name: string, args: readonly Value[], named?: NamedArgs): MaybeValue {
+		return this.external(name, 'get', args, named, undefined, false);
+	}
+
+	let(name: string, args: readonly Value[], value: Value): MaybePromise<void> {
+		return andThen(this.external(name, 'let', args, undefined, value, false), () => undefined);
+	}
+
+	set(name: string, args: readonly Value[], value: VObj): MaybePromise<void> {
+		return andThen(this.external(name, 'set', args, undefined, value, false), () => undefined);
+	}
+
+	call(name: string, args: readonly Value[], named?: NamedArgs): MaybeValue {
+		return this.external(name, 'call', args, named, undefined, false);
+	}
+
+	enumerate(): Iterable<Value> | AsyncIterable<Value> {
+		const g = this.module.newEnum;
+		if (!g) throw new VbaRuntimeError(438);
+		const r = this.external(g.name, 'get', [], undefined, undefined, true);
+		const items = (v: Value): Iterable<Value> | AsyncIterable<Value> => {
+			if (v.vt !== 9 || v.v === null || !v.v.enumerate) throw new VbaRuntimeError(438);
+			return v.v.enumerate();
+		};
+		if (!(r instanceof Promise)) return items(r);
+		return {
+			async *[Symbol.asyncIterator]() {
+				yield* items(await r);
+			},
+		};
+	}
+
+	/**
+	 * A call through the host object protocol (by the host, a runtime operation or late binding):
+	 * it joins the run in progress or runs as a callback of its own (`Services.enter`).
+	 * `internal` reaches private members (an interface's implementation).
+	 */
+	external(
+		name: string,
+		access: Access,
+		args: readonly Value[],
+		named: NamedArgs | undefined,
+		value: Value | undefined,
+		internal: boolean,
+	): MaybeValue {
+		return this.services.enter(
+			(run) => this.dispatch(name, access, temps(args), named, value, run, internal),
+			EMPTY,
+		);
+	}
+
+	connect(sink: EventSink): () => void {
+		this.sinks.add(sink);
+		return () => this.sinks.delete(sink);
+	}
+
+	/** `RaiseEvent`: runs every connected handler in turn; arguments are references. */
+	raise(event: string, args: readonly Ref[]): MaybePromise<void> {
+		const sinks = [...this.sinks];
+		const next = (i: number): MaybePromise<void> => {
+			for (; i < sinks.length; i++) {
+				const r = (sinks[i] as EventSink).fire(this, event, args);
+				if (r instanceof Promise) return r.then(() => next(i + 1));
+			}
+			return undefined;
+		};
+		return next(0);
+	}
+
+	/**
+	 * Calls a member with argument references (the interpreter's own calls pass ByRef arguments
+	 * through). `value` is the right-hand side of a Let or Set. Private members are reachable only
+	 * with `internal` (an interface implementation, `Class_Initialize`).
+	 */
+	dispatch(
+		name: string,
+		access: Access,
+		args: readonly (Ref | null)[],
+		named: NamedArgs | undefined,
+		value: Value | undefined,
+		run: RunContext,
+		internal = false,
+	): MaybeValue {
+		const group =
+			name === '' ? this.module.defaultMember : this.module.members.get(name.toLowerCase());
+		if (!group) throw new VbaRuntimeError(438);
+		if (!(group instanceof PropertyGroup)) {
+			if (group.kind !== 'variable' || (!group.isPublic && !internal))
+				throw new VbaRuntimeError(438);
+			return this.field(group.slot, access, args, value, run);
+		}
+		const proc = group.forAccess(access);
+		if (!proc) throw new VbaRuntimeError(451);
+		// Late binding reaches Public members only (a Friend member is early-bound only).
+		if (proc.visibility !== 'public' && !internal) throw new VbaRuntimeError(438);
+		const reading = access === 'get' || access === 'call';
+		const takes = proc.params.length;
+		if (reading && takes === 0 && args.length > 0) {
+			// `obj.Items(1)` where Items takes no arguments: index what it returns.
+			const r = this.services.invoke(proc, [], [], this, run);
+			return andThen(r, (v) => applyArgs(v, args, run));
+		}
+		const placed = place(proc, args, named, value);
+		return this.services.invoke(proc, placed.args, placed.rest, this, run);
+	}
+
+	private field(
+		slot: number,
+		access: Access,
+		args: readonly (Ref | null)[],
+		value: Value | undefined,
+		run: RunContext,
+	): MaybeValue {
+		const ref = this.vars[slot] as Ref;
+		if (access === 'let' || access === 'set') {
+			if (args.length > 0) throw new VbaRuntimeError(450);
+			ref.set(value ?? MISSING);
+			return { vt: 0 };
+		}
+		const v = ref.get();
+		return args.length === 0 ? v : applyArgs(v, args, run);
+	}
+
+	retain(): void {
+		this.refs++;
+	}
+
+	release(): void {
+		if (--this.refs > 0 || this.escaped || this.terminated) return;
+		this.services.lastReleased(this);
+	}
+
+	escape(): void {
+		this.escaped = true;
+	}
+
+	/**
+	 * Runs Class_Terminate once no counted reference is left (checked at the end of a statement,
+	 * so a function's result on its way to a variable is not terminated), then releases the
+	 * objects the instance's own fields hold.
+	 */
+	terminate(run: RunContext): MaybeValue | undefined {
+		if (this.terminated || this.escaped || this.refs > 0) return undefined;
+		this.terminated = true;
+		const p = this.module.groups.get('class_terminate')?.method;
+		const done = (): undefined => {
+			for (const ref of this.vars) {
+				const v = ref.get();
+				if (v.vt === 9 && v.v !== null) ref.set({ vt: 9, v: null });
+			}
+			return undefined;
+		};
+		if (!p) return done();
+		return andThen(this.services.invoke(p, [], [], this, run), done) as MaybeValue | undefined;
+	}
+}
+
+/** Places positional and named arguments (and a Let/Set value) on a procedure's parameters. */
+export function place(
+	proc: BoundProcedure,
+	args: readonly (Ref | null)[],
+	named: NamedArgs | undefined,
+	value: Value | undefined,
+): { args: (Ref | null)[]; rest: Value[] } {
+	const params = proc.params;
+	const fixed = params.at(-1)?.paramArray ? params.length - 1 : params.length;
+	const valueSlot = value === undefined ? -1 : fixed - 1;
+	const limit = valueSlot >= 0 ? valueSlot : fixed;
+	const out: (Ref | null)[] = params.slice(0, fixed).map(() => null);
+	const rest: Value[] = [];
+	args.forEach((a, i) => {
+		if (i < limit) out[i] = a;
+		else if (fixed < params.length) rest.push(a?.get() ?? MISSING);
+		else throw new VbaRuntimeError(450);
+	});
+	if (named)
+		for (const [n, v] of named) {
+			const i = params.findIndex((p) => p.name.toLowerCase() === n.toLowerCase());
+			if (i < 0 || i >= limit) throw new VbaRuntimeError(448);
+			out[i] = new TempCell(v);
+		}
+	if (valueSlot >= 0) out[valueSlot] = new TempCell(value as Value);
+	return { args: out, rest };
+}
+
+/** Applies arguments to a value: an array element, or the default member of an object. */
+function applyArgs(v: Value, args: readonly (Ref | null)[], run: RunContext): MaybeValue {
+	const values = args.map((a) => a?.get() ?? MISSING);
+	if (v.vt === 8192) return v.v.get(values.map((x) => toLng(scalar(x), run.session)));
+	if (v.vt !== 9) throw new VbaRuntimeError(450);
+	if (v.v === null) throw new VbaRuntimeError(91);
+	if (v.v instanceof ClassInstance) return v.v.dispatch('', 'get', args, undefined, undefined, run);
+	return v.v.get('', values);
+}
+
+/** The class instance a value holds (directly or through an interface view), else null. */
+export function classInstanceOf(v: Value): ClassInstance | null {
+	if (v.vt !== 9 || v.v === null) return null;
+	const o = v.v;
+	if (o instanceof ClassInstance) return o;
+	const viewed = (o as { instance?: unknown }).instance;
+	return viewed instanceof ClassInstance ? viewed : null;
+}

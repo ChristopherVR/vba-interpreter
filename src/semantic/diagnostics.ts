@@ -1,0 +1,105 @@
+// Compile errors the binder finds ([MS-VBAL] 5: name resolution and declaration rules), in the
+// VBA editor's wording. Parse diagnostics from `lang` are carried through with their module.
+import type { Span, VbaDiagnostic } from '../lang/index';
+
+export type SemanticDiagnosticCode =
+	| 'variable-not-defined'
+	| 'sub-or-function-not-defined'
+	| 'duplicate-declaration'
+	| 'ambiguous-name'
+	| 'label-not-defined'
+	| 'byref-argument-type-mismatch'
+	| 'wrong-number-of-arguments'
+	| 'argument-not-optional'
+	| 'named-argument-not-found'
+	| 'invalid-use-of-me'
+	| 'user-defined-type-not-defined'
+	| 'method-or-data-member-not-found'
+	| 'expected-array'
+	| 'invalid-qualifier'
+	| 'constant-expression-required'
+	| 'declare-not-supported'
+	| 'exit-not-allowed'
+	| 'exit-not-in-loop'
+	| 'only-valid-in-object-module';
+
+/** The message VBA's editor shows for each code. */
+export const SEMANTIC_MESSAGES: Readonly<Record<SemanticDiagnosticCode, string>> = {
+	'variable-not-defined': 'Variable not defined',
+	'sub-or-function-not-defined': 'Sub or Function not defined',
+	'duplicate-declaration': 'Duplicate declaration in current scope',
+	'ambiguous-name': 'Ambiguous name detected',
+	'label-not-defined': 'Label not defined',
+	'byref-argument-type-mismatch': 'ByRef argument type mismatch',
+	'wrong-number-of-arguments': 'Wrong number of arguments or invalid property assignment',
+	'argument-not-optional': 'Argument not optional',
+	'named-argument-not-found': 'Named argument not found',
+	'invalid-use-of-me': 'Invalid use of Me keyword',
+	'user-defined-type-not-defined': 'User-defined type not defined',
+	'method-or-data-member-not-found': 'Method or data member not found',
+	'expected-array': 'Expected array',
+	'invalid-qualifier': 'Invalid qualifier',
+	'constant-expression-required': 'Constant expression required',
+	'declare-not-supported': 'Declare statements are not supported in this environment',
+	'exit-not-allowed': 'Exit {target} not allowed in {others}',
+	'exit-not-in-loop': 'Exit {target} not within {loop}',
+	'only-valid-in-object-module': 'Only valid in object module',
+};
+
+/** The runtime error an executor raises if it reaches code with this compile error. */
+export const SEMANTIC_ERROR_NUMBERS: Readonly<Partial<Record<SemanticDiagnosticCode, number>>> = {
+	'sub-or-function-not-defined': 35,
+	'wrong-number-of-arguments': 450,
+	'argument-not-optional': 449,
+	'named-argument-not-found': 448,
+	'method-or-data-member-not-found': 438,
+	'expected-array': 13,
+	'declare-not-supported': 445,
+};
+
+/** A diagnostic of the bound program: a parse diagnostic or a semantic one, with its module. */
+export interface BoundDiagnostic {
+	readonly module: string;
+	readonly code: VbaDiagnostic['code'] | SemanticDiagnosticCode;
+	readonly message: string;
+	readonly severity: 'error' | 'warning';
+	readonly span: Span;
+}
+
+/** Collects diagnostics, capped so hostile input cannot grow the list without bound. */
+export class DiagnosticSink {
+	readonly items: BoundDiagnostic[] = [];
+	constructor(private readonly max = 1000) {}
+
+	add(module: string, code: SemanticDiagnosticCode, span: Span, detail?: string): void {
+		if (this.items.length >= this.max) return;
+		const message = messageOf(code, detail);
+		const severity = code === 'declare-not-supported' ? 'warning' : 'error';
+		this.items.push({ module, code, message, severity, span });
+	}
+
+	addParsed(module: string, diagnostic: VbaDiagnostic): void {
+		if (this.items.length >= this.max) return;
+		this.items.push({ ...diagnostic, module });
+	}
+}
+
+const EXIT_OTHERS: Readonly<Record<string, string>> = {
+	Sub: 'Function or Property',
+	Function: 'Sub or Property',
+	Property: 'Function or Sub',
+};
+
+/** The editor's message: the code's text, with its detail appended or filled in. */
+function messageOf(code: SemanticDiagnosticCode, detail: string | undefined): string {
+	const text = SEMANTIC_MESSAGES[code];
+	if (code === 'exit-not-in-loop' && detail)
+		return text
+			.replace('{target}', detail)
+			.replace('{loop}', detail === 'Do' ? 'Do...Loop' : 'For...Next');
+	if (code === 'exit-not-allowed' && detail)
+		return text
+			.replace('{target}', detail)
+			.replace('{others}', EXIT_OTHERS[detail] ?? 'this procedure');
+	return text + (detail ? `: ${detail}` : '');
+}

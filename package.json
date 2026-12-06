@@ -30,9 +30,13 @@
 	],
 	"type": "module",
 	"sideEffects": false,
-	"main": "./dist/lang/index.js",
-	"types": "./dist/lang/index.d.ts",
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
 	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js"
+		},
 		"./lang": {
 			"types": "./dist/lang/index.d.ts",
 			"import": "./dist/lang/index.js"
@@ -40,6 +44,18 @@
 		"./runtime": {
 			"types": "./dist/runtime/index.d.ts",
 			"import": "./dist/runtime/index.js"
+		},
+		"./semantic": {
+			"types": "./dist/semantic/index.d.ts",
+			"import": "./dist/semantic/index.js"
+		},
+		"./exec": {
+			"types": "./dist/exec/index.d.ts",
+			"import": "./dist/exec/index.js"
+		},
+		"./interp": {
+			"types": "./dist/interp/index.d.ts",
+			"import": "./dist/interp/index.js"
 		},
 		"./package.json": "./package.json"
 	},
@@ -50,8 +66,10 @@
 	"scripts": {
 		"build": "node scripts/clean.mjs && tsdown --config-loader native",
 		"typecheck": "tsc -p tsconfig.json --noEmit",
+		"check:layers": "node scripts/check-layers.mjs",
 		"test": "vitest run",
 		"test:package": "node scripts/package-smoke.mjs",
+		"bench": "bun bench/interp.bench.ts",
 		"fmt": "oxfmt src scripts",
 		"prepack": "bun run build",
 		"release:check": "node scripts/release.mjs --check",

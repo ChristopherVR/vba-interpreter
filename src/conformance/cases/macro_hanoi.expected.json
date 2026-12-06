@@ -1,0 +1,13 @@
+{
+    "output":  [
+                   "15",
+                   "1AB 2AC 1BC 3AB 1CA 2CB 1AB 4AC 1BC 2BA 1CA 3BC 1AB 2AC 1BC",
+                   "1 discs 1 moves True",
+                   "4 discs 15 moves True",
+                   "7 discs 127 moves True",
+                   "10 discs 1023 moves True"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

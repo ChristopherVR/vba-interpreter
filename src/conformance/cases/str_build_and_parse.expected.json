@@ -1,0 +1,11 @@
+{
+    "output":  [
+                   "id=7;price=2.5;ok=True;when=2024-03-04;none=",
+                   "id=7 ok=True none= []",
+                   "ID:1 PRICE:3 OK:4 WHEN:10 NONE:0 ",
+                   "15 a3b -1 0.5 1E+20"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

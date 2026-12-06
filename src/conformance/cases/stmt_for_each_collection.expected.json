@@ -1,0 +1,11 @@
+{
+    "output":  [
+                   "String:a Integer:2 Double:3.5 ",
+                   "12|3|",
+                   "none",
+                   "stopped at 2"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

@@ -1,0 +1,17 @@
+{
+    "output":  [
+                   "True True True",
+                   "False",
+                   "True",
+                   "True True True",
+                   "True",
+                   "True True True True",
+                   "True False True True",
+                   "True False True True",
+                   "False",
+                   "typed string vs typed number non-numeric 13"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

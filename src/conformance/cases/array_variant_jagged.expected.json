@@ -1,0 +1,14 @@
+{
+    "output":  [
+                   "row0:2 row1:3 row2:0 ",
+                   "5 True True False",
+                   "inner write 30",
+                   "[0] [10,11] [20,21,22]",
+                   "Long() Variant()",
+                   "deep",
+                   "False False True"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

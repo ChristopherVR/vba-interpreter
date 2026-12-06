@@ -1,0 +1,19 @@
+{
+    "output":  [
+                   "2*(3+4) = 14",
+                   "1 + 2 * 3 = 7",
+                   "(1+2)*3 = 9",
+                   "-4 + 10 / 4 = -1.5",
+                   "2^3^2 = 512",
+                   "((2)) = 2",
+                   "7 / (3 - 3) = error: division by zero at 12",
+                   "2 * (3 + 4 = error: expected ) at 11",
+                   "3 + x = error: unexpected \u0027x\u0027 at 5",
+                   "1.5 * 4 - .5 = 5.5",
+                   "10 - 2 - 3 = 5",
+                   "4 5 = error: trailing input at 3"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

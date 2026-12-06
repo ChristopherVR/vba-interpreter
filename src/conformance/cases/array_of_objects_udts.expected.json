@@ -1,0 +1,11 @@
+{
+    "output":  [
+                   "item1 6 t2 extra []",
+                   "t2 changed",
+                   "1 True True",
+                   "kept 9 2"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

@@ -1,0 +1,13 @@
+{
+    "output":  [
+                   "nothing nothing whole fraction fraction text date flag array",
+                   "winter spring summer autumn winter",
+                   "a-m n-z else else negative else",
+                   "after February",
+                   "second test of the list matched",
+                   "false branch for False"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

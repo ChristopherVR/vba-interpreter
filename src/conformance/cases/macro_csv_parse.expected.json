@@ -1,0 +1,13 @@
+{
+    "output":  [
+                   "3 fields: \u003cname\u003e \u003ccity\u003e \u003camount\u003e",
+                   "3 fields: \u003cAnn\u003e \u003cNew York, NY\u003e \u003c12.50\u003e",
+                   "3 fields: \u003cBob \"the builder\"\u003e \u003cParis\u003e \u003c7\u003e",
+                   "3 fields: \u003cCy\u003e \u003c\u003e \u003c0.25\u003e",
+                   "3 fields: \u003c\u003e \u003cx,y,z\u003e \u003c100\u003e",
+                   "total amount 119.75"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

@@ -1,0 +1,14 @@
+{
+    "output":  [
+                   "2024-03-15 2024-03-15 2024-03-15 1:45:00 PM 2024-03-15",
+                   "2024-03-15 2024-03-15 12:30:00 PM 2024-03-15 12:00:00 PM",
+                   "True False False False True",
+                   "False True False False False",
+                   "Date:2024-03-15 Date:2024-03-15 7",
+                   "True True",
+                   "DateValue bad 13"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

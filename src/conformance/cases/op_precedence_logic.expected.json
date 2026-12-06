@@ -1,0 +1,17 @@
+{
+    "output":  [
+                   "True True True",
+                   "True True True False",
+                   "True False True",
+                   "No short-circuit:",
+                   "eval left",
+                   "eval right",
+                   "False",
+                   "eval left",
+                   "eval right",
+                   "True"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

@@ -1,0 +1,14 @@
+{
+    "output":  [
+                   "Integer:1 Integer:0 Double:-2.5 Integer:0 String:x String:",
+                   "String:5 Double:0 Integer:0 Double:1 Integer:0",
+                   "True True True 0 Integer:-1",
+                   "Integer:0 Integer:1",
+                   "[] 0 0",
+                   "True 0 Empty",
+                   "Integer:-1 String: Long:0 Boolean:False"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

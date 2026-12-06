@@ -1,0 +1,12 @@
+{
+    "output":  [
+                   "[0,1,4,9]",
+                   "5 9",
+                   "2 added",
+                   "1 fresh",
+                   "ByVal Variant array copied orig"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

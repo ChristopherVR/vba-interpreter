@@ -1,0 +1,15 @@
+{
+    "output":  [
+                   "box 2x1",
+                   "box 3x4",
+                   "box 6x5",
+                   "crate 7x1",
+                   "bin 8x1",
+                   "123",
+                   "xyz",
+                   "a-b.c"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

@@ -1,0 +1,22 @@
+{
+    "output":  [
+                   "friend early",
+                   " friend ran",
+                   "friend late",
+                   "late friend error 438",
+                   "property let early",
+                   " eval rhs",
+                   " eval index",
+                   " let V 2 2",
+                   "property let late",
+                   " eval index",
+                   " eval rhs",
+                   " let V 2 2",
+                   "field byref",
+                   "F early 1",
+                   "F late 1"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

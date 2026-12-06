@@ -1,0 +1,14 @@
+{
+    "output":  [
+                   "True False",
+                   "True",
+                   "False",
+                   "second Erase is fine",
+                   "String() True",
+                   "For Each over unallocated 92 1",
+                   "write to unallocated 9"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

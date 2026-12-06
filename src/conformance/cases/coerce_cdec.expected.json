@@ -1,0 +1,13 @@
+{
+    "output":  [
+                   "Decimal:1 True",
+                   "Decimal:0.3333333333333333333333333333",
+                   "Decimal:12345678901234567890.123 Double:4",
+                   "Decimal:15 Long:3 Long:1",
+                   "14 Decimal Decimal",
+                   "Decimal:3.5 Decimal:1.1 Decimal:2.68"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

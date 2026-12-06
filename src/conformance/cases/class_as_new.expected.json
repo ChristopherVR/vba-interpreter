@@ -1,0 +1,20 @@
+{
+    "output":  [
+                   "declared, nothing created yet",
+                   "  init",
+                   "used first",
+                   "  terminate first",
+                   "cleared",
+                   "  init",
+                   "Is Nothing: False",
+                   "tag after recreate []",
+                   "array of New declared",
+                   "  init",
+                   "slot1",
+                   "  terminate slot1",
+                   "  terminate "
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

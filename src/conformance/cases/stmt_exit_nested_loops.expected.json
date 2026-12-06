@@ -1,0 +1,11 @@
+{
+    "output":  [
+                   "11 21 31  4 2",
+                   "1|12|123|1234|",
+                   "1,2 exited For from inside Do at 2",
+                   "first pair with product 12: 2 6"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

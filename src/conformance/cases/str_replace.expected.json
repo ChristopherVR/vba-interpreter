@@ -1,0 +1,18 @@
+{
+    "output":  [
+                   "1 two 1 two 1",
+                   "1 two 1 two one",
+                   "two 1 two 1",
+                   "two 1 two one",
+                   "one two one two one 1 two 1 two 1",
+                   "[onetwoonetwoone] aaaaaa bb",
+                   "[abc] [] abc",
+                   "[]"
+               ],
+    "result":  null,
+    "error":  {
+                  "number":  94,
+                  "description":  "Invalid use of Null"
+              },
+    "ended":  false
+}

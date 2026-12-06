@@ -1,0 +1,174 @@
+// The executor contract as the interpreter implements it: running procedures, results, compile
+// errors, End and Stop, host objects (globals, the global object, document modules), async hosts
+// and the features refused in this environment.
+import { describe, expect, it } from 'vitest';
+import type { VbaProgramOptions, VbaSourceModule } from '../exec/index';
+import { EMPTY, hostClass, toStr, vLng, vStr, type Value } from '../runtime/index';
+import { createInterpreter } from './program';
+
+const std = (source: string, name = 'Module1'): VbaSourceModule => ({
+	name,
+	kind: 'standard',
+	source: source.replace(/\r?\n/g, '\r\n'),
+});
+
+function program(modules: VbaSourceModule[], options: Partial<VbaProgramOptions> = {}) {
+	const printed: string[] = [];
+	const p = createInterpreter({
+		modules,
+		...options,
+		session: { debug: { print: (line) => printed.push(line) }, ...options.session },
+	});
+	return { p, printed };
+}
+
+const text = (v: Value | undefined) => (v === undefined ? undefined : toStr(v));
+
+describe('createInterpreter', () => {
+	it('runs a Sub and prints through the session', async () => {
+		const { p, printed } = program([std('Sub Hello()\n  Debug.Print "a"; 1 + 2\nEnd Sub\n')]);
+		const r = await p.run('Hello');
+		expect(r.ok).toBe(true);
+		expect(printed).toEqual(['a 3 ']);
+		expect(r.steps).toBeGreaterThan(0);
+	});
+
+	it('returns a Function result and passes arguments ByVal', async () => {
+		const { p } = program([
+			std('Function Twice(n As Long) As Long\n  n = n * 2\n  Twice = n\nEnd Function\n'),
+		]);
+		const r = await p.run('Module1.Twice', [vLng(21)]);
+		expect(r).toMatchObject({ ok: true, value: { vt: 3, v: 42 } });
+	});
+
+	it('reports an unhandled error with its line', async () => {
+		const { p } = program([std('Sub Main()\n  Dim x As Long\n  x = 1 / 0\nEnd Sub\n')]);
+		const r = await p.run('Main');
+		expect(r.ok).toBe(false);
+		expect(r.error).toMatchObject({
+			number: 11,
+			description: 'Division by zero',
+			module: 'Module1',
+			line: 3,
+		});
+	});
+
+	it('lists procedures and refuses to run a project with compile errors', async () => {
+		const { p } = program([std('Option Explicit\nSub Main()\n  y = 1\nEnd Sub\n')]);
+		expect(p.procedures().map((x) => x.name)).toEqual(['Main']);
+		expect(p.diagnostics[0]?.message).toContain('Variable not defined');
+		const r = await p.run('Main');
+		expect(r.ok).toBe(false);
+		expect(r.error?.description).toContain('Compile error');
+	});
+
+	it('stops at End and resets module variables', async () => {
+		const { p } = program([
+			std(
+				'Dim n As Long\nFunction Count() As Long\n  n = n + 1\n  Count = n\nEnd Function\nSub Quit()\n  End\nEnd Sub\n',
+			),
+		]);
+		expect((await p.run('Count')).value).toEqual(vLng(1));
+		expect((await p.run('Count')).value).toEqual(vLng(2));
+		expect(await p.run('Quit')).toMatchObject({ ok: true, status: 'end' });
+		expect((await p.run('Count')).value).toEqual(vLng(1));
+	});
+
+	it('halts at Stop', async () => {
+		const { p, printed } = program([
+			std('Sub Main()\n  Debug.Print 1\n  Stop\n  Debug.Print 2\nEnd Sub\n'),
+		]);
+		expect(await p.run('Main')).toMatchObject({ ok: true, status: 'stop' });
+		expect(printed).toEqual([' 1 ']);
+	});
+
+	it('refuses Declare and CreateObject honestly', async () => {
+		const { p } = program([
+			std(
+				'Declare PtrSafe Function GetTickCount Lib "kernel32" () As Long\nFunction A()\n  A = GetTickCount()\nEnd Function\nFunction B()\n  Set B = CreateObject("Scripting.Dictionary")\nEnd Function\n',
+			),
+		]);
+		const a = await p.run('A');
+		expect(a.ok).toBe(false);
+		expect(a.error?.number).toBe(445);
+		const b = await p.run('B');
+		expect(b.ok).toBe(false);
+		expect(b.error?.number).toBe(429);
+	});
+});
+
+describe('host objects', () => {
+	const cells = new Map<string, Value>();
+	const range = hostClass<string>({
+		name: 'Range',
+		defaultMember: 'Value',
+		members: {
+			Value: {
+				get: (address) => cells.get(address) ?? EMPTY,
+				let: (address, _args, v) => void cells.set(address, v),
+			},
+			Address: { get: (address) => vStr(address) },
+		},
+	});
+	const sheet = hostClass<null>({
+		name: 'Worksheet',
+		members: {
+			Range: { get: (_s, args) => ({ vt: 9, v: range(toStr(args[0] ?? EMPTY)) }) },
+			Name: { get: () => vStr('Sheet1') },
+		},
+	})(null);
+
+	it('resolves global object members unqualified and document module members through Me', async () => {
+		cells.clear();
+		const { p } = program(
+			[
+				std('Sub Main()\n  Range("A1") = 5\n  Range("A2").Value = Range("A1") * 2\nEnd Sub\n'),
+				{
+					name: 'Sheet1',
+					kind: 'document',
+					source: 'Function Who()\r\n  Who = Me.Name & " " & Name\r\nEnd Function\r\n',
+				},
+			],
+			{ globalObject: sheet, documentObjects: { Sheet1: sheet }, globals: { ActiveSheet: sheet } },
+		);
+		expect((await p.run('Main')).ok).toBe(true);
+		expect(text(cells.get('A2'))).toBe('10');
+		expect(text((await p.run('Sheet1.Who')).value)).toBe('Sheet1 Sheet1');
+	});
+
+	it('waits for a host that answers with a Promise', async () => {
+		const slow = hostClass<null>({
+			name: 'Slow',
+			members: { Double: { get: async (_s, args) => vLng(Number(toStr(args[0] ?? EMPTY)) * 2) } },
+		})(null);
+		const { p, printed } = program(
+			[
+				std(
+					'Sub Main()\n  Dim i As Long, t As Long\n  For i = 1 To 3\n    t = t + Slow.Double(i)\n  Next\n  Debug.Print t\nEnd Sub\n',
+				),
+			],
+			{ globals: { Slow: slow } },
+		);
+		expect((await p.run('Main')).ok).toBe(true);
+		expect(printed).toEqual([' 12 ']);
+	});
+
+	it('runs a document module event handler with ByRef arguments', async () => {
+		const workbook = hostClass<null>({ name: 'Workbook', members: {} })(null);
+		const { p } = program(
+			[
+				{
+					name: 'ThisWorkbook',
+					kind: 'document',
+					source:
+						'Private Sub Workbook_BeforeClose(Cancel As Boolean)\r\n  Cancel = True\r\nEnd Sub\r\n',
+				},
+			],
+			{ documentObjects: { ThisWorkbook: workbook } },
+		);
+		let cancel: Value = { vt: 11, v: false };
+		const ref = { get: () => cancel, set: (v: Value) => void (cancel = v) };
+		expect((await p.fireEvent('ThisWorkbook', 'BeforeClose', [ref])).ok).toBe(true);
+		expect(cancel).toEqual({ vt: 11, v: true });
+	});
+});

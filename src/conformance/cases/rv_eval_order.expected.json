@@ -1,0 +1,22 @@
+{
+    "output":  [
+                   "array element",
+                   " eval rhs",
+                   " eval index",
+                   "two indexes",
+                   " eval rhs",
+                   " eval i1",
+                   " eval i2",
+                   "variant array",
+                   " eval index",
+                   " eval rhs",
+                   "call argument order",
+                   " eval a",
+                   " eval b",
+                   " eval c",
+                   "2"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

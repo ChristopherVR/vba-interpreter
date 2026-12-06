@@ -1,0 +1,13 @@
+{
+    "output":  [
+                   "  fixing divisor, try 1 err 11",
+                   "2.5",
+                   "  skipping [x]",
+                   "  skipping []",
+                   "total 6.5",
+                   "stored at 2 fallback, err now 0"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

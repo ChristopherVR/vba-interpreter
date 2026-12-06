@@ -1,0 +1,10 @@
+{
+    "output":  [
+                   "11 kw:dim id:x1 op:= num:3.25 op:* op:( id:y_2 op:+ num:10 op:) eol:",
+                   "16 kw:if id:a op:\u003c= id:b kw:then id:msg op:= str:say \"hi\" kw:else id:n op:= num:1.2 bad:. num:3 bad:# eol:",
+                   "4 id:x op:= error:unterminated string eol:"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

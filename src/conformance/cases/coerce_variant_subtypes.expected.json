@@ -1,0 +1,27 @@
+{
+    "output":  [
+                   "Integer:1",
+                   "Double:1.5",
+                   "Double:3",
+                   "String:3",
+                   "Double:4",
+                   "Integer:4",
+                   "Long:40000",
+                   "Double:1",
+                   "Currency:2",
+                   "Boolean:True",
+                   "Integer:-1",
+                   "Date:2024-01-02",
+                   "Double:1",
+                   "Double:20",
+                   "Byte:15",
+                   "Integer:300",
+                   "Double:2.5",
+                   "Long:32768",
+                   "Long:-32768",
+                   "Null:Null"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

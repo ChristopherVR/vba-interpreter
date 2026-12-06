@@ -4,7 +4,7 @@ import { bytesToStr } from './arith';
 import { scalar, toLng, toStr } from './coerce';
 import { VbaRuntimeError } from './errors';
 import { checkArraySize, checkStringLength } from './limits';
-import { DEFAULT_ENV, type VbaEnv } from './env';
+import { DEFAULT_ENV, chargeWork, type VbaEnv } from './env';
 import { ansiChar, ansiCode, ansiRoundTrip } from './ansi';
 import { toLower, toProper, toUpper } from './text-case';
 import { NULL, VT, vArr, vByte, vStr, type Value } from './value';
@@ -38,6 +38,7 @@ export function strConv(s: Value, conversion: Value, env: VbaEnv = DEFAULT_ENV):
 	const v = scalar(s);
 	if (v.vt === 1) return NULL;
 	const text = v.vt === 8192 ? bytesOf(v) : toStr(v, env);
+	chargeWork(env, text.length);
 	const mode = toLng(scalar(conversion), env);
 	// The case conversions work on the ANSI form of the text, as Office's do (StrConv("Ā", vbUpperCase)
 	// is "A"), and never change its length.

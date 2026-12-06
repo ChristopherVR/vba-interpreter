@@ -1,0 +1,11 @@
+{
+    "output":  [
+                   "source: change to 150 cancelled",
+                   "value 7",
+                   "log ?5!5?150?7!7",
+                   "after detach 500 ?5!5?150?7!7"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

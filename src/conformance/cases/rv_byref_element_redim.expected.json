@@ -1,0 +1,9 @@
+{
+    "output":  [
+                   " redim failed 10 This array is fixed or temporarily locked",
+                   "a(1) = 43 ubound 3"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}
