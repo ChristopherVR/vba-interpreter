@@ -9,7 +9,6 @@ Issues and pull requests are welcome at
 git clone https://github.com/ChristopherVR/vba-interpreter.git
 cd vba-interpreter
 bun install
-bun install --cwd docs
 ```
 
 | Command                | What it does                                                                |

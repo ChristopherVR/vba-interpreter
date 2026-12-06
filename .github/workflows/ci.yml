@@ -21,9 +21,6 @@ jobs:
         with:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
-      # The typecheck also covers the docs theme and examples, which use the docs packages.
-      - run: bun install --frozen-lockfile
-        working-directory: docs
       - run: bun run typecheck
       - run: bun run check:layers
       - run: bun run test
@@ -44,4 +41,5 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun install --frozen-lockfile
         working-directory: docs
+      - run: bun run docs:typecheck
       - run: bun run docs:build
