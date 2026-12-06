@@ -1,0 +1,12 @@
+{
+    "output":  [
+                   "11 Division by zero",
+                   "1000 Application-defined or object-defined error"
+               ],
+    "result":  null,
+    "error":  {
+                  "number":  9,
+                  "description":  "Subscript out of range"
+              },
+    "ended":  false
+}

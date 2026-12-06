@@ -1,0 +1,13 @@
+{
+    "output":  [
+                   "Byte:0 Integer:0 Long:0 Single:0 Double:0",
+                   "Currency:0 Date:12:00:00 AM String: Boolean:False Empty:Empty",
+                   "True Nothing Empty:Empty Integer:0",
+                   "3 0 0",
+                   "Long:10 Long:20 String:n=x Double:22.5",
+                   "Long:19"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

@@ -1,0 +1,22 @@
+{
+    "output":  [
+                   "A B C F",
+                   "1 odd",
+                   "  odd again",
+                   "2 even",
+                   "  again",
+                   "3 odd",
+                   "  odd again",
+                   "4 even",
+                   "  again",
+                   "both",
+                   "nonzero is true",
+                   "not 3 is -4, true too",
+                   "nested else",
+                   "x now 4",
+                   "empty then"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

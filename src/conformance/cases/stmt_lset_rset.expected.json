@@ -1,0 +1,13 @@
+{
+    "output":  [
+                   "[ab     ]",
+                   "[     ab]",
+                   "[abcdefg]",
+                   "[abcdefg]",
+                   "[    x]",
+                   "[WXYZ] [12]"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

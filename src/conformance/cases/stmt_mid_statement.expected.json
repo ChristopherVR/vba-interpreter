@@ -1,0 +1,15 @@
+{
+    "output":  [
+                   "abXYefgh",
+                   "abXYef12",
+                   "qbXYef12",
+                   "qZZYef12 8",
+                   "hell!",
+                   "a12",
+                   "start 0 5 a12",
+                   "start past end 5 a12"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

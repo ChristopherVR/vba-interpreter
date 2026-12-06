@@ -1,0 +1,10 @@
+{
+    "output":  [
+                   "Integer:2 Integer:4 String:12 Double:1 Empty:Empty",
+                   "String:42",
+                   "Long:4"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

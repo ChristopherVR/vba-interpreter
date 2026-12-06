@@ -1,0 +1,14 @@
+{
+    "output":  [
+                   "True True False",
+                   "True False True",
+                   "3 0",
+                   "0 1",
+                   "xxxx",
+                   "case matched ignoring case",
+                   "1"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

@@ -1,0 +1,13 @@
+{
+    "output":  [
+                   "5 abc5",
+                   "2 True",
+                   "True 2",
+                   "True Collection",
+                   "False Integer:3",
+                   "assign to a Nothing object without Set 91"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

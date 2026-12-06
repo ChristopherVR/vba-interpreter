@@ -1,0 +1,9 @@
+{
+    "output":  [
+                   "a;b;c;3;7;twice5;twice6;none;none;none;",
+                   "4"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}
