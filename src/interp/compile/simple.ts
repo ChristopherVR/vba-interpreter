@@ -4,6 +4,7 @@
 import type { ReDimClause } from '../../lang/index';
 import {
 	MISSING,
+	lsetRecord,
 	VbaArray,
 	VbaRuntimeError,
 	debugPrint,
@@ -27,7 +28,6 @@ import { collect, type Part } from './args';
 import { elementVt } from './cells';
 import type { StatementCompilerLike, StatementHandlers } from './statement-types';
 import { assignment } from './stores';
-import { lsetRecord } from './udt-lset';
 
 const unsupported = (what: string) => (c: StatementCompilerLike) => {
 	c.b.emit(() => notSupported(what));
@@ -57,7 +57,8 @@ function redimClause(c: StatementCompilerLike, clause: ReDimClause, preserve: bo
 			const r = ref(f);
 			const put = (cell: Ref) => {
 				const cur = cell.get();
-				if (cur.vt === 8192 && (preserve || cell instanceof ArrayCell)) cur.v.redim(dims, preserve);
+				if (cur.vt === 8192 && (preserve || cell instanceof ArrayCell))
+					cur.v.redim(dims, preserve, !(cell instanceof ArrayCell));
 				else {
 					const a = new VbaArray(cur.vt === 8192 ? cur.v.elemVt : vt, dims, {
 						env: f.session,
