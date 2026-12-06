@@ -1,0 +1,16 @@
+{
+    "output":  [
+                   "65 97 32 A ab 200 90",
+                   "233 1 8364 128 9786",
+                   "2 Hi",
+                   "String:A String:B String:C",
+                   "afkpuz",
+                   "-1 -1",
+                   "Asc of empty 5",
+                   "Chr 256 5",
+                   "ChrW 70000 5"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

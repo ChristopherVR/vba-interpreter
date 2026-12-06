@@ -1,0 +1,10 @@
+{
+    "output":  [
+                   "[  abc] [abc  ] [abc]",
+                   "HELLO hello 555-1234 ( ab)",
+                   "[   42] x [empty]"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

@@ -1,0 +1,13 @@
+{
+    "output":  [
+                   "-1 1 0 1 0",
+                   "-1 -1 -1 -1 Null:Null",
+                   "-1 1",
+                   "Hello World ABC abc",
+                   "O\u0027neil Mc-donald  Two 123abc Def",
+                   "cba [] racecar 5.21"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}
