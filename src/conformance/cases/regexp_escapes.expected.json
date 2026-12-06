@@ -1,0 +1,22 @@
+{
+    "output":  [
+                   "hex [A]@1 [x4g]@0 [x]@0 none",
+                   "unicode [A]@0 [u004]@0 none [uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu]@0",
+                   "octal [A]@0 [\u003c0\u003e]@0 [\u003c0\u003e8]@0 [\u003c255\u003e]@0 [ 0]@0 [\u003c1\u003e8]@0",
+                   "octal 2 [\u003c0\u003e]@0 [\u003c10\u003e]@0 [\u003c10\u003e3]@0 [9]@0 [\u003c9\u003e]@0 [81]@0 [\u003c1\u003e]@0",
+                   "control [\u003c1\u003e]@0 [\u003c10\u003e]@0 [\u003c1\u003e]@0 [\u003c26\u003e]@0",
+                   "simple [\u003c9\u003e\u003c10\u003e\u003c13\u003e\u003c12\u003e\u003c11\u003e]@0",
+                   "identity [q]@0 [/]@0 [-]@0 [a]@0 [e]@0 [z]@0 [_]@0",
+                   "backref [aa]@0 [\u003c1\u003ea]@0 [a\u003c2\u003e]@0 [a8]@0 [b]@0",
+                   "open group [a]@0 [ab]@0 [aa\u003c2\u003e]@0 [a\u003c1\u003e]@0 [a]@0",
+                   "backref ic [aA]@0 none",
+                   "two digits [abcdefghijj]@0 [aa0]@0 [aa1]@0 [abb1]@0",
+                   "three digits [aA]@0 [a@]@0 [a\u003c1\u003e]@0 [a 0]@0 [aa2]@0",
+                   "twelve groups [abcdefghijklP]@0 [abcdefghijkll]@0 [abcdefghijkla3]@0",
+                   "class octal [\u003c1\u003e]@0 [\u003c0\u003e]@0 [8]@0 [8]@0 [0]@0 [\u003c2\u003e]@0 [a\u003c1\u003e]@0",
+                   "class escapes [-]@0 [x]@0 [B]@0 [\u003c8\u003e]@0"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

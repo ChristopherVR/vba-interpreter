@@ -1,0 +1,26 @@
+{
+    "output":  [
+                   "d 11000",
+                   "w 111100000",
+                   "s ascii 111111",
+                   "s unicode 00000000000",
+                   "S 011",
+                   "D W 01 011",
+                   "dot 011111",
+                   "ic ascii 11 11 0 1",
+                   "ic latin 11 1",
+                   "ic special 01 0 10 10",
+                   "ic sharp 0 0 1",
+                   "ic cyrillic 1",
+                   "ic escape 1 1",
+                   "ic class special 00 00",
+                   "ic range edge 111 0",
+                   "b 4 1",
+                   "class ranges 11011 110 110 110 110",
+                   "class escapes 10 1 1 001 10",
+                   "class dot 10 11 1 1"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

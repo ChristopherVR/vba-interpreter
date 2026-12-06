@@ -1,0 +1,29 @@
+{
+    "output":  [
+                   "duplicate 457 This key is already associated with an element of this collection 1",
+                   "remove missing 32811 Application-defined or object-defined error 2",
+                   "rename missing 32811 Application-defined or object-defined error 2",
+                   "rename to existing 457 This key is already associated with an element of this collection [a,b]",
+                   "compare mode filled 5 Invalid procedure call or argument 0",
+                   "array key 5 Invalid procedure call or argument 2",
+                   "array exists 5 Invalid procedure call or argument",
+                   "array item 5 Invalid procedure call or argument 2",
+                   "array remove 5 Invalid procedure call or argument 2",
+                   "add one arg 450 Wrong number of arguments or invalid property assignment 2",
+                   "unknown member 438 Object doesn\u0027t support this property or method",
+                   "set count 450 Wrong number of arguments or invalid property assignment",
+                   "keys with index 451 Property let procedure not defined and property get procedure did not return an object Empty",
+                   "remove no arg 450 Wrong number of arguments or invalid property assignment",
+                   "exists no arg 450 Wrong number of arguments or invalid property assignment",
+                   "compare mode 5 0 5",
+                   "compare mode -1 5 Invalid procedure call or argument 5",
+                   "compare mode 2 0 2",
+                   "compare mode text 13 Type mismatch 2",
+                   "compare mode fraction 0 2",
+                   "compare mode same 0 ",
+                   "compare mode after RemoveAll 0 0"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

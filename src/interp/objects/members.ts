@@ -67,7 +67,8 @@ export function member(
 				),
 			);
 		case 'set':
-			escape(value as Value);
+			// A store that counts its references (a Dictionary) holds the object counted.
+			if (!isCountingStore(o)) escape(value as Value);
 			return done(o.set(name, list, value as VObj));
 	}
 }

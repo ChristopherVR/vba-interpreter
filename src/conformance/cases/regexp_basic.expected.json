@@ -1,0 +1,19 @@
+{
+    "output":  [
+                   "RegExp [] False False False",
+                   "True False False",
+                   "MatchCollection 1",
+                   "Match bb bb 1 2",
+                   "bb 1",
+                   "0",
+                   "True \u003cMatch\u003e",
+                   "1 [] 0 0",
+                   "True Boolean",
+                   "123 String True",
+                   "True Boolean",
+                   "42 3 2 Long Long String"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

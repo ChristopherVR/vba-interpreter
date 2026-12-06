@@ -1,0 +1,29 @@
+{
+    "output":  [
+                   "^ single 1: 0/1",
+                   "^ multi lf 2: 0/1 2/1",
+                   "^ multi cr 2: 0/1 2/1",
+                   "^ multi crlf 2: 0/1 3/1",
+                   "$ single 1: 2/1",
+                   "$ single trailing lf 0:",
+                   "$ multi lf 2: 0/1 2/1",
+                   "$ multi cr 2: 0/1 2/1",
+                   "$ multi crlf 2: 0/1 3/1",
+                   "empty $ multi crlf 5: 1/0 2/0 4/0 5/0 6/0",
+                   "empty ^ multi crlf 5: 0/0 2/0 3/0 5/0 6/0",
+                   "dot lf 0:",
+                   "dot cr 1: 0/3",
+                   "dot u2028 1: 0/3",
+                   "dot u2029 1: 0/3",
+                   "^ multi u2028 1: 2/1",
+                   "$ multi u2029 1: 0/1",
+                   "dot nul 1: 0/3",
+                   "class neg lf 1: 0/3",
+                   "s lf 1: 0/3",
+                   "^$ multi empty lines 3: 0/0 1/0 2/0",
+                   "anchors both 2: 0/1 2/1 0:"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}
