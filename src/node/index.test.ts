@@ -107,24 +107,54 @@ describe('nodePlatform files', () => {
 		expect(existsSync(join(root, 'stolen.txt'))).toBe(false);
 	});
 
-	it('refuses links that lead out of the root', async (ctx) => {
+	it('never follows a link or junction, inside the root or out of it', async (ctx) => {
 		if (!linkFolder(outside, join(root, 'link'))) ctx.skip();
-		expect(await errorOf('Open "link\\secret.txt" For Input As #1')).toBe(75);
-		expect(await errorOf('Open "link\\new.txt" For Output As #1')).toBe(75);
-		expect(await errorOf('Kill "link\\secret.txt"')).toBe(75);
-		const { lines } = await run(
-			'Sub Main()\n  Debug.Print "[" & Dir("*", vbDirectory) & "]"\nEnd Sub',
-		);
-		// The link is not listed: what it points at is outside.
-		expect(lines).toEqual(['[in.txt]']);
-		expect(existsSync(join(outside, 'new.txt'))).toBe(false);
-	});
-
-	it('allows links that stay inside the root', async (ctx) => {
 		mkdirSync(join(root, 'real'));
 		writeFileSync(join(root, 'real', 'a.txt'), 'a');
-		if (!linkFolder(join(root, 'real'), join(root, 'alias'))) ctx.skip();
-		expect(await errorOf('Open "alias\\a.txt" For Input As #1: Close')).toBe(0);
+		linkFolder(join(root, 'real'), join(root, 'alias'));
+		linkFolder(join(outside, 'new-dir'), join(root, 'dangling'));
+		// A path through a link is not there to read, and cannot be written.
+		expect(await errorOf('Open "link\\secret.txt" For Input As #1')).toBe(53);
+		expect(await errorOf('Open "alias\\a.txt" For Input As #1')).toBe(53);
+		expect(await errorOf('Open "link\\new.txt" For Output As #1')).toBe(75);
+		expect(await errorOf('MkDir "dangling"')).toBe(75);
+		expect(await errorOf('Open "dangling\\x.txt" For Output As #1')).toBe(75);
+		expect(await errorOf('Kill "link\\secret.txt"')).toBe(76);
+		expect(await errorOf('FileCopy "link\\secret.txt", "copy.txt"')).toBe(53);
+		const { lines } = await run(
+			'Sub Main()\n  Debug.Print "[" & Dir("*", vbDirectory) & "|" & Dir() & "|" & Dir() & "]"\nEnd Sub',
+		);
+		// Links are not listed.
+		expect(lines).toEqual(['[in.txt|real|]']);
+		expect(existsSync(join(outside, 'new.txt'))).toBe(false);
+		expect(existsSync(join(outside, 'new-dir'))).toBe(false);
+	});
+
+	it('never writes through a dangling file link', async (ctx) => {
+		writeFileSync(join(root, 'payload.txt'), 'attacker');
+		for (const n of ['a', 'b', 'c'])
+			try {
+				symlinkSync(join(outside, `${n}.txt`), join(root, `${n}.lnk`), 'file');
+			} catch {
+				ctx.skip();
+			}
+		expect(await errorOf('FileCopy "payload.txt", "a.lnk"')).toBe(75);
+		expect(
+			await errorOf('CreateObject("Scripting.FileSystemObject").CopyFile "payload.txt", "b.lnk"'),
+		).toBe(70);
+		expect(await errorOf('Open "c.lnk" For Output As #1')).toBe(75);
+		for (const n of ['a', 'b', 'c']) expect(existsSync(join(outside, `${n}.txt`))).toBe(false);
+	});
+
+	it('bounds what a program may write in all', async () => {
+		const small = nodePlatform({ root, write: true, maxTotalBytes: 1000, maxEntries: 3 });
+		expect(
+			await errorOf(
+				'Dim i As Long: For i = 1 To 100: Open "f.txt" For Output As #1: Print #1, String(98, "x"): Close #1: Next',
+				small,
+			),
+		).toBe(61);
+		expect(await errorOf('MkDir "a": MkDir "b": MkDir "c": MkDir "d"', small)).toBe(61);
 	});
 
 	it('is read-only unless write is granted', async () => {
