@@ -79,12 +79,20 @@ printed by the example below.
 | `maxArrayElements`   | the elements of one array, all dimensions multiplied       | error 7 (Out of memory), trappable                  |
 | `maxArrayRank`       | the dimensions of one array (VBA allows 60)                | error 9 (Subscript out of range), trappable         |
 | `maxCollectionItems` | the items of one `Collection`                              | error 7 (Out of memory), trappable                  |
-| `maxIterations`      | the work of one search (`Like` matching, `Rate`, `IRR`)    | the run stops with status `limit`                   |
+| `maxIterations`      | the work of one search (`Like`, `RegExp`, `Rate`, `IRR`)   | the run stops with status `limit`                   |
 
 The parser has its own limits (source length, tokens, nesting depth, line continuations,
 diagnostics), described in [Parsing](./parsing#limits). Steps are counted cheaply. The clock and
 the cancel sources are read every few milliseconds and after every large operation (a long string
 join, a big array), so a run overshoots its time limit by about one operation at most.
+
+`VBScript.RegExp` runs on the library's own matcher, not on JavaScript's `RegExp`, so a pattern
+written to backtrack forever (`(a|a)*b`, `(a*)*b`, `(.*a){20}`) cannot hang a run. One search may
+take `maxIterations` steps plus 16 for each character of the text; past that the run stops with
+status `limit`. The matcher also reads the clock and the cancel sources every few thousand
+steps, keeps its backtracking stack within four times `maxArrayElements` (error 7 past it), and
+refuses groups nested more than 200 deep (445). Patterns whose matching may differ from
+VBScript's are refused with 445 rather than run with JavaScript's meaning.
 
 ::: code-group
 <<< @/examples/limits.ts [limits.ts]
@@ -107,7 +115,9 @@ handle, as it could in Office when memory runs out.
 
 ::: warning There is no total memory budget
 The size limits apply to one value at a time: one string, one array, one collection. Many values
-each under the limits can still use a lot of memory together. When that matters, run untrusted
+each under the limits can still use a lot of memory together. Open files are the exception: what
+they hold in memory together is bounded by the file system's `maxOpenBytes` (64 MiB by default;
+opening past it raises 7, writing past it 61). When that matters, run untrusted
 macros in a [Worker](#running-in-a-worker) you can terminate.
 :::
 
@@ -185,17 +195,31 @@ Per platform:
   which persists for the origin; pass a subfolder, not the OPFS root, and `writable: false` for
   read-only use. The browser's storage quota applies.
 - **Node.** A macro can read everything under `root`, and with `write: true` change and delete
-  it. Paths are checked twice: by the runtime (above), then against the real location of the
-  deepest existing part of each path, so a link (or Windows junction) inside the root that leads
-  outside is refused with error 75 and never listed by `Dir`. Pick a root that holds only what
-  the macro should see: it never runs as anything but your process. A program that can write
-  under the root and a second process that swaps a folder for a link between the check and the
-  write could race it; do not share a writable root with untrusted processes.
+  it. Paths are checked twice: by the runtime (above), then name by name on disk without
+  following anything. A symbolic link or a Windows junction, dangling or not, and wherever it
+  leads (even to another folder under the root), or a special file (a FIFO, a device) anywhere
+  on a path makes that path unusable: reading it is error 53, changing it 75, and `Dir` does not
+  list it. New files are created with `O_NOFOLLOW` where the system has it. What a program may
+  write is bounded in all: `maxTotalBytes` (256 MiB) and `maxEntries` (10,000 new files and
+  folders) by default, error 61 past them; `NodeFileSystem.resetUsage()` starts counting again
+  for a host that reuses one platform for many runs. Pick a root that holds only what the macro
+  should see: it never runs as anything but your process. Another process that swaps a folder
+  for a link between the check and the write could still race it; do not share a writable root
+  with untrusted processes.
+
+File work belongs to the run that started it. Every call to the platform first checks the run:
+when it has ended (a time or step limit, a cancel, `End`, `dispose()`), an operation still in
+progress (a `CopyFolder` waiting on an asynchronous file system) stops at its next call instead of
+going on after `run` resolved. Copying or moving a folder into itself is refused by the
+platform's identity of each folder (the device and file number on Node), so another name of the
+same folder (an 8.3 short name) does not get past it.
 
 The confinement is tested with hostile paths (`..\..\`, `C:\..\`, `D:\`, `\\server\share`,
 `\\?\C:\`, `\\.\PhysicalDrive0`, `CON`, `nul.txt`, `a.txt:stream`, `a.txt::$DATA`, `a.txt.`)
-and with junctions out of and inside the root (`src/runtime/files/paths.test.ts`,
-`src/node/index.test.ts`).
+including names a program gives a `Folder` object (`CreateTextFile`, `SubFolders.Add`) and every
+path the runtime builds from a listing or a copy target, and with links and junctions out of and
+inside the root, dangling ones included (`src/runtime/files/paths.test.ts`,
+`src/runtime/objects/fso.test.ts`, `src/node/index.test.ts`).
 
 Never granted on any platform: the network, `Shell`, `SendKeys`, `Declare`d DLL calls, the
 registry, and COM classes nobody registered.

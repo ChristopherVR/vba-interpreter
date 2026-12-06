@@ -52,8 +52,11 @@ The memory file system is bounded: 64 MiB and 10,000 entries in all by default
 
 `vba-interpreter/node` confines the program to one folder you name. Every path is resolved under
 it; `..` above it, other drives, UNC paths, device names (`CON`, `NUL.txt`), alternate data
-streams and links that lead outside are refused. Writing is off unless you pass `write: true`,
-and `Environ` reads only the variables you list.
+streams and links are refused (a link or junction is never followed, wherever it leads). Writing
+is off unless you pass `write: true`, and `Environ` reads only the variables you list. What a
+program may write is bounded in all: 256 MiB and 10,000 new files and folders by default
+(`maxTotalBytes`, `maxEntries`, error 61 past them); `NodeFileSystem.resetUsage()` starts the
+count again for a platform you reuse.
 
 ::: code-group
 <<< @/examples/platform-node.ts [platform-node.ts]
@@ -71,9 +74,12 @@ the error numbers of every refusal.
 - Text is ANSI (Windows-1252), lines end in CR LF.
 - An open file is read when it is opened and written back when it is closed, at the end of each
   run, and on `End`, `Reset` or `dispose()`. The statements in between never wait.
-- Each file is limited to 16 MiB and a program to 64 open files by default; pass `limits:
-  { maxFileBytes, maxOpenFiles }` to the file system to change them. Passing the size limit raises
-  error 61 (Disk full), too many files error 67.
+- Each file is limited to 16 MiB, a program to 64 open files and its open files together to
+  64 MiB of memory by default; pass `limits: { maxFileBytes, maxOpenFiles, maxOpenBytes }` to the
+  file system to change them. Passing the size limits raises error 61 (Disk full), or 7 (Out of
+  memory) when opening a file would pass `maxOpenBytes`; too many files raise error 67.
+- File work stops with the run: once a run has ended (a limit, a cancel, `dispose()`), an
+  operation still waiting on an asynchronous file system makes no further call.
 - `Input(n, #f)` reads characters; `InputB` is not supported. Lock clauses, `Lock` and `Unlock`
   are accepted and do nothing: one program owns its files.
 
@@ -124,7 +130,10 @@ Implement `VbaFileSystem` to put a program's files anywhere (a zip, a server you
 document's embedded parts). Paths reach you already checked and resolved, as an array of names
 under your root; you never see `..`, a drive or a device name. Methods may return Promises, and
 fail with `VbaRuntimeError` carrying VBA's numbers: 53 file not found, 76 path not found,
-58 already exists, 75 access error, 61 disk full. Never follow a link out of your root.
+58 already exists, 75 access error, 61 disk full. Never follow a link out of your root (the Node
+file system follows none at all). When two paths can name the same entry (short names, links,
+case), report a stable `id` in `stat` (a device and file number): the runtime uses it to refuse
+copying or moving a folder into itself.
 
 ## Next
 
