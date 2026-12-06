@@ -1,0 +1,12 @@
+{
+    "output":  [
+                   "[58 64][139 154]",
+                   "[1 4][2 5][3 6]",
+                   "[39 54 69][49 68 87][59 82 105]",
+                   "0 0 -2",
+                   "shape mismatch 1 shape mismatch"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

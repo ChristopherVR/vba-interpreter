@@ -1,0 +1,14 @@
+{
+    "output":  [
+                   "distinct words 12",
+                   "the 4",
+                   "fox 3",
+                   "quick 3",
+                   "a 2",
+                   "dog 2",
+                   "brown 1"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

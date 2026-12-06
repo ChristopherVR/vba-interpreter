@@ -1,0 +1,14 @@
+{
+    "output":  [
+                   "regions 5 sizes 5 4 3 1 2",
+                   "..AA....",
+                   ".AAA..B.",
+                   "....BBB.",
+                   "CC......",
+                   "C..D.EE.",
+                   "background filled 25"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

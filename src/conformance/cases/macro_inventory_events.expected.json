@@ -1,0 +1,12 @@
+{
+    "output":  [
+                   "unknown product 404 no product P9",
+                   "P1 Pencil x65; P2 Notebook x30; P3 Stapler x0; ",
+                   "value 85.75",
+                   "ok P1-30; refused P2-25; ok P3-3; ok P2+10; ok P1-5; ",
+                   "low stock alerts P3=0 "
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

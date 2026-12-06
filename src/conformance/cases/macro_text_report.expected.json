@@ -1,0 +1,21 @@
+{
+    "output":  [
+                   "Region  Product   Units      Amount",
+                   "-----------------------------------",
+                   "North   Widget       12       30.00",
+                   "North   Gadget        3       59.97",
+                   "        subtotal     15       89.97",
+                   "South   Widget       40       98.00",
+                   "South   Gizmo         7      735.00",
+                   "South   Gadget        1       21.00",
+                   "        subtotal     48      854.00",
+                   "West    Gizmo         2      199.00",
+                   "        subtotal      2      199.00",
+                   "===================================",
+                   "TOTAL                65    1,142.97",
+                   "average per unit 17.5842"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}
