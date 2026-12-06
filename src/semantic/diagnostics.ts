@@ -2,6 +2,7 @@
 // VBA editor's wording. Parse diagnostics from `lang` are carried through with their module.
 import type { Span, VbaDiagnostic } from '../lang/index';
 
+/** The compile errors the binder reports. `SEMANTIC_MESSAGES` gives each one's wording. */
 export type SemanticDiagnosticCode =
 	| 'variable-not-defined'
 	| 'sub-or-function-not-defined'
@@ -59,10 +60,15 @@ export const SEMANTIC_ERROR_NUMBERS: Readonly<Partial<Record<SemanticDiagnosticC
 
 /** A diagnostic of the bound program: a parse diagnostic or a semantic one, with its module. */
 export interface BoundDiagnostic {
+	/** The name of the module it was found in. */
 	readonly module: string;
+	/** The parser's or the binder's code. */
 	readonly code: VbaDiagnostic['code'] | SemanticDiagnosticCode;
+	/** The message, in the VBA editor's wording for binder codes. */
 	readonly message: string;
+	/** An error stops the module from running; a warning does not. */
 	readonly severity: 'error' | 'warning';
+	/** The source the problem covers. */
 	readonly span: Span;
 }
 

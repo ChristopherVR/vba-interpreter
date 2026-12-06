@@ -104,11 +104,17 @@ export const isStandardError = (n: number): boolean => n in MESSAGES;
 
 /** A trappable VBA runtime error. `On Error` handlers catch these. */
 export class VbaRuntimeError extends Error {
+	/** Always `'VbaRuntimeError'`. */
 	override readonly name = 'VbaRuntimeError';
+	/** The VBA error number (`Err.Number`); negative for an HRESULT. */
 	readonly number: number;
+	/** `Err.Description`: the given text, or the standard message for the number. */
 	readonly description: string;
+	/** `Err.Source`; empty when not given. */
 	readonly source: string;
+	/** `Err.HelpFile`; empty when not given. */
 	readonly helpFile: string;
+	/** `Err.HelpContext`; 0 when not given. */
 	readonly helpContext: number;
 
 	constructor(number: number, description?: string, source = '', helpFile = '', helpContext = 0) {
@@ -127,6 +133,7 @@ export class VbaRuntimeError extends Error {
  * cancel, `End`). Executors let it propagate to the top and report it.
  */
 export class VbaAbort extends Error {
+	/** Always `'VbaAbort'`. */
 	override readonly name = 'VbaAbort';
 	constructor(
 		/**

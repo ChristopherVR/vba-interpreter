@@ -20,7 +20,9 @@ import { DEFAULT_LIMITS } from '../runtime/limits';
 export interface VbaSourceModule {
 	/** The module name (`Module1`, `ThisWorkbook`, `Class1`); `VB_Name` in the source is ignored. */
 	readonly name: string;
+	/** Standard, class or document module (form modules run as class code). */
 	readonly kind: ModuleKind;
+	/** The module's source text, with or without its `Attribute` lines. */
 	readonly source: string;
 }
 
@@ -30,11 +32,17 @@ export interface VbaSourceModule {
  * the real clock, no environment variables, project name "VBAProject".
  */
 export interface VbaSessionOptions {
+	/** Shows `MsgBox` and `InputBox`; without it both raise error 445. */
 	readonly ui: VbaUi;
+	/** Receives `Debug.Print` lines and failed `Debug.Assert`s. */
 	readonly debug: DebugSink;
+	/** Regional settings for conversions, `Format`, dates and `Option Compare Text`. */
 	readonly locale: VbaLocale;
+	/** The current instant, read by `Now`, `Date`, `Time` and `Timer`. */
 	readonly clock: () => Date;
+	/** Answers `Environ(name)`; undefined reads as an empty string. */
 	readonly environ: (name: string) => string | undefined;
+	/** The project name, the default `Err.Source`. */
 	readonly projectName: string;
 }
 
@@ -55,6 +63,7 @@ export interface VbaExecLimits extends VbaLimits {
 	readonly maxMillis: number;
 }
 
+/** The default limits: the runtime's `DEFAULT_LIMITS`, 50 million steps and 30 seconds. */
 export const DEFAULT_EXEC_LIMITS: VbaExecLimits = Object.freeze({
 	...DEFAULT_LIMITS,
 	maxCallDepth: 1_000,
@@ -62,7 +71,9 @@ export const DEFAULT_EXEC_LIMITS: VbaExecLimits = Object.freeze({
 	maxMillis: 30_000,
 });
 
+/** Everything a `CompileVba` needs: the source, the host's objects, the session and limits. */
 export interface VbaProgramOptions {
+	/** The project's modules, as source text. */
 	readonly modules: readonly VbaSourceModule[];
 	/** Host objects by name (`Application`, `ThisWorkbook`, `Sheet1`): readable from every module. */
 	readonly globals?: Readonly<Record<string, VbaObject>>;
@@ -78,7 +89,9 @@ export interface VbaProgramOptions {
 	 * `globalObject`'s, and its public procedures are reachable as `ThisWorkbook.Foo`.
 	 */
 	readonly documentObjects?: Readonly<Record<string, VbaObject>>;
+	/** The UI, debug sink, locale, clock and environment; missing fields take safe defaults. */
 	readonly session?: Partial<VbaSessionOptions>;
+	/** Overrides of `DEFAULT_EXEC_LIMITS`. */
 	readonly limits?: Partial<VbaExecLimits>;
 	/** `#Const` values for conditional compilation, merged over the lang defaults. */
 	readonly constants?: Readonly<Record<string, number | string | boolean>>;
@@ -106,13 +119,17 @@ export interface VbaProgramOptions {
  * (`VbaDiagnostic['code']`) or a binder code (`SemanticDiagnosticCode` of vba-interpreter/semantic).
  */
 export interface VbaProgramDiagnostic extends Omit<VbaDiagnostic, 'code'> {
+	/** The parser or binder code, for example `variable-not-defined`. */
 	readonly code: string;
+	/** The name of the module the diagnostic was found in. */
 	readonly module: string;
 }
 
 /** A procedure of the project, as the Macros dialog and `run` see it. */
 export interface VbaProcedure extends ProcedureInfo {
+	/** The name of the module that declares the procedure. */
 	readonly module: string;
+	/** The kind of that module. */
 	readonly moduleKind: ModuleKind;
 	/**
 	 * False when the procedure's module, or a module whose procedures it calls, has compile
@@ -123,23 +140,31 @@ export interface VbaProcedure extends ProcedureInfo {
 
 /** One procedure an error passed through, innermost first. */
 export interface VbaStackFrame {
+	/** The module of the procedure. */
 	readonly module: string;
+	/** The procedure's name. */
 	readonly procedure: string;
 	/** 1-based source line and column of the statement running in that procedure. */
 	readonly line: number;
+	/** 1-based source column of that statement. */
 	readonly column: number;
 }
 
+/** An error that ended a run: a compile error or an unhandled run-time error. */
 export interface VbaRunError {
 	/** The VBA error number (`Err.Number`); 0 for a compile error, which has none. */
 	readonly number: number;
+	/** `Err.Description`, or the compile error's message. */
 	readonly description: string;
 	/** `Err.Source`. */
 	readonly source?: string;
 	/** Where the error was raised (the innermost entry of `stack`), when known. */
 	readonly module?: string;
+	/** The procedure where the error was raised, when known. */
 	readonly procedure?: string;
+	/** The 1-based source line where the error was raised, when known. */
 	readonly line?: number;
+	/** The 1-based source column where the error was raised, when known. */
 	readonly column?: number;
 	/** The procedures the error left, innermost first, at most 64 (empty for a compile error). */
 	readonly stack?: readonly VbaStackFrame[];
@@ -164,7 +189,9 @@ export type VbaRunStatus =
 	| 'limit'
 	| 'cancel';
 
+/** How a `run`, `fireEvent` or host callback ended. */
 export interface VbaRunResult {
+	/** How the run ended. */
 	readonly status: VbaRunStatus;
 	/** True for `completed`, `end` and `stop`. */
 	readonly ok: boolean;
@@ -184,13 +211,15 @@ export interface VbaRunResult {
  * says how. Inside a run, the program's own errors reach the host as `VbaRuntimeError`s.
  */
 export interface VbaCallbackError extends Error {
+	/** How the failed callback ended. */
 	readonly result: VbaRunResult;
 }
 
 /**
- * A bound project ready to run. Not here yet: an Immediate-window `evaluate`/`execute` of a
- * statement typed against the running project (it needs a binder for one statement in a chosen
- * scope); hosts run a generated module instead.
+ * A compiled VBA project, ready to run its procedures and event handlers. Module variables live
+ * as long as the program, so successive runs share them. Not here yet: an Immediate-window
+ * `evaluate`/`execute` of a statement typed against the running project (it needs a binder for
+ * one statement in a chosen scope); hosts run a generated module instead.
  */
 export interface VbaProgram {
 	/** Compile errors in VBA's wording. A module with errors (or that uses one) cannot run. */

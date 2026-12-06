@@ -19,10 +19,19 @@ interface Entry {
 	readonly value: Value;
 }
 
+/**
+ * The state behind one VBA `Collection` object ([MS-VBAL] 6.1.3.1): an ordered list of items
+ * with optional string keys. Keys match as `Option Compare Text` strings do. Errors follow VBA:
+ * 457 for a duplicate key, 13 for a key that is not a String, 5 for an unknown key or any index
+ * of an empty collection, 9 for an index out of range, 7 past the item limit.
+ */
 export class CollectionState {
+	/** The items in order, each with its key (if any). */
 	readonly entries: Entry[] = [];
+	/** The keyed entries, by their text-compare key. */
 	readonly keys = new Map<string, Entry>();
 
+	/** @param env the environment for index conversion and the item limit. */
 	constructor(readonly env: VbaEnv = DEFAULT_ENV) {}
 
 	/** The entry a key names (error 5 when there is none). */
@@ -44,6 +53,10 @@ export class CollectionState {
 		return n - 1;
 	}
 
+	/**
+	 * `Collection.Add item, [key], [before], [after]`: stores a copy of an array or UDT item.
+	 * Giving both `before` and `after` raises error 5.
+	 */
 	add(item: Value, key?: Value, before?: Value, after?: Value): void {
 		if (this.entries.length >= this.env.limits.maxCollectionItems) throw new VbaRuntimeError(7);
 		let k: string | undefined;
@@ -70,6 +83,7 @@ export class CollectionState {
 		return (this.entries[this.position(v, 9)] as Entry).value;
 	}
 
+	/** `Collection.Remove index`: by 1-based position or by key. */
 	remove(index: Value): void {
 		const at = this.position(index, 9);
 		const [entry] = this.entries.splice(at, 1);

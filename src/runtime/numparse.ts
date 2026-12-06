@@ -11,7 +11,9 @@ const MAX_EXPONENT = 999_999_999;
 
 /** A parsed number: `m * 10^-s` (`s` may be negative). */
 export interface ParsedNum {
+	/** The integer mantissa. */
 	readonly m: bigint;
+	/** The scale: the value is `m * 10^-s`. */
 	readonly s: number;
 	/**
 	 * The text's order of magnitude as Office checks it: the integer digits it spells (leading

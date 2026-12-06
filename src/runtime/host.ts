@@ -11,6 +11,7 @@ import type { Value, VObj } from './value';
 
 export { resolveDefault } from './scalar';
 
+/** A result a host may give synchronously or as a Promise. */
 export type MaybePromise<T> = T | Promise<T>;
 
 /** Named arguments of a call (`Find(What:="x")`), by lower-case name. */
@@ -25,6 +26,12 @@ export interface EventSink {
 	fire(source: VbaObject, event: string, args: readonly Ref[]): MaybePromise<void>;
 }
 
+/**
+ * The host object protocol: the one interface every object model (and the runtime's own
+ * Collection) implements and both executors call. Member names are case-insensitive. Any member
+ * may answer with a Promise, which executors await; the runtime's synchronous paths refuse an
+ * object marked `async`. Build one with {@link hostClass}, or implement it directly.
+ */
 export interface VbaObject {
 	/**
 	 * True when members may answer with a Promise. The runtime's synchronous paths refuse such an
@@ -83,6 +90,7 @@ export function enumerateObject(o: VbaObject): Iterable<Value> | AsyncIterable<V
 export class EventHub {
 	private readonly sinks = new Set<EventSink>();
 
+	/** Adds a sink; returns the function that removes it. */
 	connect(sink: EventSink): () => void {
 		this.sinks.add(sink);
 		return () => this.sinks.delete(sink);
@@ -93,6 +101,7 @@ export class EventHub {
 		for (const sink of [...this.sinks]) await sink.fire(source, event, args);
 	}
 
+	/** The number of connected sinks. */
 	get size(): number {
 		return this.sinks.size;
 	}

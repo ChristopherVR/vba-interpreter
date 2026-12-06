@@ -11,10 +11,17 @@ import {
 } from './host';
 import { MISSING, type Value, type VObj } from './value';
 
+/**
+ * One member of a {@link ClassDef}: the accessors it supports, each given the object's state
+ * `self`. A missing accessor raises error 438 when the member has no other access, else 394
+ * (Get of a write-only property) or 383 (Let or Set of a read-only property).
+ */
 export interface MemberDef<S> {
 	/** Property Get, or a Function's result. */
 	get?(self: S, args: readonly Value[]): MaybePromise<Value>;
+	/** Property Let: `obj.Name(args) = value`. */
 	let?(self: S, args: readonly Value[], value: Value): MaybePromise<void>;
+	/** Property Set: `Set obj.Name(args) = object`. */
 	set?(self: S, args: readonly Value[], value: VObj): MaybePromise<void>;
 	/** A method; when absent, a call falls back to `get` (a Function called as a statement). */
 	call?(self: S, args: readonly Value[]): MaybePromise<Value>;
@@ -27,17 +34,26 @@ export interface MemberDef<S> {
 	required?: number;
 }
 
+/** The declaration of a host class for {@link hostClass}. `S` is the state of each object. */
 export interface ClassDef<S> {
+	/** The class name `TypeName` returns. */
 	readonly name: string;
+	/** The members by name; lookups ignore case. */
 	readonly members: Readonly<Record<string, MemberDef<S>>>;
 	/** The default member's name (`obj(1)` is `obj.Item(1)` for "Item"). */
 	readonly defaultMember?: string;
+	/** The items of `For Each`; without it `For Each` raises error 438. */
 	enumerate?(self: S): Iterable<Value> | AsyncIterable<Value>;
+	/** The identity `Is` compares (see {@link VbaObject}). */
 	identity?(self: S): unknown;
+	/** Subscribes a sink to the object's events; returns the function that unsubscribes. */
 	connect?(self: S, sink: EventSink): () => void;
 }
 
-/** Places named arguments after the positional ones by parameter name (error 448 if unknown). */
+/**
+ * Places named arguments after the positional ones by parameter name, filling gaps with
+ * {@link MISSING}. Error 448 for an unknown name, 446 when the member declares no parameters.
+ */
 export function placeArgs(
 	args: readonly Value[],
 	named: NamedArgs | undefined,

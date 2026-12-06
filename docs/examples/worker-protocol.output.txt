@@ -1,0 +1,2 @@
+{"type":"print","line":"in the worker"}
+{"type":"done","status":"limit","message":"Step limit exceeded (10000 statements)"}

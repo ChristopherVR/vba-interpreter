@@ -25,12 +25,15 @@ export interface VbaUi {
 
 /** Where `Debug.Print` writes; `Debug.Assert False` calls `assertFailed`. */
 export interface DebugSink {
+	/** Receives the text of one `Debug.Print` line. */
 	print(text: string): void;
+	/** Called when `Debug.Assert` fails; optional. */
 	assertFailed?(): void;
 }
 
 /** The state of VBA's Rnd generator: a 24-bit seed. */
 export interface RndState {
+	/** The current 24-bit seed. */
 	seed: number;
 	/** The last value Rnd returned (`Rnd(0)` repeats it). */
 	last: number;
@@ -39,10 +42,20 @@ export interface RndState {
 /** VBA's documented initial seed: an unseeded program gets the same sequence every run. */
 export const RND_INITIAL_SEED = 0x50000;
 
+/**
+ * The state one running VBA program shares: its environment (a session is a {@link VbaEnv}), the
+ * Err object, the Rnd generator, the host UI, the Debug sink and the environment variables.
+ * Executors create one per run with {@link createSession}. Functions that read or change session
+ * state take the session as their first argument.
+ */
 export interface VbaSession extends VbaEnv {
+	/** The program's `Err` object. */
 	readonly err: ErrObject;
+	/** The state of the Rnd generator. */
 	readonly rnd: RndState;
+	/** The host's MsgBox and InputBox dialogs; undefined when the host has none. */
 	readonly ui: VbaUi | undefined;
+	/** Where `Debug.Print` writes. */
 	readonly debug: DebugSink;
 	/**
 	 * `Environ(name)`; undefined reads as "". The default host exposes no variables. Anything but a
@@ -53,20 +66,32 @@ export interface VbaSession extends VbaEnv {
 	readonly projectName: string;
 }
 
+/** Settings for {@link createSession}; each one omitted takes the default. */
 export interface SessionOptions {
+	/** Regional settings (default {@link EN_US}). */
 	readonly locale?: VbaLocale;
+	/** Limits (default {@link DEFAULT_LIMITS}). */
 	readonly limits?: VbaLimits;
+	/** The MsgBox and InputBox dialogs (default none). */
 	readonly ui?: VbaUi;
+	/** Where `Debug.Print` writes (default nowhere). */
 	readonly debug?: DebugSink;
+	/** Looks up `Environ` variables (default none are defined). */
 	readonly environ?: (name: string) => string | undefined;
+	/** The current instant (default the machine's clock). */
 	readonly clock?: () => Date;
 	/** Minutes east of UTC at an instant (default: the machine's time zone). */
 	readonly utcOffset?: (instant: Date) => number;
+	/** The project name, the default `Err.Source` (default `"VBAProject"`). */
 	readonly projectName?: string;
 	/** Receives the work of big operations (an executor's time limit). */
 	readonly meter?: WorkMeter;
 }
 
+/**
+ * A new session for one run: a fresh Err object, the Rnd generator at VBA's initial seed and its
+ * own Like pattern cache.
+ */
 export function createSession(options: SessionOptions = {}): VbaSession {
 	const projectName = options.projectName ?? 'VBAProject';
 	return {

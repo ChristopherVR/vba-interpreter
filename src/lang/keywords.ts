@@ -97,6 +97,7 @@ export const BUILTIN_TYPES: ReadonlyMap<string, BuiltinTypeName> = new Map(
 	).map((name) => [name.toLowerCase(), name]),
 );
 
+/** The name of a built-in VBA data type, in its canonical spelling. */
 export type BuiltinTypeName =
 	| 'Boolean'
 	| 'Byte'

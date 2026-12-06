@@ -82,6 +82,7 @@ export function add(a: Value, b: Value, strict = false, env: VbaEnv = DEFAULT_EN
 	return numeric('add', t, a, b, strict, env);
 }
 
+/** `a - b`: subtraction. Null if either operand is Null; two Dates give a Double. */
 export function sub(a: Value, b: Value, strict = false, env: VbaEnv = DEFAULT_ENV): Value {
 	a = scalar(a);
 	b = scalar(b);
@@ -91,6 +92,7 @@ export function sub(a: Value, b: Value, strict = false, env: VbaEnv = DEFAULT_EN
 	return numeric('sub', t, a, b, strict, env);
 }
 
+/** `a * b`: multiplication. Null if either operand is Null. */
 export function mul(a: Value, b: Value, strict = false, env: VbaEnv = DEFAULT_ENV): Value {
 	a = scalar(a);
 	b = scalar(b);

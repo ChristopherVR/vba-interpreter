@@ -4,6 +4,11 @@ import type { LexicalOptions } from './options';
 import { SourceUnit } from './source-unit';
 import type { Span } from './span';
 
+/**
+ * What a highlighted range is. `type` is a type keyword (`Long`, `String`); `identifier` covers
+ * names and the reserved words that act as names in expressions (`Len`, `CStr`); `header` is the
+ * header block of an exported file (the `VERSION` and `BEGIN` lines).
+ */
 export type HighlightKind =
 	| 'keyword'
 	| 'type'
@@ -19,8 +24,11 @@ export type HighlightKind =
 	| 'header'
 	| 'invalid';
 
+/** One range of the source and how to colour it. */
 export interface HighlightToken {
+	/** How to colour the range. */
 	readonly kind: HighlightKind;
+	/** The range of source it covers. */
 	readonly span: Span;
 }
 

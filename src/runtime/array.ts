@@ -26,8 +26,11 @@ import {
 	type Value,
 } from './value';
 
+/** The bounds of one array dimension, both inclusive (`Dim a(lo To hi)`). */
 export interface Bound {
+	/** The lower bound (`LBound`). */
 	readonly lo: number;
+	/** The upper bound (`UBound`); `lo - 1` for an empty dimension. */
 	readonly hi: number;
 }
 
@@ -63,6 +66,7 @@ export function defaultFor(vt: number): Value {
 	}
 }
 
+/** Options for a new {@link VbaArray}. */
 export interface ArrayOptions {
 	/** Declared with bounds (`Dim a(3)`): cannot be ReDimmed or Erased to nothing. */
 	readonly fixed?: boolean;
@@ -86,11 +90,21 @@ const int32 = (n: number): number => {
 /** An index as VBA reads it: a fractional index rounds half to even (a(1.5) is a(2)). */
 const indexOf = (n: number): number => (Number.isInteger(n) ? n : roundEven(n));
 
+/**
+ * A VBA array ([MS-VBAL] 2.1.1, 5.4.3.3): any rank, any lower bounds, fixed or resizable, with
+ * typed or Variant elements. Elements are stored column-major (the first index varies fastest),
+ * the order `For Each` visits them in. Indexing out of range or with the wrong rank raises
+ * error 9; resizing a fixed or locked array raises error 10. The array is a mutable container:
+ * stores copy it (see {@link copyValue}).
+ */
 export class VbaArray implements CopySlots {
+	/** The bounds of each dimension; empty for an unallocated dynamic array. */
 	bounds: Bound[];
+	/** The elements in storage order (column-major). */
 	data: Value[];
 	/** Raised while `For Each` walks the array or a ByRef element is borrowed (error 10). */
 	locked = 0;
+	/** True for an array declared with bounds, which ReDim cannot resize. */
 	readonly fixed: boolean;
 	readonly counting: boolean;
 	private readonly init: () => Value;
@@ -111,10 +125,12 @@ export class VbaArray implements CopySlots {
 		if (bounds.length > 0) this.allocate(bounds);
 	}
 
+	/** The number of dimensions; 0 when unallocated. */
 	get rank(): number {
 		return this.bounds.length;
 	}
 
+	/** The total number of elements. */
 	get count(): number {
 		return this.data.length;
 	}
@@ -148,6 +164,7 @@ export class VbaArray implements CopySlots {
 		return offset;
 	}
 
+	/** Reads an element; error 9 when out of range or of the wrong rank. */
 	get(indices: readonly number[]): Value {
 		return this.data[this.offset(indices)] as Value;
 	}
@@ -213,6 +230,7 @@ export class VbaArray implements CopySlots {
 		return b.lo;
 	}
 
+	/** `UBound(a, dim)`: error 9 for an unallocated array or a bad dimension. */
 	ubound(dim = 1): number {
 		const b = this.bounds[dim - 1];
 		if (!b) throw new VbaRuntimeError(9);

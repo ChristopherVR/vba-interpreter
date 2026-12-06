@@ -36,6 +36,7 @@ export interface RunFacts {
 	readonly stack?: readonly VbaStackFrame[] | undefined;
 }
 
+/** The result of a run that returned (`value` is a Function's result, if any). */
 export function completed(value: Value | undefined, steps: number): VbaRunResult {
 	return { status: 'completed', ok: true, ...(value !== undefined ? { value } : {}), steps };
 }

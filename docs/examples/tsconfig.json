@@ -1,0 +1,10 @@
+{
+	"extends": "../../tsconfig.json",
+	"compilerOptions": {
+		"paths": {
+			"vba-interpreter": ["../../src/index.ts"],
+			"vba-interpreter/*": ["../../src/*/index.ts"]
+		}
+	},
+	"include": ["./**/*.ts", "../guide/*.data.ts", "../.vitepress/theme/**/*.ts"]
+}

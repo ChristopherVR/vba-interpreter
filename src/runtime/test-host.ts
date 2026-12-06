@@ -7,12 +7,20 @@ import { hostClass } from './host-class';
 import { tempRef } from './ref';
 import { EMPTY, vDbl, vObj, vStr, type Value } from './value';
 
+/**
+ * The state behind a test application object from {@link createTestApp}. Tests read and change it
+ * directly to check what VBA code did.
+ */
 export interface TestAppState {
+	/** The `Name` property, also the default member. */
 	name: string;
+	/** The values of the `Cells(row, col)` property, keyed by `"row,col"`. */
 	readonly cells: Map<string, Value>;
+	/** The event hub the `Change` method raises `Changed` through. */
 	readonly events: EventHub;
 	/** Every method call, for assertions. */
 	readonly log: string[];
+	/** The application object itself, the source of its events. */
 	self?: VbaObject;
 }
 
@@ -69,7 +77,11 @@ function cellKey(args: readonly Value[]): string {
 	return `${toDbl(args[0] ?? EMPTY)},${toDbl(args[1] ?? EMPTY)}`;
 }
 
-/** A fresh test application object and its state. */
+/**
+ * A fresh test application object and its state: a small in-memory host that exercises the whole
+ * host object protocol (indexed properties, a default member, named arguments, an asynchronous
+ * member, For Each, events and identity). For executor tests.
+ */
 export function createTestApp(name = 'Test'): { app: VbaObject; state: TestAppState } {
 	const state: TestAppState = { name, cells: new Map(), events: new EventHub(), log: [] };
 	const app = makeApp(state);

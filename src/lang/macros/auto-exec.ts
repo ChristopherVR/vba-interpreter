@@ -16,6 +16,7 @@ export interface AutoExecInfo {
 	readonly kind: 'auto-macro' | 'document-event' | 'withevents-handler' | 'control-event';
 	/** The object (`Workbook`, `Document`, `App`, a control, or the module name) and its event. */
 	readonly object: string;
+	/** The event (`Open`, `Change`), or the name of an auto macro (`Auto_Open`, `Main`). */
 	readonly event: string;
 	/**
 	 * False when the host is known not to run it: Excel ignores `Auto_Open` and the other

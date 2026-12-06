@@ -1,0 +1,3 @@
+MsgBox [Report] Continue? (buttons 36)
+InputBox Amount default "0"
+true ["1.234,50 1234,5","2026-12-06 09:30 ada||","(assertion failed)"]

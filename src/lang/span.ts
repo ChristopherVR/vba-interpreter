@@ -3,14 +3,19 @@
  * `line` and `column` are 1-based (column in UTF-16 code units), as the VBA editor shows them.
  */
 export interface SourcePosition {
+	/** UTF-16 code units from the start of the source, 0-based. */
 	readonly offset: number;
+	/** The 1-based line number. */
 	readonly line: number;
+	/** The 1-based column, in UTF-16 code units. */
 	readonly column: number;
 }
 
 /** The half-open range `[start, end)` a token or node covers. */
 export interface Span {
+	/** The first position covered. */
 	readonly start: SourcePosition;
+	/** The position just past the last one covered. */
 	readonly end: SourcePosition;
 }
 

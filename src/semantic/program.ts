@@ -11,9 +11,13 @@ import { VARIANT, type StaticType } from './types';
 
 /** The side tables the binder fills; one per program. */
 export class BindingTable {
+	/** What each name, `Me`, member access, `!` access or call refers to. */
 	readonly bindings = new Map<Expression, Binding>();
+	/** What each call, index or call statement does. */
 	readonly invocations = new Map<Expression | Statement, Invocation>();
+	/** The `With` block of each `.member` or `!key` written without an object. */
 	readonly withRefs = new Map<Expression, WithBlock>();
+	/** The static type of each expression the binder could type. */
 	readonly types = new Map<Expression, StaticType>();
 	/** Values used as objects (Set, Is, a Variant or Object argument): no default member is read. */
 	readonly objectUses = new Set<Expression>();
@@ -34,17 +38,24 @@ export function readMayCall(table: BindingTable, e: Expression): boolean {
 	return !(inv?.kind === 'library' && !inv.entry.mayReturnObject);
 }
 
+/**
+ * A bound project: what `bindProgram` returns. It holds the bound modules and the compile
+ * diagnostics, and answers, for any AST node of the project, what the binder decided about it.
+ */
 export class BoundProgram {
 	private readonly byName = new Map<string, BoundModule>();
 
 	constructor(
+		/** The modules, in the order they were given to `bindProgram`. */
 		readonly modules: readonly BoundModule[],
+		/** Parse and compile diagnostics of every module. */
 		readonly diagnostics: readonly BoundDiagnostic[],
 		private readonly table: BindingTable,
 	) {
 		for (const m of modules) this.byName.set(m.name.toLowerCase(), m);
 	}
 
+	/** The module with this name, compared case-insensitively. */
 	module(name: string): BoundModule | undefined {
 		return this.byName.get(name.toLowerCase());
 	}
@@ -112,6 +123,7 @@ export class BoundProgram {
 		for (const m of this.modules) yield* m.procedures;
 	}
 
+	/** True when any module has a compile error. */
 	get hasErrors(): boolean {
 		return this.modules.some((m) => m.hasErrors);
 	}

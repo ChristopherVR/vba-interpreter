@@ -1,0 +1,10 @@
+Module1 9: Variable not defined: total
+Module1.Gross (Function) params: [net] locals: [factor]
+Module1.Bad (Sub) params: [] locals: []
+factor: variable as Double
+Rate: const as Double
+Gross: result as Currency
+net: param as Currency
+factor: variable as Double
+Len: libraryFunction as variant
+Application: hostGlobal as object

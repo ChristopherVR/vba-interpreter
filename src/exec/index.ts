@@ -1,6 +1,12 @@
-// The executor contract shared by the interpreter and the VBA-to-JavaScript compiler, with the
-// pieces both use: the limit guard, the mapping of a run's ending to its result, the compile gate
-// and the normalisation of host scopes.
+/**
+ * `import { ... } from 'vba-interpreter/exec'`
+ *
+ * The executor contract shared by the interpreter and the VBA-to-JavaScript compiler, with the
+ * pieces both use: the limit guard, the mapping of a run's ending to its result, the compile gate
+ * and the normalisation of host scopes.
+ *
+ * @module exec
+ */
 export * from './contract';
 export { CompileGate } from './compile-gate';
 export { normalizeDocumentObjects } from './host-scope';

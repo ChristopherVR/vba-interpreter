@@ -1,5 +1,11 @@
-// VBA language front end ([MS-VBAL]): lexer, conditional compilation, parser, AST,
-// procedure listing and highlighting. See README.md for the AST reference.
+/**
+ * `import { ... } from 'vba-interpreter/lang'`
+ *
+ * VBA language front end ([MS-VBAL]): lexer, conditional compilation, parser, AST,
+ * procedure listing and highlighting. See `src/lang/README.md` in the repository for the AST reference.
+ *
+ * @module lang
+ */
 export type * from './ast/declarations';
 export type * from './ast/expressions';
 export type * from './ast/module';

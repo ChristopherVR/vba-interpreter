@@ -17,18 +17,33 @@ const conv =
 	(v: Value, env: VbaEnv = DEFAULT_ENV, typed = false): Value =>
 		convert(vt, v, env, typed);
 
+/**
+ * VBA's `CBool` function. The C* functions convert as assignment to a variable of the type does
+ * (an object reads through its default member): Null raises error 94, a value of the wrong kind
+ * 13 and a value out of range 6.
+ */
 export const cBool = conv(VT.Boolean);
+/** VBA's `CByte` function: rounds half to even; error 6 outside 0 to 255. */
 export const cByte = conv(VT.Byte);
+/** VBA's `CCur` function: rounds to four decimal places; error 6 out of range. */
 export const cCur = conv(VT.Currency);
+/** VBA's `CDate` function: a number or a date or time string as a Date. */
 export const cDate = conv(VT.Date);
+/** VBA's `CDbl` function. */
 export const cDbl = conv(VT.Double);
+/** VBA's `CDec` function. */
 export const cDec = conv(VT.Decimal);
+/** VBA's `CInt` function: rounds half to even; error 6 outside -32768 to 32767. */
 export const cInt = conv(VT.Integer);
+/** VBA's `CLng` function: rounds half to even; error 6 outside the 32-bit signed range. */
 export const cLng = conv(VT.Long);
+/** VBA's `CLngLng` function: rounds half to even; error 6 outside the 64-bit signed range. */
 export const cLngLng = conv(VT.LongLong);
 /** LongPtr is LongLong on 64-bit Office, the platform this runtime models. */
 export const cLngPtr = conv(VT.LongLong);
+/** VBA's `CSng` function. */
 export const cSng = conv(VT.Single);
+/** VBA's `CStr` function (see {@link toStr} for the text of each type). */
 export const cStr = conv(VT.String);
 /** `CVar(v)`: the value itself (an object's default member). */
 /**
@@ -97,17 +112,23 @@ export function hex(n: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	return v.vt === 1 ? NULL : vStr(radixDigits(v, 16, env));
 }
 
+/** VBA's `Hex$` function: as {@link hex}, but Null raises error 94. */
 export function hexS(n: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	const v = scalar(n);
 	if (v.vt === 1) throw new VbaRuntimeError(94);
 	return vStr(radixDigits(v, 16, env));
 }
 
+/**
+ * VBA's `Oct` function: the octal digits of a number, two's complement in the width of its type
+ * (8 bits for Byte, 16 for Integer and Boolean, 32 for Long, 64 for the rest). Null gives Null.
+ */
 export function oct(n: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	const v = scalar(n);
 	return v.vt === 1 ? NULL : vStr(radixDigits(v, 8, env));
 }
 
+/** VBA's `Oct$` function: as {@link oct}, but Null raises error 94. */
 export function octS(n: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	const v = scalar(n);
 	if (v.vt === 1) throw new VbaRuntimeError(94);
@@ -123,6 +144,7 @@ export function str(n: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	return v.vt === 1 ? NULL : strS(v, env);
 }
 
+/** VBA's `Str$` function: as {@link str}, but Null raises error 94. */
 export function strS(n: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	let v = scalar(n);
 	if (v.vt === 1) throw new VbaRuntimeError(94);

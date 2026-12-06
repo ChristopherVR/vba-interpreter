@@ -135,9 +135,19 @@ const rel =
 		return c === null ? NULL : vBool(test(c));
 	};
 
+/**
+ * `a = b`: a Boolean, or Null when either operand is Null. `compare` is the module's Option
+ * Compare and `typed` is true when an operand has a declared type other than Variant (see
+ * {@link cmp}).
+ */
 export const eq = rel((c) => c === 0);
+/** `a <> b`, with the arguments of {@link eq}. */
 export const ne = rel((c) => c !== 0);
+/** `a < b`, with the arguments of {@link eq}. */
 export const lt = rel((c) => c < 0);
+/** `a <= b`, with the arguments of {@link eq}. */
 export const le = rel((c) => c <= 0);
+/** `a > b`, with the arguments of {@link eq}. */
 export const gt = rel((c) => c > 0);
+/** `a >= b`, with the arguments of {@link eq}. */
 export const ge = rel((c) => c >= 0);

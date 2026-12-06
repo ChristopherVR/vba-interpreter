@@ -3,16 +3,24 @@
 // still counts forward from midnight: -1.25 is 1899-12-29 06:00.
 import { VbaRuntimeError } from './errors';
 
-/** 0100-01-01 and 9999-12-31 23:59:59, the range of a VBA Date. */
+/** The serial of 0100-01-01, the earliest VBA Date. */
 export const DATE_MIN = -657_434;
+/** The serial of 9999-12-31 23:59:59, the latest VBA Date. */
 export const DATE_MAX = 2_958_465.999_988_426;
 
+/** The calendar fields of a date serial, as {@link dateParts} returns them. */
 export interface DateParts {
+	/** The year, 100 to 9999 for a valid Date. */
 	year: number;
+	/** The month, 1 to 12. */
 	month: number;
+	/** The day of the month, 1 to 31. */
 	day: number;
+	/** The hour, 0 to 23. */
 	hour: number;
+	/** The minute, 0 to 59. */
 	minute: number;
+	/** The second, 0 to 59. */
 	second: number;
 	/** 1 = Sunday ... 7 = Saturday. */
 	weekday: number;
@@ -31,7 +39,7 @@ export function daysFromCivil(y: number, m: number, d: number): number {
 	return era * 146_097 + doe - 719_468;
 }
 
-/** The civil date of a count of days from 1970-01-01. */
+/** The civil date (year, month 1 to 12, day 1 to 31) of a count of days from 1970-01-01. */
 export function civilFromDays(z: number): { year: number; month: number; day: number } {
 	z += 719_468;
 	const era = Math.floor(z / 146_097);
@@ -82,6 +90,10 @@ export function splitSerial(serial: number): { day: number; seconds: number } {
 	return { day, seconds };
 }
 
+/**
+ * The calendar fields and weekday of a date serial, with the time rounded to the second as
+ * {@link splitSerial} does.
+ */
 export function dateParts(serial: number): DateParts {
 	const { day, seconds } = splitSerial(serial);
 	const civil = civilFromDays(day + EPOCH);

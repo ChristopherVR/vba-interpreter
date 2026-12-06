@@ -1,0 +1,4 @@
+ThisWorkbook.Workbook_Open runs by itself (document-event)
+ThisWorkbook uses: shell
+Module1.Auto_Open runs by itself (auto-macro)
+Module1 uses: kill

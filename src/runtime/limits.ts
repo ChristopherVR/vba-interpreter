@@ -3,6 +3,11 @@
 // real runtime raises when memory runs out (7 Out of memory, 14 Out of string space).
 import { VbaRuntimeError } from './errors';
 
+/**
+ * Allocation and work limits. VBA source is untrusted: every path that allocates in proportion
+ * to a value the program computes checks these, and raises the error VBA raises when memory runs
+ * out (7 Out of memory, 14 Out of string space). Build one with {@link makeLimits}.
+ */
 export interface VbaLimits {
 	/** Longest string, in UTF-16 code units. */
 	readonly maxStringLength: number;
@@ -18,6 +23,7 @@ export interface VbaLimits {
 	readonly maxIterations: number;
 }
 
+/** The default limits: 16 Mi code units per string, 4 Mi array elements, 1 Mi collection items. */
 export const DEFAULT_LIMITS: VbaLimits = Object.freeze({
 	maxStringLength: 16 * 1024 * 1024,
 	maxArrayElements: 4 * 1024 * 1024,
@@ -27,6 +33,7 @@ export const DEFAULT_LIMITS: VbaLimits = Object.freeze({
 	maxIterations: 10_000_000,
 });
 
+/** Limits built from {@link DEFAULT_LIMITS} with some values replaced. */
 export const makeLimits = (overrides: Partial<VbaLimits>): VbaLimits =>
 	Object.freeze({ ...DEFAULT_LIMITS, ...overrides });
 
@@ -35,7 +42,10 @@ export function checkStringLength(length: number, limits: VbaLimits = DEFAULT_LI
 	if (length > limits.maxStringLength) throw new VbaRuntimeError(14);
 }
 
-/** Raises error 7 when an array of `count` elements or `rank` dimensions would exceed the limit. */
+/**
+ * Raises error 7 when an array of `count` elements would exceed the limit, and error 9 when
+ * `rank` dimensions would.
+ */
 export function checkArraySize(
 	count: number,
 	rank: number,

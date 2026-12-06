@@ -24,6 +24,11 @@ const limitHit = (limits: VbaExecLimits) =>
 	new VbaAbort('limit', `Time limit exceeded (${limits.maxMillis} ms)`);
 const cancelled = () => new VbaAbort('cancel', 'The run was cancelled');
 
+/**
+ * Enforces one run's step, time and call depth limits and its cancel sources. An executor creates
+ * one per run, calls it at every statement and procedure entry, and passes it to the runtime as
+ * the environment's work meter.
+ */
 export class LimitGuard implements WorkMeter {
 	depth = 0;
 	private steps = 0;

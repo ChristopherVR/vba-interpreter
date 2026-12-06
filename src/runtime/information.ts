@@ -43,6 +43,7 @@ export function typeNameOf(v: Value): string {
 	}
 }
 
+/** VBA's `TypeName` function: the type name of a value as a String (see {@link typeNameOf}). */
 export const typeName = (v: Value): Value => vStr(typeNameOf(v));
 
 /**
@@ -56,13 +57,21 @@ export function varType(v: Value): Value {
 	return vLng(v.vt);
 }
 
-// IsArray, IsEmpty, IsNull, IsError, IsNumeric and IsDate read an object's default member, as
-// Office does (IsEmpty(Range("A1")) tests the cell); TypeName and IsObject see the object.
+/**
+ * VBA's `IsArray` function, as a Boolean value. IsArray, IsEmpty, IsNull, IsError, IsNumeric and
+ * IsDate read an object's default member, as Office does (`IsEmpty(Range("A1"))` tests the
+ * cell); TypeName and IsObject see the object itself.
+ */
 export const isArray = (v: Value): Value => (inspected(v).vt === 8192 ? TRUE : FALSE);
+/** VBA's `IsEmpty` function, as a Boolean value; reads an object's default member. */
 export const isEmpty = (v: Value): Value => (inspected(v).vt === 0 ? TRUE : FALSE);
+/** VBA's `IsNull` function, as a Boolean value; reads an object's default member. */
 export const isNull = (v: Value): Value => (inspected(v).vt === 1 ? TRUE : FALSE);
+/** VBA's `IsError` function, as a Boolean value; reads an object's default member. */
 export const isError = (v: Value): Value => (inspected(v).vt === 10 ? TRUE : FALSE);
+/** VBA's `IsObject` function: True for an object reference, `Nothing` included. */
 export const isObject = (v: Value): Value => (v.vt === 9 ? TRUE : FALSE);
+/** VBA's `IsMissing` function: True for the value of an omitted optional Variant argument. */
 export const isMissing = (v: Value): Value => (v.vt === 10 && v.v === MISSING_CODE ? TRUE : FALSE);
 
 /** `IsNumeric(v)`: numbers, Empty, Booleans and strings that convert to a number. */

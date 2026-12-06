@@ -1,0 +1,15 @@
+-- excel
+Workbook_Open | macro: - | document-event: Workbook.Open, runs=true
+App_NewWorkbook | macro: - | withevents-handler: App.NewWorkbook, runs=true
+Auto_Open | macro: ThisWorkbook.Auto_Open | auto-macro: ThisWorkbook.Auto_Open, runs=false
+Report | macro: ThisWorkbook.Report
+-- word
+Workbook_Open | macro: - | document-event: Workbook.Open, runs=true
+App_NewWorkbook | macro: - | withevents-handler: App.NewWorkbook, runs=true
+Auto_Open | macro: Auto_Open | auto-macro: ThisWorkbook.Auto_Open, runs=true
+Report | macro: Report
+-- powerpoint
+Workbook_Open | macro: - | document-event: Workbook.Open, runs=true
+App_NewWorkbook | macro: - | withevents-handler: App.NewWorkbook, runs=true
+Auto_Open | macro: - | auto-macro: ThisWorkbook.Auto_Open, runs=true
+Report | macro: -

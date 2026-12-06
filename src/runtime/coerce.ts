@@ -51,6 +51,11 @@ export function boolText(s: string, env: VbaEnv = DEFAULT_ENV): boolean | undefi
 	return undefined;
 }
 
+/**
+ * Let-coercion to Boolean: a number is True when it is not 0; a String reads as "True", "False"
+ * or the locale's names (see {@link boolText}) or else as a number; Empty is False. Null raises
+ * error 94 and a value of the wrong kind error 13.
+ */
 export function toBool(v: Value, env: VbaEnv = DEFAULT_ENV): boolean {
 	switch (v.vt) {
 		case 11:
@@ -104,6 +109,12 @@ export function toDate(v: Value, env: VbaEnv = DEFAULT_ENV, typed = false): numb
 	}
 }
 
+/**
+ * Let-coercion to String: numbers use the locale's decimal symbol (Single with 7 significant
+ * digits, Double with 15), a Date as {@link dateToStr} writes it, a Boolean "True" or "False",
+ * an Error value "Error n" and Empty "". Null raises error 94; an object reads through its
+ * default member.
+ */
 export function toStr(v: Value, env: VbaEnv = DEFAULT_ENV): string {
 	const loc = env.locale;
 	switch (v.vt) {
@@ -237,9 +248,9 @@ export function checkDbl(x: number): number {
 	return x;
 }
 
-/** Pads or truncates a string to a fixed length (`String * n`, [MS-VBAL] 5.5.1.2.5). */
 /** The initial value of a `String * n`: n NUL characters (Office: Asc(s) is 0, Len(s) is n). */
 export const fixedInit = (n: number): string => String.fromCharCode(0).repeat(n);
 
+/** Pads or truncates a string to a fixed length (`String * n`, [MS-VBAL] 5.5.1.2.5). */
 export const fixLen = (s: string, n: number): string =>
 	s.length >= n ? s.slice(0, n) : s.padEnd(n, ' ');

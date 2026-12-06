@@ -1,54 +1,97 @@
 # vba-interpreter
 
-A sandboxed VBA (Visual Basic for Applications) language library in TypeScript.
+[![npm](https://img.shields.io/npm/v/vba-interpreter)](https://www.npmjs.com/package/vba-interpreter)
+[![CI](https://github.com/ChristopherVR/vba-interpreter/actions/workflows/ci.yml/badge.svg)](https://github.com/ChristopherVR/vba-interpreter/actions/workflows/ci.yml)
+[![Docs](https://github.com/ChristopherVR/vba-interpreter/actions/workflows/docs.yml/badge.svg)](https://christophervr.github.io/vba-interpreter/)
 
-- `vba-interpreter/lang`: lexer, conditional compilation and parser for the [MS-VBAL] language
-  specification. Typed syntax tree with source spans, error recovery with diagnostics, procedure
-  listing with detection of code that runs automatically (`Auto_Open`, `Workbook_Open`, ...), and
-  tokens for syntax highlighting.
-- `vba-interpreter/runtime`: VBA's value types and exact Currency/Decimal arithmetic, coercions, operators, `Err`, the
-  standard library (strings, conversion, dates, maths, financial, `Format`, Collection) and a host
-  object protocol. Checked against about 3,450 values captured from real Excel.
-- `vba-interpreter/semantic`: binds a parsed project: symbols, scopes, static types, call sites and
-  compile errors in the VBA editor's wording. Shared by every executor.
-- `vba-interpreter/exec`: the executor contract (`VbaProgram`, `VbaRunResult`, limits) that the
-  interpreter and other executors implement, and the pieces they share so they behave alike: the
-  limit guard, the mapping of a run's ending to its result, the compile gate.
-- `vba-interpreter` (also `vba-interpreter/interp`): `createInterpreter`, a tree-walking
-  interpreter that runs macro source without `eval`, within step, time and call depth limits
-  and per-value size limits (string length, array elements), with cancellation. There is no
-  aggregate memory budget: many values each under the limits can still use a lot of memory, so
-  run untrusted macros in a worker the host can terminate. Checked against a corpus of macros captured from real Excel.
+Read, check and run VBA macros in JavaScript, without Office and without giving them access to
+the machine.
 
-Host applications supply their object model (for example a spreadsheet's `Range`) through the host
-object protocol. Library code never touches the network or the file system.
+**[Documentation](https://christophervr.github.io/vba-interpreter/)** | [Your first macro](https://christophervr.github.io/vba-interpreter/guide/getting-started) |
+[Playground](https://christophervr.github.io/vba-interpreter/playground) | [API reference](https://christophervr.github.io/vba-interpreter/api/)
 
-```ts
-import { parseModule, listProcedures } from 'vba-interpreter/lang';
+## Install
 
-const { module, diagnostics } = parseModule('Sub Hello()\r\n  MsgBox "Hi"\r\nEnd Sub\r\n');
-const macros = listProcedures(module).filter((p) => p.isMacro);
+```sh
+npm install vba-interpreter
 ```
+
+Node 22 or later, Bun and modern browsers. ESM, no dependencies, TypeScript types included.
+
+## 30-second example
+
+A macro that talks to an object you write in TypeScript, with its `Debug.Print` output collected:
 
 ```ts
 import { createInterpreter } from 'vba-interpreter';
+import { hostClass, toStr, vStr, type Value } from 'vba-interpreter/runtime';
 
+// A tiny host object: `Greeter.Name` is a read/write property.
+const makeGreeter = hostClass<{ name: string }>({
+	name: 'Greeter',
+	members: {
+		Name: {
+			get: (state) => vStr(state.name),
+			let: (state, _args, value: Value) => {
+				state.name = toStr(value);
+			},
+		},
+	},
+});
+
+const output: string[] = [];
 const program = createInterpreter({
 	modules: [
 		{
 			name: 'Module1',
 			kind: 'standard',
-			source: 'Sub Hello()\r\n  Debug.Print 6 * 7\r\nEnd Sub\r\n',
+			source: [
+				'Sub Hello()',
+				'    Greeter.Name = "VBA"',
+				'    Debug.Print "Hello, " & Greeter.Name; 6 * 7',
+				'End Sub',
+			].join('\r\n'),
 		},
 	],
-	session: { debug: { print: (line) => console.log(line) } },
+	globals: { Greeter: makeGreeter({ name: '' }) },
+	session: { debug: { print: (line) => output.push(line) } },
 	limits: { maxMillis: 2_000 },
 });
-const result = await program.run('Hello'); // { status: 'completed', ok: true, steps: ... }
+
+const result = await program.run('Hello');
+console.log(result.status, output);
+program.dispose();
 ```
 
-See `src/lang/README.md` for the syntax tree and `docs/architecture.md` for how the layers fit.
+```text
+completed ["Hello, VBA 42 "]
+```
+
+## What you can do
+
+| You want to                                  | You use                                                                                                                                                           |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Check a document's macros before trusting it | `listProcedures` flags code that runs on open, like `Auto_Open` ([guide](https://christophervr.github.io/vba-interpreter/guide/security#before-you-run-anything)) |
+| Run macros against your own objects          | `createInterpreter` with host objects such as `Range` ([guide](https://christophervr.github.io/vba-interpreter/guide/host-objects))                               |
+| Contain untrusted code                       | Step, time, memory and depth limits, cancelling, no file or network access ([guide](https://christophervr.github.io/vba-interpreter/guide/security))              |
+
+There is no `eval` or `new Function` anywhere: source is parsed and interpreted. Sizes are capped
+per value (one string, one array), not in total, so run untrusted macros in a Worker you can
+terminate. Calls that would
+leave the sandbox (`Shell`, `CreateObject`, `Declare`, file I/O) raise the error a VBA user
+would recognise.
+
+## Compatibility
+
+The interpreter gives exactly the output Excel gave on **183 of 183** macros of its conformance corpus, captured
+from real Excel through its documented COM automation. The [compatibility page](https://christophervr.github.io/vba-interpreter/guide/compatibility)
+lists what is supported, the known gaps and what is refused.
+
+## Contributing
+
+Issues and pull requests are welcome; see the [contributing guide](https://christophervr.github.io/vba-interpreter/contributing). Every code
+example on the documentation site is a tested file in `docs/examples`.
 
 ## License
 
-Apache-2.0
+[Apache-2.0](LICENSE)

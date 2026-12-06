@@ -12,9 +12,17 @@ import { VbaAbort, VbaRuntimeError, errorMessage, toVbaError } from './errors';
 import { automationMessage, vbaNumberOf } from './hresult';
 import { given, type Value } from './value';
 
+/**
+ * VBA's `Err` object ([MS-VBAL] 6.1.3.2): one per session, read and written by user code and
+ * updated by the executor when an `On Error` handler traps an error. `Raise` follows Office: the
+ * number is read as a Long and must be 1 to 65535 or negative (an HRESULT), otherwise error 5 is
+ * recorded instead; an omitted Source, Description or HelpFile keeps the one Err already holds
+ * until `Clear`.
+ */
 export class ErrObject {
 	/** `Err.Number`: setting it changes nothing else. */
 	number = 0;
+	/** `Err.HelpContext`. */
 	helpContext = 0;
 	/** Win32 errors from `Declare`d DLL calls; always 0 here (DLL calls are not supported). */
 	lastDllError = 0;
@@ -28,21 +36,27 @@ export class ErrObject {
 	/** @param projectName the default `Source` of errors user code raises. */
 	constructor(readonly projectName = 'VBAProject') {}
 
+	/** `Err.Description`; empty until set by user code, a trapped error or `Raise`. */
 	get description(): string {
 		return this.desc ?? '';
 	}
+	/** Sets `Err.Description`. */
 	set description(text: string) {
 		this.desc = text;
 	}
+	/** `Err.Source`; empty until set by user code, a trapped error or `Raise`. */
 	get source(): string {
 		return this.src ?? '';
 	}
+	/** Sets `Err.Source`. */
 	set source(text: string) {
 		this.src = text;
 	}
+	/** `Err.HelpFile`; empty until set by user code, a trapped error or `Raise`. */
 	get helpFile(): string {
 		return this.file ?? '';
 	}
+	/** Sets `Err.HelpFile`. */
 	set helpFile(text: string) {
 		this.file = text;
 	}
@@ -158,11 +172,15 @@ export class ErrObject {
  *   (VBA does not re-enter an active handler), and `Resume` ends it.
  */
 export interface OnErrorState {
+	/** What the next error does: propagate, resume next, or jump to `label`. */
 	mode: 'goto0' | 'next' | 'label';
+	/** The handler label when `mode` is `'label'`, otherwise undefined. */
 	label: string | undefined;
+	/** True while an error handler runs, until `Resume` or `On Error GoTo -1` ends it. */
 	handling: boolean;
 }
 
+/** The initial {@link OnErrorState} of a procedure activation: `On Error GoTo 0`, not handling. */
 export const onErrorState = (): OnErrorState => ({
 	mode: 'goto0',
 	label: undefined,

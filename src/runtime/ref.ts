@@ -9,7 +9,12 @@ import { DEFAULT_ENV, type VbaEnv } from './env';
 import type { Udt } from './udt';
 import { EMPTY, type Value } from './value';
 
+/**
+ * A ByRef reference ([MS-VBAL] 5.3.1.11): what a ByRef parameter points at. The callee reads and
+ * writes through it; every store copies an array or UDT value.
+ */
 export interface Ref {
+	/** Reads the current value. */
 	get(): Value;
 	/** Stores a value: Let-coerced to the cell's declared type, if it has one. */
 	set(value: Value): void;
@@ -20,11 +25,12 @@ export interface Ref {
  * array or UDT value is copied.
  */
 export class Cell implements Ref {
+	/** The stored value. Assigning it directly skips the coercion and copy `set` does. */
 	value: Value;
 
 	constructor(
 		value: Value = EMPTY,
-		/** The declared type, or undefined for a Variant (named so a Cell never looks like a Value). */
+		/** The declared scalar type (a `VT.*` number) stores coerce to; undefined for Variant (named so a Cell never looks like a Value). */
 		readonly declaredVt?: number,
 		private readonly env: VbaEnv = DEFAULT_ENV,
 	) {
@@ -37,6 +43,7 @@ export class Cell implements Ref {
 			: letAs(this.declaredVt, value, this.env);
 	}
 
+	/** Reads the current value. */
 	get(): Value {
 		return this.value;
 	}

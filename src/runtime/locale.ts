@@ -1,6 +1,11 @@
 // The regional settings VBA's conversions and formats read ([MS-VBAL] 5.5.1.2.4 "host-defined
 // regional settings"). The runtime never reads the machine's locale: the host passes one of these.
 
+/**
+ * The regional settings VBA's conversions and formats read ([MS-VBAL] 5.5.1.2.4). The runtime
+ * never reads the machine's locale: the host passes one in the environment. Build one with
+ * {@link makeLocale}; {@link EN_US} is the default.
+ */
 export interface VbaLocale {
 	/** BCP 47 tag used for text collation (`Option Compare Text`). */
 	readonly tag: string;
@@ -24,8 +29,11 @@ export interface VbaLocale {
 	readonly longTime: string;
 	/** Medium date in Format codes. */
 	readonly mediumDate: string;
+	/** Morning designator, e.g. "AM". */
 	readonly am: string;
+	/** Afternoon designator, e.g. "PM". */
 	readonly pm: string;
+	/** Currency symbol, e.g. "$". */
 	readonly currencySymbol: string;
 	/** Currency placement for positive amounts: 0 "$1", 1 "1$", 2 "$ 1", 3 "1 $". */
 	readonly currencyPositive: 0 | 1 | 2 | 3;
@@ -37,15 +45,21 @@ export interface VbaLocale {
 	readonly digits: number;
 	/** Leading zero before the decimal symbol in fractional numbers. */
 	readonly leadingZero: boolean;
+	/** Full month names, January first. */
 	readonly monthNames: readonly string[];
+	/** Abbreviated month names, January first. */
 	readonly monthAbbr: readonly string[];
 	/** Sunday first. */
 	readonly dayNames: readonly string[];
+	/** Abbreviated day names, Sunday first. */
 	readonly dayAbbr: readonly string[];
+	/** The locale's name for `True`, accepted when a String converts to Boolean. */
 	readonly trueName: string;
+	/** The locale's name for `False`, accepted when a String converts to Boolean. */
 	readonly falseName: string;
 }
 
+/** United States English regional settings: the default locale. */
 export const EN_US: VbaLocale = Object.freeze({
 	tag: 'en-US',
 	decimal: '.',

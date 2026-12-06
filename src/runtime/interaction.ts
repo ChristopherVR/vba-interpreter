@@ -76,10 +76,13 @@ export function environ(s: VbaSession, expr: Value): Value {
 	return EMPTY_STR;
 }
 
-/** `vbMethod`, `vbGet`, `vbLet`, `vbSet` (VbCallType). */
+/** `vbMethod` (VbCallType): {@link callByName} calls a method. */
 export const VB_METHOD = 1;
+/** `vbGet` (VbCallType): {@link callByName} reads a property. */
 export const VB_GET = 2;
+/** `vbLet` (VbCallType): {@link callByName} assigns a property; the last argument is the value. */
 export const VB_LET = 4;
+/** `vbSet` (VbCallType): {@link callByName} sets an object property; the last argument is it. */
 export const VB_SET = 8;
 
 /** `CallByName(object, procName, callType, ...args)`. */
@@ -160,8 +163,11 @@ export function doEvents(): Promise<Value> {
 /** `Command()`: no command line in this environment. */
 export const command = (): Value => EMPTY_STR;
 
+/** VBA's `Shell` function. Always raises error 445: this environment cannot run it. */
 export const shell = (): never => notSupported('Shell');
+/** VBA's `SendKeys` statement. Always raises error 445: this environment cannot run it. */
 export const sendKeys = (): never => notSupported('SendKeys');
+/** VBA's `AppActivate` statement. Always raises error 445: this environment cannot run it. */
 export const appActivate = (): never => notSupported('AppActivate');
 /** External automation servers do not exist here; hosts expose their own objects instead. */
 export const createObject = (cls: Value, env: VbaEnv = DEFAULT_ENV): never => {
@@ -170,10 +176,15 @@ export const createObject = (cls: Value, env: VbaEnv = DEFAULT_ENV): never => {
 		`ActiveX component can't create object (${toStr(scalar(cls), env)})`,
 	);
 };
+/** VBA's `GetObject` function: always error 429, as no external automation servers exist here. */
 export const getObject = (): never => {
 	throw new VbaRuntimeError(429);
 };
+/** VBA's `GetSetting` function (the registry): always error 445, as there is no registry here. */
 export const getSetting = (): never => notSupported('GetSetting');
+/** VBA's `SaveSetting` statement: always error 445, as there is no registry here. */
 export const saveSetting = (): never => notSupported('SaveSetting');
+/** VBA's `DeleteSetting` statement: always error 445, as there is no registry here. */
 export const deleteSetting = (): never => notSupported('DeleteSetting');
+/** VBA's `GetAllSettings` function: always error 445, as there is no registry here. */
 export const getAllSettings = (): never => notSupported('GetAllSettings');

@@ -29,12 +29,19 @@ const unary =
 const TRIG_LIMIT = 2 ** 63;
 const trigArg = (x: number): boolean => Math.abs(x) < TRIG_LIMIT;
 
+/** VBA's `Atn` function: the arctangent in radians, as a Double. Null raises error 94. */
 export const atn = unary(Math.atan);
+/** VBA's `Cos` function, as a Double. Error 5 for an argument of 2^63 or more in size. */
 export const cos = unary(Math.cos, trigArg);
+/** VBA's `Sin` function, as a Double. Error 5 for an argument of 2^63 or more in size. */
 export const sin = unary(Math.sin, trigArg);
+/** VBA's `Tan` function, as a Double. Error 5 for an argument of 2^63 or more in size. */
 export const tan = unary(Math.tan, trigArg);
+/** VBA's `Exp` function, as a Double. A result too large for a Double raises error 6. */
 export const exp = unary(Math.exp);
+/** VBA's `Log` function (natural logarithm), as a Double. Error 5 unless the argument is over 0. */
 export const log = unary(Math.log, (x) => x > 0);
+/** VBA's `Sqr` function (square root), as a Double. Error 5 for a negative argument. */
 export const sqr = unary(Math.sqrt, (x) => x >= 0);
 
 /** `Sgn(number)`: -1, 0 or 1 as an Integer. */

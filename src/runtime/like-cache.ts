@@ -4,6 +4,11 @@
 import type { CompareMode } from './compare-mode';
 import type { LikePattern } from './like-pattern';
 
+/**
+ * A session's cache of compiled Like patterns. Patterns in a loop are compiled once; only short
+ * patterns are kept, and at most `maxEntries` of them (the least recently used goes first), so a
+ * program that builds many distinct patterns cannot grow it without bound.
+ */
 export class LikePatternCache {
 	private readonly entries = new Map<string, LikePattern>();
 
@@ -16,6 +21,7 @@ export class LikePatternCache {
 		readonly maxPatternLength = 256,
 	) {}
 
+	/** The number of compiled patterns held. */
 	get size(): number {
 		return this.entries.size;
 	}
@@ -39,6 +45,7 @@ export class LikePatternCache {
 		return compiled;
 	}
 
+	/** Drops every compiled pattern. */
 	clear(): void {
 		this.entries.clear();
 	}

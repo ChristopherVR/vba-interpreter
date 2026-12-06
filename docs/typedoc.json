@@ -1,0 +1,31 @@
+{
+	"$schema": "https://typedoc-plugin-markdown.org/schema.json",
+	"entryPoints": [
+		"../src/lang/index.ts",
+		"../src/runtime/index.ts",
+		"../src/semantic/index.ts",
+		"../src/exec/index.ts",
+		"../src/interp/index.ts",
+		"../src/index.ts"
+	],
+	"tsconfig": "./tsconfig.typedoc.json",
+	"out": "./api",
+	"plugin": ["typedoc-plugin-markdown", "typedoc-vitepress-theme"],
+	"docsRoot": ".",
+	"readme": "./.vitepress/api-readme.md",
+	"entryFileName": "index",
+	"excludePrivate": true,
+	"excludeProtected": true,
+	"excludeInternal": true,
+	"hideGenerator": true,
+	"githubPages": false,
+	"sourceLinkTemplate": "https://github.com/ChristopherVR/vba-interpreter/blob/main/{path}#L{line}",
+	"disableGit": true,
+	"mergeReadme": true,
+	"validation": {
+		"notExported": true,
+		"invalidLink": true,
+		"notDocumented": false
+	},
+	"membersWithOwnFile": ["Class", "Interface", "Enum"]
+}

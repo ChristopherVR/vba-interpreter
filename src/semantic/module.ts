@@ -13,12 +13,15 @@ import type {
 } from './symbols';
 import type { ScalarTypeName } from './types';
 
+/** The `Option` statements of a module, with VBA's defaults for those not written. */
 export interface ModuleOptions {
 	/** `Option Base` (0 or 1): the default lower bound of arrays declared without one. */
 	readonly base: 0 | 1;
 	/** `Option Compare Text`. */
 	readonly compareText: boolean;
+	/** `Option Explicit`: every variable must be declared. */
 	readonly explicit: boolean;
+	/** `Option Private Module`: public members are not visible outside the project. */
 	readonly privateModule: boolean;
 }
 
@@ -31,22 +34,32 @@ export type ModuleMemberSymbol =
 	| DeclareSymbol
 	| PropertyGroup;
 
+/**
+ * One module of a bound program: its options, module-level symbols and procedures, and for class
+ * and document modules the shape other code sees (default member, events, interfaces).
+ */
 export class BoundModule {
+	/** The module's `Option` statements. */
 	options: ModuleOptions = { base: 0, compareText: false, explicit: false, privateModule: false };
 	/** Module variables (`scope` module) or class instance variables (`scope` instance), by slot. */
 	readonly variables: VariableSymbol[] = [];
 	/** Module constants, in an order where each comes after the constants its value uses. */
 	readonly consts: ConstSymbol[] = [];
+	/** `Enum` declarations, in source order. */
 	readonly enums: EnumSymbol[] = [];
+	/** `Type` declarations (user-defined types), in source order. */
 	readonly udts: UdtSymbol[] = [];
+	/** `Event` declarations of a class module, in source order. */
 	readonly events: EventSymbol[] = [];
+	/** `Declare` statements (external procedures), in source order. */
 	readonly declares: DeclareSymbol[] = [];
+	/** Every procedure (each Property accessor separately), in source order. */
 	readonly procedures: BoundProcedure[] = [];
 	/** Procedures by lower-case name. */
 	readonly groups = new Map<string, PropertyGroup>();
 	/** Every module-level name (lower case). */
 	readonly members = new Map<string, ModuleMemberSymbol>();
-	/** `DefInt A-Z` and friends: letter (lower case) -> type. */
+	/** `DefInt A-Z` and friends: the type of each letter (lower case). */
 	readonly defTypes = new Map<string, ScalarTypeName>();
 	/** Class modules named by `Implements`. */
 	readonly implements: BoundModule[] = [];
@@ -56,14 +69,17 @@ export class BoundModule {
 	newEnum: PropertyGroup | null = null;
 	/** `VB_PredeclaredId = True`: the class has a default instance named like the class. */
 	predeclared = false;
-	/** Handlers of `WithEvents` variables: variable (lower case) -> event (lower case) -> Sub. */
+	/** Handlers of `WithEvents` variables: the Sub for each variable and event (lower case). */
 	readonly eventHandlers = new Map<string, Map<string, BoundProcedure>>();
 	/** True when a compile error was found in this module; it cannot run. */
 	hasErrors = false;
 
 	constructor(
+		/** The module name the host gave. */
 		readonly name: string,
+		/** Standard, class, document or form module. */
 		readonly kind: ModuleKind,
+		/** The parsed module. */
 		readonly ast: ModuleNode,
 	) {}
 

@@ -1,0 +1,3 @@
+pass args_named: 8 lines printed
+pass err_resume_next_basic: 7 lines printed
+pass macro_roman_numerals: 9 lines printed

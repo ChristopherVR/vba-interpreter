@@ -1,0 +1,15 @@
+maxStringLength: 16777216
+maxArrayElements: 4194304
+maxArrayRank: 60
+maxCollectionItems: 1048576
+maxCallDepth: 1000
+maxIterations: 10000000
+maxSteps: 50000000
+maxMillis: 30000
+limit: Step limit exceeded (100000 statements)
+runtime: error 28, Out of stack space
+runtime: error 14, Out of string space
+limit: Step limit exceeded (100000 statements)
+limit: Time limit exceeded (50 ms)
+cancel: The run was cancelled
+cancel: The run was cancelled

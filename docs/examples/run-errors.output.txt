@@ -1,0 +1,9 @@
+runtime {"number":11,"description":"Division by zero","source":"VBAProject","module":"Module1","procedure":"Divide","line":3,"column":5,"stack":[{"module":"Module1","procedure":"Divide","line":3,"column":5}]}
+true {"vt":8,"v":"1000 Safe: Custom failure"}
+{"number":35,"description":"Sub or Function not defined: Missing","stack":[]}
+error Broken 2 Block If without End If
+Module1.Divide canRun=true
+Module1.Safe canRun=true
+Broken.Oops canRun=false
+compile Compile error: Block If without End If
+completed

@@ -7,7 +7,9 @@ import { DEFAULT_ENV, type VbaEnv } from './env';
 import { VbaRuntimeError } from './errors';
 import { VT, vStr, vUdt, type Value } from './value';
 
+/** One field of a user-defined type, as a {@link UdtType} declares it. */
 export interface UdtField {
+	/** The field name; lookups ignore case. */
 	readonly name: string;
 	/** A `VT.*` scalar, `VT.Variant`, `VT.Object`, `VT.UserDefinedType` or `VT.Array`. */
 	readonly vt: number;
@@ -19,12 +21,18 @@ export interface UdtField {
 	readonly array?: () => VbaArray;
 }
 
+/**
+ * A user-defined type ([MS-VBAL] 5.2.3.3), built once per `Type` declaration. Its values are
+ * {@link Udt} records made by `create`. See also {@link defineUdt}.
+ */
 export class UdtType {
 	private readonly index = new Map<string, number>();
 
 	/** @param env the regional settings field assignments coerce with. */
 	constructor(
+		/** The type name. */
 		readonly name: string,
+		/** The fields, in declaration order. */
 		readonly fields: readonly UdtField[],
 		readonly env: VbaEnv = DEFAULT_ENV,
 	) {
@@ -56,12 +64,19 @@ function initial(f: UdtField): Value {
 	return defaultFor(f.vt);
 }
 
+/**
+ * A value of a user-defined type: a mutable record with value semantics. Stores copy it (see
+ * {@link copyValue}); fields are coerced to their declared types.
+ */
 export class Udt implements CopySlots {
 	constructor(
+		/** The record's type. */
 		readonly type: UdtType,
+		/** The field values, in the order of `type.fields`. */
 		readonly values: Value[],
 	) {}
 
+	/** Reads a field by name (any case); error 438 when the type has no such field. */
 	get(field: string): Value {
 		return this.values[this.type.fieldIndex(field)] as Value;
 	}

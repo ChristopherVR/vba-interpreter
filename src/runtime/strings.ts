@@ -92,22 +92,37 @@ const midBStart = (start: Value, env: VbaEnv): Value => {
 	return vLng(Math.floor((st - 1) / 2) + 1);
 };
 
+/** VBA's `Left` function: the first `n` characters. Null gives Null; a negative `n` is error 5. */
 export const left = (v: Value, n: Value, env: VbaEnv = DEFAULT_ENV): Value =>
 	wrapV(v, env, (s) => leftOf(s, n, env));
+/** VBA's `Left$` function: as {@link left}, but Null raises error 94. */
 export const leftS = (v: Value, n: Value, env: VbaEnv = DEFAULT_ENV): Value =>
 	wrapS(v, env, (s) => leftOf(s, n, env));
+/** VBA's `Right` function: the last `n` characters. Null gives Null; a negative `n` is error 5. */
 export const right = (v: Value, n: Value, env: VbaEnv = DEFAULT_ENV): Value =>
 	wrapV(v, env, (s) => rightOf(s, n, env));
+/** VBA's `Right$` function: as {@link right}, but Null raises error 94. */
 export const rightS = (v: Value, n: Value, env: VbaEnv = DEFAULT_ENV): Value =>
 	wrapS(v, env, (s) => rightOf(s, n, env));
+/**
+ * VBA's `Mid` function: `length` characters (or the rest) from the 1-based `start`. Null gives
+ * Null; a `start` less than 1 or a negative `length` raises error 5.
+ */
 export const mid = (v: Value, start: Value, length?: Value, env: VbaEnv = DEFAULT_ENV): Value =>
 	wrapV(v, env, (s) => midOf(s, start, length, env));
+/** VBA's `Mid$` function: as {@link mid}, but Null raises error 94. */
 export const midS = (v: Value, start: Value, length?: Value, env: VbaEnv = DEFAULT_ENV): Value =>
 	wrapS(v, env, (s) => midOf(s, start, length, env));
+/**
+ * VBA's `LeftB` function: the first `n` bytes of the UTF-16LE form, rounded down to whole
+ * characters. Null gives Null.
+ */
 export const leftB = (v: Value, n: Value, env: VbaEnv = DEFAULT_ENV): Value =>
 	wrapV(v, env, (s) => leftOf(s, halve(n, env), env));
+/** VBA's `RightB` function: the last `n` bytes, rounded down to whole characters. */
 export const rightB = (v: Value, n: Value, env: VbaEnv = DEFAULT_ENV): Value =>
 	wrapV(v, env, (s) => rightOf(s, halve(n, env), env));
+/** VBA's `MidB` function: `Mid` on byte positions, kept to whole characters. */
 export const midB = (v: Value, start: Value, length?: Value, env: VbaEnv = DEFAULT_ENV): Value =>
 	wrapV(v, env, (s) =>
 		midOf(s, midBStart(start, env), given(length) ? halve(length, env) : undefined, env),
@@ -133,15 +148,25 @@ export function midAssign(
 	return out(s.slice(0, st - 1) + r.slice(0, n) + s.slice(st - 1 + n));
 }
 
+/** VBA's `LCase` function. Null gives Null. */
 export const lCase = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => wrapV(v, env, toLower);
+/** VBA's `LCase$` function. Null raises error 94. */
 export const lCaseS = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => wrapS(v, env, toLower);
+/** VBA's `UCase` function. Null gives Null. */
 export const uCase = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => wrapV(v, env, toUpper);
+/** VBA's `UCase$` function. Null raises error 94. */
 export const uCaseS = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => wrapS(v, env, toUpper);
+/** VBA's `Trim` function: removes leading and trailing spaces (only U+0020). Null gives Null. */
 export const trim = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => wrapV(v, env, trimBoth);
+/** VBA's `Trim$` function. Null raises error 94. */
 export const trimS = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => wrapS(v, env, trimBoth);
+/** VBA's `LTrim` function: removes leading spaces. Null gives Null. */
 export const lTrim = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => wrapV(v, env, trimStart);
+/** VBA's `LTrim$` function. Null raises error 94. */
 export const lTrimS = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => wrapS(v, env, trimStart);
+/** VBA's `RTrim` function: removes trailing spaces. Null gives Null. */
 export const rTrim = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => wrapV(v, env, trimEnd);
+/** VBA's `RTrim$` function. Null raises error 94. */
 export const rTrimS = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => wrapS(v, env, trimEnd);
 /** `StrReverse(s)`: a String; Null raises error 94. */
 export const strReverse = (v: Value, env: VbaEnv = DEFAULT_ENV): Value =>
@@ -172,6 +197,7 @@ export function string(n: Value, ch: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	return stringS(n, c, env);
 }
 
+/** VBA's `String$` function: as {@link string}, but a Null argument raises error 94. */
 export function stringS(n: Value, ch: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	const k = count(n, env);
 	const c = scalar(ch);

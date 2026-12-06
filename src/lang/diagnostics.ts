@@ -21,9 +21,13 @@ export type VbaDiagnosticCode =
 
 /** A problem found in the source, with where it is. The front end never throws for these. */
 export interface VbaDiagnostic {
+	/** What kind of problem it is. */
 	readonly code: VbaDiagnosticCode;
+	/** A human-readable description. */
 	readonly message: string;
+	/** An error stops the module from running; a warning does not. */
 	readonly severity: 'error' | 'warning';
+	/** The source the problem covers. Empty for something missing. */
 	readonly span: Span;
 }
 
