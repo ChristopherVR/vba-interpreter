@@ -3,7 +3,9 @@
 import { describe, expect, it } from 'vitest';
 import { VbaArray } from './array';
 import { collectionObject } from './collection';
-import { TerminationQueue, counted, type Counted } from './lifetime';
+import { ErrObject } from './err-object';
+import { VbaAbort, VbaRuntimeError } from './errors';
+import { TerminationQueue, collectTerminations, counted, type Counted } from './lifetime';
 import { VT } from './value';
 import type { Value } from './value';
 
@@ -58,5 +60,56 @@ describe('lifetime', () => {
 		expect(q.take(2, since)).toEqual(['callee local']);
 		expect(q.take(1, 0)).toEqual(['caller temp']);
 		expect(q.size).toBe(0);
+	});
+});
+
+describe('collectTerminations', () => {
+	it('runs what a statement collects in order, waiting for each, and restores Err', async () => {
+		const q = new TerminationQueue<string>();
+		const err = new ErrObject();
+		err.number = 9;
+		q.push('outer', 0);
+		const since = q.mark;
+		q.push('a', 1);
+		q.push('b', 2);
+		q.push('c', 1);
+		const ran: string[] = [];
+		const done = collectTerminations(q, 1, since, err, (o) => {
+			ran.push(o);
+			err.number = 5;
+			if (o === 'a') throw new VbaRuntimeError(5);
+			if (o === 'b') return Promise.reject(new VbaRuntimeError(6));
+			return undefined;
+		});
+		expect(done).toBeInstanceOf(Promise);
+		await done;
+		expect(ran).toEqual(['a', 'b', 'c']);
+		expect(err.number).toBe(5);
+		expect(q.size).toBe(1);
+	});
+
+	it('is synchronous when no Terminate waits, and does nothing when nothing is due', () => {
+		const q = new TerminationQueue<string>();
+		const err = new ErrObject();
+		expect(collectTerminations(q, 0, 0, err, () => undefined)).toBeUndefined();
+		q.push('x', 0);
+		const ran: string[] = [];
+		expect(collectTerminations(q, 0, 0, err, (o) => void ran.push(o))).toBeUndefined();
+		expect(ran).toEqual(['x']);
+	});
+
+	it('rethrows an error that ends the run and runs nothing after it', () => {
+		const q = new TerminationQueue<string>();
+		const err = new ErrObject();
+		q.push('x', 0);
+		q.push('y', 0);
+		const ran: string[] = [];
+		expect(() =>
+			collectTerminations(q, 0, 0, err, (o) => {
+				ran.push(o);
+				throw new VbaAbort('end', 'End');
+			}),
+		).toThrow(VbaAbort);
+		expect(ran).toEqual(['x']);
 	});
 });

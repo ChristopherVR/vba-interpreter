@@ -4,6 +4,8 @@
 // are not counted (an array element, a UDT field, a host object) is `escape`d and never terminated
 // early. `TerminationQueue` holds the objects whose count reached zero until the statement that
 // dropped them ends, which is when VBA runs Terminate.
+import type { ErrObject } from './err-object';
+import { VbaAbort } from './errors';
 import type { Value } from './value';
 
 export interface Counted {
@@ -82,4 +84,49 @@ export class TerminationQueue<T> {
 		if (due.length > 0) this.items = keep;
 		return due;
 	}
+}
+
+/**
+ * Runs Class_Terminate (`terminate`) for what `queue` holds for a statement at call depth `depth`
+ * in a frame begun at `since`, in order. A Terminate that returns a Promise is waited for before
+ * the next one starts. An error leaving a Terminate is dropped and `Err` is restored to what the
+ * interrupted code had, except an error `escapes` says ends the run (`End`, a limit, cancel; by
+ * default every `VbaAbort`), which is rethrown and leaves the rest queued no more.
+ */
+export function collectTerminations<T>(
+	queue: TerminationQueue<T>,
+	depth: number,
+	since: number,
+	err: ErrObject,
+	terminate: (o: T) => unknown,
+	escapes: (e: unknown) => boolean = (e) => e instanceof VbaAbort,
+): undefined | Promise<void> {
+	const due = queue.take(depth, since);
+	if (due.length === 0) return undefined;
+	const swallow = (restore: () => void, e: unknown): void => {
+		if (escapes(e)) throw e;
+		restore();
+	};
+	const next = (i: number): undefined | Promise<void> => {
+		for (; i < due.length; i++) {
+			const restore = err.save();
+			let r: unknown;
+			try {
+				r = terminate(due[i] as T);
+			} catch (e) {
+				swallow(restore, e);
+				continue;
+			}
+			if (r instanceof Promise)
+				return r.then(
+					() => next(i + 1),
+					(e: unknown) => {
+						swallow(restore, e);
+						return next(i + 1);
+					},
+				);
+		}
+		return undefined;
+	};
+	return next(0);
 }

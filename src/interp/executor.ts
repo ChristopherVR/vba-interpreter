@@ -2,7 +2,7 @@
 // Promise moves the rest of the activation onto an async loop (and its callers with it, as their
 // call expressions then see a Promise). An error goes to the frame's On Error state, which either
 // gives the instruction to continue at or rethrows to the caller.
-import { toVbaError } from '../runtime/index';
+import { collectTerminations, toVbaError } from '../runtime/index';
 import type { MaybePromise } from './async';
 import { nextOf } from './error-handler';
 import type { Frame } from './frame';
@@ -57,36 +57,14 @@ function recover(f: Frame, e: unknown, pc: number): number {
  * makes the caller wait too; its errors do not reach the caller.
  */
 export function collectGarbage(run: RunContext, depth = 0, since = 0): MaybePromise<void> {
-	const due = run.terminations.take(depth, since);
-	if (due.length === 0) return undefined;
-	// An error that leaves Class_Terminate is dropped, and Err is left as the interrupted code had it.
-	const err = run.session.err;
-	const swallow = (restore: () => void, e: unknown): void => {
-		if (!isTrappable(e)) throw e;
-		restore();
-	};
-	const next = (i: number): MaybePromise<void> => {
-		for (; i < due.length; i++) {
-			const restore = err.save();
-			let r: unknown;
-			try {
-				r = (due[i] as (typeof due)[number]).terminate(run);
-			} catch (e) {
-				swallow(restore, e);
-				continue;
-			}
-			if (r instanceof Promise)
-				return r.then(
-					() => next(i + 1),
-					(e: unknown) => {
-						swallow(restore, e);
-						return next(i + 1);
-					},
-				);
-		}
-		return undefined;
-	};
-	return next(0);
+	return collectTerminations(
+		run.terminations,
+		depth,
+		since,
+		run.session.err,
+		(o) => o.terminate(run),
+		(e) => !isTrappable(e),
+	);
 }
 
 /** Runs a frame's instructions from `from`. */
