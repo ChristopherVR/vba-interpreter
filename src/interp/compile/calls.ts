@@ -2,7 +2,7 @@
 // a procedure of the project, a library function, an array element, a member of a run-time
 // object, or the default member / element decided at run time.
 import type { Argument, Expression, Statement } from '../../lang/index';
-import { VbaRuntimeError, notSupported, type Value } from '../../runtime/index';
+import { VbaRuntimeError, lenOfType, notSupported, type Value } from '../../runtime/index';
 import type { Binding, BoundProcedure, Invocation, PropertyGroup } from '../../semantic/index';
 import type { Frame } from '../frame';
 import { indexOf, indexValue, member, objectOf } from '../objects/members';
@@ -45,12 +45,17 @@ export function invocationValue(
 ): Eval {
 	const inv: Invocation | undefined = x.ctx.invocation(node);
 	switch (inv?.kind) {
-		case 'call':
-			return procedureCall(x, target, inv.group, inv.site, access, value);
+		case 'call': {
+			if (!inv.indexResult) return procedureCall(x, target, inv.group, inv.site, access, value);
+			const base = procedureCall(x, target, inv.group, inv.site, 'get', undefined);
+			return indexed(x, base, args, access, value);
+		}
 		case 'declare':
 			return () =>
 				notSupported(`Calling the DLL procedure ${inv.symbol.name} (Declare)`);
 		case 'library': {
+			const sized = typedLength(x, inv.entry.name, inv.site);
+			if (sized) return () => sized;
 			const call = x.ctx.services.library.compile(inv.entry, x.ctx.module);
 			const values = libraryArgs(x, inv.site);
 			return (f) => {
@@ -70,7 +75,7 @@ export function invocationValue(
 	}
 }
 
-function procedureCall(
+export function procedureCall(
 	x: Compiler,
 	target: Expression,
 	group: PropertyGroup,
@@ -146,7 +151,17 @@ function dynamicCall(
 	access: Access,
 	value: Eval | undefined,
 ): Eval {
-	const base = x.value(target);
+	return indexed(x, x.value(target), args, access, value);
+}
+
+/** Indexes a value at run time: an array element, or the default member with the arguments. */
+function indexed(
+	x: Compiler,
+	base: Eval,
+	args: readonly Argument[],
+	access: Access,
+	value: Eval | undefined,
+): Eval {
 	const parts = indexParts(x, args);
 	return (f) => {
 		const a = base(f);
@@ -208,4 +223,24 @@ function memberCall(
 		};
 		return o instanceof Promise ? o.then(go) : go(o);
 	};
+}
+
+/**
+ * `Len(v)` / `LenB(v)` of a variable declared with a numeric, Boolean or Date type: the size of
+ * the type in bytes, not the length of its text ([MS-VBAL] 6.1.2.11.1.15).
+ */
+function typedLength(
+	x: Compiler,
+	name: string,
+	site: import('../../semantic/index').CallSite,
+): Value | null {
+	const lower = name.toLowerCase();
+	if (lower !== 'len' && lower !== 'lenb') return null;
+	const e = site.params[0]?.expression;
+	if (!e || e.kind !== 'Name') return null;
+	const k = x.ctx.binding(e)?.kind;
+	if (k !== 'variable' && k !== 'param') return null;
+	const t = x.ctx.typeOf(e);
+	if (t.kind !== 'scalar' || t.vt === 8) return null;
+	return lenOfType(t.vt);
 }

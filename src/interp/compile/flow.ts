@@ -1,6 +1,7 @@
 // Jumps and error handling ([MS-VBAL] 5.4.2.x, 5.4.4): labels and line numbers, GoTo, GoSub and
 // Return, On...GoTo, Exit, End, Stop, On Error and Resume.
 import { VbaAbort, VbaRuntimeError, scalar, toLng } from '../../runtime/index';
+import { nextOf } from '../error-handler';
 import { StopSignal } from '../signals';
 import type { StatementHandlers } from './statement-types';
 
@@ -117,6 +118,10 @@ export const FLOW: Pick<
 	Resume: (c, s) => {
 		const t = s.action === 'label' && s.label ? c.b.label(s.label.name) : null;
 		const kind = s.action;
-		c.b.emit((f) => f.handler.resume(kind, t ? t.pc : -1, f.session.err));
+		c.b.emit((f) => {
+			const pc = f.handler.resume(kind, t ? t.pc : -1, f.session.err, (at) => nextOf(f.code.code, at));
+			f.erl = 0;
+			return pc;
+		});
 	},
 };

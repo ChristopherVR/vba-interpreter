@@ -108,7 +108,7 @@ export class CellFactories {
 		if (t.kind === 'object') return () => vObj(null);
 		if (t.kind === 'scalar' && t.fixedLength) {
 			const n = this.consts.number(t.fixedLength);
-			return () => ({ vt: 8, v: ' '.repeat(n) });
+			return () => ({ vt: 8, v: '\0'.repeat(n) });
 		}
 		return t.kind === 'scalar' ? () => defaultFor(t.vt) : undefined;
 	}

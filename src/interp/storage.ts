@@ -67,7 +67,7 @@ export class FixedStringCell implements Ref {
 		private readonly length: number,
 		private readonly locale: VbaLocale,
 	) {
-		this.value = vStr(' '.repeat(length));
+		this.value = vStr('\0'.repeat(length));
 	}
 	get(): Value {
 		return this.value;

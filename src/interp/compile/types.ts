@@ -16,6 +16,8 @@ export interface Instr {
 	readonly run: Step;
 	/** The 1-based source line of the statement, for error reports. */
 	readonly line: number;
+	/** Where Resume Next continues after an error here, when not the next instruction. */
+	skip?: { readonly pc: number };
 }
 
 /** Builds the storage of a local, Static local or result when a frame starts. */

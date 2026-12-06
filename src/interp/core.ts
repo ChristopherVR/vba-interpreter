@@ -164,7 +164,7 @@ export class InterpreterCore implements Services {
 		instance?.retain();
 		const leave = (): Value => {
 			run.guard.leave();
-			if (f.handler.handling || f.handler.mode !== 'goto0') this.session.err.clear();
+			if (f.handler.handling) this.session.err.clear();
 			const value = (slots[n] as Ref).get();
 			for (const cell of owned) {
 				const v = cell.get();

@@ -19,6 +19,7 @@ import {
 import type { Binding, LibraryConstant } from '../../semantic/index';
 import type { Frame } from '../frame';
 import { member, objectOf } from '../objects/members';
+import { procedureCall } from './calls';
 import { TempCell } from '../storage';
 import type { Access, Compiler, Eval } from './types';
 import { variableRef } from './variables';
@@ -61,6 +62,10 @@ export function bindingValue(x: Compiler, node: Expression, b: Binding | undefin
 			return () => v;
 		}
 		case 'procedure':
+			// A property used as a qualifier (`Items.Add x`) carries no invocation of its own.
+			if (!x.ctx.invocation(node))
+				return procedureCall(x, node, b.group, { params: [], rest: [] }, access === 'call' ? 'get' : access, undefined);
+			return x.invoke(node, node, [], access);
 		case 'libraryFunction':
 		case 'declare':
 			return x.invoke(node, node, [], access);

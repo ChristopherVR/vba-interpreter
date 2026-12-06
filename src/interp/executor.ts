@@ -4,6 +4,7 @@
 // gives the instruction to continue at or rethrows to the caller.
 import { VbaAbort, toVbaError } from '../runtime/index';
 import type { MaybePromise } from './async';
+import { nextOf } from './error-handler';
 import type { Frame } from './frame';
 import type { RunContext } from './run-context';
 import { StopSignal } from './signals';
@@ -21,7 +22,12 @@ function recover(f: Frame, e: unknown, pc: number): number {
 	try {
 		if (f.handler.mode === 'goto0' || f.handler.handling) throw e;
 		f.erl = f.line;
-		return f.handler.trap(e instanceof RangeError ? toVbaError(e) : e, pc, f.session.err);
+		return f.handler.trap(
+			e instanceof RangeError ? toVbaError(e) : e,
+			pc,
+			f.session.err,
+			nextOf(f.code.code, pc),
+		);
 	} catch (thrown) {
 		note(f, thrown, pc);
 		throw thrown;

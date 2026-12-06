@@ -9,7 +9,6 @@ import type {
 
 } from '../../lang/index';
 import { CMP_TEXT, CMP_TYPED, EMPTY, eq, ge, gt, le, lt, ne, type Value } from '../../runtime/index';
-import { isVariant } from '../../semantic/index';
 import type { MaybePromise } from '../async';
 import type { Frame } from '../frame';
 import { release, retain } from '../objects/lifetime';
@@ -17,6 +16,8 @@ import { CodeBuilder, Target } from './builder';
 import { forEachInit, forEachNext } from './for-each';
 import { forInit, forNext } from './for-loop';
 import type { StatementHandlers } from './statement-types';
+import type { Instr } from './types';
+import { isTypedOperand } from './typing';
 import { condition, isTrue } from './truth';
 
 
@@ -58,8 +59,8 @@ export const CONTROL: Pick<
 	SelectCase: (c, s: SelectCaseStatement) => {
 		const id = c.b.block();
 		const subject = c.x.scalar(s.subject);
-		const subjectTyped = !isVariant(c.x.ctx.typeOf(s.subject));
-		c.b.effect((f) => {
+		const subjectTyped = isTypedOperand(c.x.ctx, s.subject);
+		const evaluate = c.b.effect((f) => {
 			const v = subject(f);
 			if (v instanceof Promise)
 				return v.then((y) => {
@@ -81,6 +82,8 @@ export const CONTROL: Pick<
 		}
 		if (s.elseBody) c.block(s.elseBody);
 		c.b.mark(end);
+		// Resume Next after an error in the subject skips the whole Select Case, as Excel does.
+		(c.b.code[evaluate] as Instr).skip = end;
 	},
 	For: (c, s: ForStatement) => {
 		const exit = new Target();
@@ -184,7 +187,7 @@ function caseTest(
 ): (f: Frame) => MaybePromise<boolean> {
 	const text = c.x.ctx.compareText ? CMP_TEXT : 0;
 	const modeFor = (e: import('../../lang/index').Expression) =>
-		text | (subjectTyped || !isVariant(c.x.ctx.typeOf(e)) ? CMP_TYPED : 0);
+		text | (subjectTyped || isTypedOperand(c.x.ctx, e) ? CMP_TYPED : 0);
 	const test = (e: import('../../lang/index').Expression, op: Compare) => {
 		const v = c.x.scalar(e);
 		const mode = modeFor(e);

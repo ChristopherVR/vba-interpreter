@@ -121,7 +121,17 @@ export interface CallSite {
  * - `member`: a method or indexed property of a run-time object (`obj.Item(1)`, `col.Add x`).
  */
 export type Invocation =
-	| { readonly kind: 'call'; readonly group: PropertyGroup; readonly site: CallSite }
+	| {
+			readonly kind: 'call';
+			readonly group: PropertyGroup;
+			readonly site: CallSite;
+			/**
+			 * The procedure takes no arguments but was given some (`Items(1)` with `Property Get
+			 * Items()`): call it with none, then index its result (an array element or the default
+			 * member) with the arguments, which are bound as values.
+			 */
+			readonly indexResult?: boolean;
+	  }
 	| { readonly kind: 'declare'; readonly symbol: DeclareSymbol }
 	| { readonly kind: 'library'; readonly entry: LibraryFunction; readonly site: CallSite }
 	| { readonly kind: 'index'; readonly elementType: StaticType }
