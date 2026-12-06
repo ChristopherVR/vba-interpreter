@@ -159,13 +159,20 @@ export class RunScheduler {
 		return value;
 	}
 
-	private fail<T>(run: RunContext, e: unknown, halted: T): T {
+	/**
+	 * Ends a callback that failed or ran `End`: the files it left open are written back (or the
+	 * closing `End` started finishes) before the run ends, since its end stops all file work.
+	 */
+	private fail<T>(run: RunContext, e: unknown, halted: T): MaybePromise<T> {
 		const result = this.outcome(e, run);
-		void settled(closingWork(this.closing, () => this.core.session.files.flush()));
+		const closing = settled(closingWork(this.closing, () => this.core.session.files.flush()));
 		this.closing = null;
-		this.close(run, undefined);
-		if (result.ok) return halted;
-		throw new VbaCallbackFailure(result);
+		const end = (): T => {
+			this.close(run, undefined);
+			if (result.ok) return halted;
+			throw new VbaCallbackFailure(result);
+		};
+		return closing instanceof Promise ? closing.then(end) : end();
 	}
 
 	private start(): RunContext {

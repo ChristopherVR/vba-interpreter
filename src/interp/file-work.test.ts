@@ -3,7 +3,13 @@
 // into itself under another name, and open files share one memory budget.
 import { describe, expect, it } from 'vitest';
 import { MemoryFileSystem, browserPlatform } from '../browser/index';
-import type { VbaFilePath, VbaFileStat, VbaFileSystem } from '../runtime/index';
+import {
+	EventHub,
+	hostClass,
+	type VbaFilePath,
+	type VbaFileStat,
+	type VbaFileSystem,
+} from '../runtime/index';
 import { createInterpreter } from './program';
 
 function program(lines: string[], files: VbaFileSystem, limits = {}) {
@@ -86,6 +92,61 @@ describe('file work and the run that started it', () => {
 		expect(fs.writes - atEnd).toBeLessThanOrEqual(1);
 		expect(atEnd).toBeLessThan(400);
 	});
+});
+
+describe('files a host callback leaves open', () => {
+	for (const ending of ['End', 'Err.Raise 5'])
+		it(`are written back when the handler ends with ${ending}`, async () => {
+			const mem = new MemoryFileSystem();
+			const fs = slow(mem);
+			const events = new EventHub();
+			const button = hostClass<null>({
+				name: 'Button',
+				members: {},
+				connect: (_, sink) => events.connect(sink),
+			})(null);
+			const p = createInterpreter({
+				modules: [
+					{
+						name: 'Handlers',
+						kind: 'class',
+						source: [
+							'Private WithEvents btn As Button',
+							'Public Sub Attach(ByVal b As Object)',
+							'    Set btn = b',
+							'End Sub',
+							'Private Sub btn_Click()',
+							'    Open "one.txt" For Output As #1: Print #1, "1"',
+							'    Open "two.txt" For Output As #2: Print #2, "2"',
+							'    Open "three.txt" For Output As #3: Print #3, "3"',
+							`    ${ending}`,
+							'End Sub',
+						].join('\r\n'),
+					},
+					{
+						name: 'Module1',
+						kind: 'standard',
+						source: [
+							'Private keep As Handlers',
+							'Sub Setup()',
+							'    Set keep = New Handlers',
+							'    keep.Attach TheButton',
+							'End Sub',
+						].join('\r\n'),
+					},
+				],
+				globals: { TheButton: button },
+				session: { platform: browserPlatform({ files: fs }) },
+			});
+			expect((await p.run('Setup')).ok).toBe(true);
+			// The host sees the files once its call into the handler has settled.
+			await events.raise(button, 'Click', []).catch(() => undefined);
+			expect(['one.txt', 'two.txt', 'three.txt'].map((f) => mem.readText(f))).toEqual([
+				'1\r\n',
+				'2\r\n',
+				'3\r\n',
+			]);
+		});
 });
 
 /** A file system where `LONGFO~1` is another name of `longfoldername`, as an 8.3 short name is. */
