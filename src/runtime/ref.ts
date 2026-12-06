@@ -1,9 +1,11 @@
 // ByRef reference cells ([MS-VBAL] 5.3.1.11): what a ByRef parameter points at. Both executors pass
 // a `Ref` for a ByRef argument; the callee reads and writes through it. A property access or an
 // expression passed ByRef is a temporary copy (writes do not reach the property), as in VBA.
+// Every store copies an array or UDT value (copy.ts): executors never copy themselves.
 import type { VbaArray } from './array';
 import { letAs } from './coerce';
-import type { VbaLocale } from './locale';
+import { copyValue } from './copy';
+import { DEFAULT_ENV, type VbaEnv } from './env';
 import type { Udt } from './udt';
 import { EMPTY, type Value } from './value';
 
@@ -13,26 +15,37 @@ export interface Ref {
 	set(value: Value): void;
 }
 
-/** A variable cell. With `vt` (a `VT.*` scalar type) stores are Let-coerced to it. */
+/**
+ * A variable cell. With `vt` (a `VT.*` scalar type) stores are Let-coerced to it; without, an
+ * array or UDT value is copied.
+ */
 export class Cell implements Ref {
+	value: Value;
+
 	constructor(
-		public value: Value = EMPTY,
+		value: Value = EMPTY,
 		readonly vt?: number,
-		private readonly loc?: VbaLocale,
-	) {}
+		private readonly env: VbaEnv = DEFAULT_ENV,
+	) {
+		this.value = this.store(value);
+	}
+
+	private store(value: Value): Value {
+		return this.vt === undefined ? copyValue(value) : letAs(this.vt, value, this.env);
+	}
 
 	get(): Value {
 		return this.value;
 	}
 
 	set(value: Value): void {
-		this.value = this.vt === undefined ? value : letAs(this.vt, value, this.loc);
+		this.value = this.store(value);
 	}
 }
 
 /** A new variable cell, optionally of a declared scalar type. */
-export const cell = (value: Value = EMPTY, vt?: number, loc?: VbaLocale): Cell =>
-	new Cell(vt === undefined ? value : letAs(vt, value, loc), vt, loc);
+export const cell = (value: Value = EMPTY, vt?: number, env: VbaEnv = DEFAULT_ENV): Cell =>
+	new Cell(value, vt, env);
 
 /** A temporary for an expression or property passed ByRef: writes are kept but go nowhere else. */
 export const tempRef = (value: Value): Cell => new Cell(value);
@@ -54,5 +67,11 @@ export function fieldRef(udt: Udt, field: string): Ref {
 	};
 }
 
-/** A cell over a getter and setter the executor supplies (a module variable, a closure slot). */
-export const refOf = (get: () => Value, set: (value: Value) => void): Ref => ({ get, set });
+/**
+ * A cell over a getter and setter the executor supplies (a module variable, a closure slot). The
+ * setter receives a copy of an array or UDT value.
+ */
+export const refOf = (get: () => Value, set: (value: Value) => void): Ref => ({
+	get,
+	set: (value) => set(copyValue(value)),
+});

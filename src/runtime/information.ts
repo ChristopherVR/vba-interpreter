@@ -1,8 +1,9 @@
 // VBA.Information ([MS-VBAL] 6.1.2.7): TypeName, VarType and the Is* tests.
 import { parseDate } from './date-text';
 import { VbaRuntimeError } from './errors';
-import { DEFAULT_ENV, type VbaEnv } from './session';
-import { parseNum } from './numtext';
+import { currentYear, DEFAULT_ENV, type VbaEnv } from './env';
+import { parseNum, parsesAsDouble } from './numparse';
+import { inspected } from './scalar';
 import { toInt } from './coerce';
 import { FALSE, TRUE, MISSING_CODE, VT, vLng, vStr, type Value } from './value';
 
@@ -44,22 +45,29 @@ export function typeNameOf(v: Value): string {
 
 export const typeName = (v: Value): Value => vStr(typeNameOf(v));
 
-/** `VarType(v)`: arrays add vbArray (8192) to their element type; objects report 9. */
+/**
+ * `VarType(v)`: arrays add vbArray (8192) to their element type. An object reports its default
+ * member's type (a Range holding 5 is 5, an empty one 0); one without a default member reports 9.
+ */
 export function varType(v: Value): Value {
+	v = inspected(v);
 	if (v.vt === 8192)
 		return vLng(VT.Array + (v.v.elemVt === VT.UserDefinedType ? VT.Variant : v.v.elemVt));
 	return vLng(v.vt);
 }
 
-export const isArray = (v: Value): Value => (v.vt === 8192 ? TRUE : FALSE);
-export const isEmpty = (v: Value): Value => (v.vt === 0 ? TRUE : FALSE);
-export const isNull = (v: Value): Value => (v.vt === 1 ? TRUE : FALSE);
-export const isError = (v: Value): Value => (v.vt === 10 ? TRUE : FALSE);
+// IsArray, IsEmpty, IsNull, IsError, IsNumeric and IsDate read an object's default member, as
+// Office does (IsEmpty(Range("A1")) tests the cell); TypeName and IsObject see the object.
+export const isArray = (v: Value): Value => (inspected(v).vt === 8192 ? TRUE : FALSE);
+export const isEmpty = (v: Value): Value => (inspected(v).vt === 0 ? TRUE : FALSE);
+export const isNull = (v: Value): Value => (inspected(v).vt === 1 ? TRUE : FALSE);
+export const isError = (v: Value): Value => (inspected(v).vt === 10 ? TRUE : FALSE);
 export const isObject = (v: Value): Value => (v.vt === 9 ? TRUE : FALSE);
 export const isMissing = (v: Value): Value => (v.vt === 10 && v.v === MISSING_CODE ? TRUE : FALSE);
 
 /** `IsNumeric(v)`: numbers, Empty, Booleans and strings that convert to a number. */
 export function isNumeric(v: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	v = inspected(v);
 	switch (v.vt) {
 		case 0:
 		case 2:
@@ -73,7 +81,7 @@ export function isNumeric(v: Value, env: VbaEnv = DEFAULT_ENV): Value {
 		case 20:
 			return TRUE;
 		case 8:
-			return parseNum(v.v, env.locale) ? TRUE : FALSE;
+			return parsesAsDouble(parseNum(v.v, env.locale)) ? TRUE : FALSE;
 		default:
 			return FALSE;
 	}
@@ -81,14 +89,15 @@ export function isNumeric(v: Value, env: VbaEnv = DEFAULT_ENV): Value {
 
 /** `IsDate(v)`: a Date, or a string that reads as a date or time. */
 export function isDate(v: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	v = inspected(v);
 	if (v.vt === 7) return TRUE;
-	if (v.vt === 8) return parseDate(v.v, env.locale) === undefined ? FALSE : TRUE;
+	if (v.vt === 8) return parseDate(v.v, env.locale, currentYear(env)) === undefined ? FALSE : TRUE;
 	return FALSE;
 }
 
 /** `QBColor(n)`: the RGB value of one of the 16 QuickBASIC colours. */
-export function qbColor(color: Value): Value {
-	const n = toInt(color);
+export function qbColor(color: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	const n = toInt(color, env);
 	const table = [
 		0x000000, 0x800000, 0x008000, 0x808000, 0x000080, 0x800080, 0x008080, 0xc0c0c0, 0x808080,
 		0xff0000, 0x00ff00, 0xffff00, 0x0000ff, 0xff00ff, 0x00ffff, 0xffffff,
@@ -99,9 +108,9 @@ export function qbColor(color: Value): Value {
 }
 
 /** `RGB(r, g, b)`: components are clamped to 0..255; the result is &HBBGGRR. */
-export function rgb(r: Value, g: Value, b: Value): Value {
+export function rgb(r: Value, g: Value, b: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	const c = (v: Value): number => {
-		const x = toInt(v);
+		const x = toInt(v, env);
 		if (x < 0) throw new VbaRuntimeError(5);
 		return Math.min(255, x);
 	};

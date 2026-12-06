@@ -1,25 +1,33 @@
 // FormatNumber, FormatCurrency, FormatPercent and FormatDateTime (Microsoft's VBA function
 // reference). Tristate arguments: -1 True, 0 False, -2 the regional default.
-import { scalar, toDate, toInt } from './coerce';
+//
+// The digits argument is read as Office does (office-capture/expected/review.json): -1 is the
+// regional default, below that error 5; FormatNumber and FormatPercent keep it modulo 256 and show
+// the decimal symbol for any positive count (FormatNumber(1.5, 256) is "2."), FormatCurrency
+// raises 5 from 256 up.
+import { scalar, toDate, toInt, toLng } from './coerce';
 import { VbaRuntimeError } from './errors';
 import { generalDate, longDate, longTime, renderDate, shortDate } from './format-date';
 import { currencyText, exactOf, numberBody, roundsToZero } from './format-named';
 import { shift, type Exact } from './format-number';
+import { DEFAULT_ENV, type VbaEnv } from './env';
 import { checkStringLength } from './limits';
-import { DEFAULT_ENV, given, type VbaEnv } from './session';
-import { EMPTY_STR, vStr, type Value } from './value';
+import { EMPTY_STR, vStr, type Value, given } from './value';
 
 interface NumberArgs {
 	readonly e: Exact;
+	/** Decimals shown, 0 to 255. */
 	readonly digits: number;
+	/** The decimal symbol is shown (even with no decimals). */
+	readonly point: boolean;
 	readonly leading: boolean;
 	readonly parens: number;
 	readonly grouped: boolean;
 }
 
-function tristate(v: Value | undefined): number {
+function tristate(v: Value | undefined, env: VbaEnv): number {
 	if (!given(v)) return -2;
-	const n = toInt(v);
+	const n = toInt(v, env);
 	if (n !== -1 && n !== 0 && n !== -2) return n === 0 ? 0 : -1;
 	return n;
 }
@@ -33,25 +41,30 @@ function readArgs(
 	grouped: Value | undefined,
 	defaultDigits: number,
 	env: VbaEnv,
+	maxDigits = Number.POSITIVE_INFINITY,
 ): NumberArgs | undefined {
 	const v = expr.vt === 9 ? scalar(expr) : expr;
 	if (v.vt === 0 || v.vt === 1) return undefined;
-	const e = exactOf(v, env.locale);
+	const e = exactOf(v, env);
 	if (!e) throw new VbaRuntimeError(13);
-	let d = given(digits) ? toInt(digits) : -1;
-	if (d < -1) throw new VbaRuntimeError(5);
+	let d = given(digits) ? toLng(digits, env) : -1;
+	if (d < -1 || d > maxDigits) throw new VbaRuntimeError(5);
 	if (d === -1) d = defaultDigits;
-	checkStringLength(d, env.limits);
-	const lead = tristate(leading);
-	const group = tristate(grouped);
+	checkStringLength(d % 256, env.limits);
+	const lead = tristate(leading, env);
+	const group = tristate(grouped, env);
 	return {
 		e,
-		digits: d,
+		digits: d % 256,
+		point: d > 0,
 		leading: lead === -2 ? env.locale.leadingZero : lead === -1,
-		parens: tristate(parens),
+		parens: tristate(parens, env),
 		grouped: group !== 0,
 	};
 }
+
+const body = (a: NumberArgs, e: Exact, env: VbaEnv): string =>
+	numberBody(e, a.digits, a.leading, a.grouped, env.locale, a.point);
 
 /** `FormatNumber(expr, [digits], [leading], [parens], [group])`. */
 export function formatNumber(
@@ -64,9 +77,9 @@ export function formatNumber(
 ): Value {
 	const a = readArgs(expr, digits, leading, parens, grouped, env.locale.digits, env);
 	if (!a) return EMPTY_STR;
-	const body = numberBody(a.e, a.digits, a.leading, a.grouped, env.locale);
-	if (!a.e.neg || roundsToZero(a.e, a.digits)) return vStr(body);
-	return vStr(a.parens === -1 ? `(${body})` : `-${body}`);
+	const text = body(a, a.e, env);
+	if (!a.e.neg || roundsToZero(a.e, a.digits)) return vStr(text);
+	return vStr(a.parens === -1 ? `(${text})` : `-${text}`);
 }
 
 /** `FormatCurrency(expr, [digits], [leading], [parens], [group])`. */
@@ -78,11 +91,10 @@ export function formatCurrency(
 	grouped?: Value,
 	env: VbaEnv = DEFAULT_ENV,
 ): Value {
-	const a = readArgs(expr, digits, leading, parens, grouped, env.locale.currencyDigits, env);
+	const a = readArgs(expr, digits, leading, parens, grouped, env.locale.currencyDigits, env, 255);
 	if (!a) return EMPTY_STR;
-	const body = numberBody(a.e, a.digits, a.leading, a.grouped, env.locale);
 	const negative = a.e.neg && !roundsToZero(a.e, a.digits);
-	return vStr(currencyText(body, negative, a.parens, env.locale));
+	return vStr(currencyText(body(a, a.e, env), negative, a.parens, env.locale));
 }
 
 /** `FormatPercent(expr, [digits], [leading], [parens], [group])`: the value times 100, with "%". */
@@ -97,18 +109,18 @@ export function formatPercent(
 	const a = readArgs(expr, digits, leading, parens, grouped, env.locale.digits, env);
 	if (!a) return EMPTY_STR;
 	const e = shift(a.e, 2);
-	const body = `${numberBody(e, a.digits, a.leading, a.grouped, env.locale)}%`;
-	if (!e.neg || roundsToZero(e, a.digits)) return vStr(body);
-	return vStr(a.parens === -1 ? `(${body})` : `-${body}`);
+	const text = `${body(a, e, env)}%`;
+	if (!e.neg || roundsToZero(e, a.digits)) return vStr(text);
+	return vStr(a.parens === -1 ? `(${text})` : `-${text}`);
 }
 
 /** `FormatDateTime(date, [namedFormat])`: 0 general, 1 long date, 2 short date, 3 long time, 4 short time. */
 export function formatDateTime(expr: Value, namedFormat?: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	const v = expr.vt === 9 ? scalar(expr) : expr;
-	const kind = given(namedFormat) ? toInt(namedFormat) : 0;
+	const kind = given(namedFormat) ? toInt(namedFormat, env) : 0;
 	if (kind < 0 || kind > 4) throw new VbaRuntimeError(5);
 	if (v.vt === 0 || v.vt === 1) return EMPTY_STR;
-	const serial = toDate(v, env.locale);
+	const serial = toDate(v, env);
 	const loc = env.locale;
 	switch (kind) {
 		case 1:

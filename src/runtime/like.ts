@@ -1,184 +1,170 @@
-// The Like operator ([MS-VBAL] 5.6.9.6): ? * # [list] [!list] [a-z]. Matching walks the pattern
-// once, keeping the set of string positions each prefix can reach, so the work is bounded by
-// pattern length times string length (no exponential backtracking), and capped by the limits.
+// The Like operator ([MS-VBAL] 5.6.9.6). Matching walks the pattern once, keeping the set of
+// source positions each prefix can reach, so the work is bounded by pattern length times string
+// length (no exponential backtracking) and charged against the iteration limit.
+//
+// Under Option Compare Text a source ß, æ, œ or þ is one character to "?" but its two letters to
+// a literal or a list, which may take them one at a time ("ß" Like "s?" and "ß" Like "?" are both
+// True, "ß" Like "?s" is False), as observed in Office.
 import { scalar, toStr } from './coerce';
-import { textCompare } from './compare';
-import { VbaAbort, VbaRuntimeError } from './errors';
-import { DEFAULT_LIMITS, type VbaLimits } from './limits';
-import { EN_US, type VbaLocale } from './locale';
+import type { CompareMode } from './compare-mode';
+import { DEFAULT_ENV, type VbaEnv } from './env';
+import { VbaRuntimeError } from './errors';
+import {
+	charge,
+	compileLike,
+	inList,
+	type LikeElement,
+	type LikePattern,
+	type WorkBudget,
+} from './like-pattern';
+import { lowerUnit } from './text-case';
+import { expansionOf } from './text-search';
 import { NULL, vBool, type Value } from './value';
 
-type Element =
-	| { kind: 'char'; c: string }
-	| { kind: 'any' }
-	| { kind: 'digit' }
-	| { kind: 'star' }
-	| { kind: 'list'; negate: boolean; chars: string[]; ranges: [string, string][]; empty: boolean };
+/**
+ * The positions of a source string: a boundary before each character and, under text compare, a
+ * position between the two letters of an expanded character. Position ids are in reading order.
+ */
+class Positions {
+	/** The letter read at each position (the folded unit, or the expansion's second letter). */
+	readonly letter: number[] = [];
+	/** The expansion's first letter at a boundary before ß, æ, œ or þ, else -1. */
+	readonly first: number[] = [];
+	/** The boundary after the character a position belongs to. */
+	readonly after: number[] = [];
+	/** True for a position between two letters. */
+	readonly inside: boolean[] = [];
 
-interface Pattern {
-	elements: Element[];
-	/** The index of the first malformed element, if any. */
-	invalidAt: number | undefined;
-}
-
-const cache = new Map<string, Pattern>();
-
-/** Splits a pattern into elements, stopping at the first malformed one. */
-function compile(pattern: string, text: boolean, loc: VbaLocale): Pattern {
-	const key = `${text ? 't' : 'b'}${loc.tag}\u0000${pattern}`;
-	const hit = cache.get(key);
-	if (hit) return hit;
-	const elements: Element[] = [];
-	let invalidAt: number | undefined;
-	const chars = [...pattern];
-	for (let i = 0; i < chars.length; i++) {
-		const c = chars[i] as string;
-		if (c === '?') elements.push({ kind: 'any' });
-		else if (c === '#') elements.push({ kind: 'digit' });
-		else if (c === '*') {
-			if (elements.at(-1)?.kind !== 'star') elements.push({ kind: 'star' });
-		} else if (c === '[') {
-			const close = chars.indexOf(']', i + 1);
-			if (close < 0) {
-				invalidAt = elements.length;
-				break;
-			}
-			const body = chars.slice(i + 1, close);
-			const list = parseList(body, text, loc);
-			if (!list) {
-				invalidAt = elements.length;
-				break;
-			}
-			elements.push(list);
-			i = close;
-		} else elements.push({ kind: 'char', c });
-	}
-	const compiled = { elements, invalidAt };
-	if (cache.size > 256) cache.clear();
-	cache.set(key, compiled);
-	return compiled;
-}
-
-function parseList(body: string[], text: boolean, loc: VbaLocale): Element | undefined {
-	if (body.length === 0) return { kind: 'list', negate: false, chars: [], ranges: [], empty: true };
-	let i = 0;
-	let negate = false;
-	if (body[0] === '!' && body.length > 1) {
-		negate = true;
-		i = 1;
-	}
-	const chars: string[] = [];
-	const ranges: [string, string][] = [];
-	if (body[i] === '-') {
-		chars.push('-');
-		i++;
-	}
-	while (i < body.length) {
-		const c = body[i] as string;
-		if (c === '-') {
-			if (i === body.length - 1) {
-				chars.push('-');
-				break;
-			}
-			return undefined;
+	constructor(source: string, compare: CompareMode) {
+		for (let i = 0; i < source.length; i++) {
+			const unit = compare === 1 ? lowerUnit(source.charCodeAt(i)) : source.charCodeAt(i);
+			const pair = compare === 1 ? expansionOf(unit) : undefined;
+			const id = this.letter.length;
+			const next = id + (pair ? 2 : 1);
+			this.push(unit, pair ? pair.charCodeAt(0) : -1, next, false);
+			if (pair) this.push(pair.charCodeAt(1), -1, next, true);
 		}
-		if (body[i + 1] === '-' && i + 2 < body.length) {
-			const end = body[i + 2] as string;
-			if (end === '-') return undefined;
-			if (order(end, c, text, loc) < 0) throw new VbaRuntimeError(93);
-			ranges.push([c, end]);
-			i += 3;
-		} else {
-			chars.push(c);
-			i++;
-		}
+		this.push(-1, -1, -1, false);
 	}
-	return { kind: 'list', negate, chars, ranges, empty: false };
+
+	private push(letter: number, first: number, after: number, inside: boolean): void {
+		this.letter.push(letter);
+		this.first.push(first);
+		this.after.push(after);
+		this.inside.push(inside);
+	}
+
+	get final(): number {
+		return this.letter.length - 1;
+	}
 }
 
-function order(a: string, b: string, text: boolean, loc: VbaLocale): number {
-	if (!text) return a < b ? -1 : a > b ? 1 : 0;
-	return textCompare(a, b, loc);
-}
-
-const same = (a: string, b: string, text: boolean, loc: VbaLocale): boolean =>
-	a === b || (text && (a.toLowerCase() === b.toLowerCase() || textCompare(a, b, loc) === 0));
-
-function matchOne(e: Element, ch: string, text: boolean, loc: VbaLocale): boolean {
+/** The positions one element moves `p` to, as `step(to)` calls. */
+function advance(e: LikeElement, at: Positions, p: number, step: (to: number) => void): void {
+	if (p === at.final) return;
+	const letter = at.letter[p] as number;
+	const first = at.first[p] as number;
+	const after = at.after[p] as number;
 	switch (e.kind) {
-		case 'char':
-			return same(e.c, ch, text, loc);
 		case 'any':
-			return true;
+			step(after);
+			return;
 		case 'digit':
-			return ch >= '0' && ch <= '9';
+			if (!at.inside[p] && first < 0 && letter >= 0x30 && letter <= 0x39) step(after);
+			return;
+		case 'char':
+			if (first >= 0) {
+				if (first === e.c) step(p + 1);
+			} else if (letter === e.c) step(after);
+			return;
 		case 'list': {
-			const hit =
-				e.chars.some((c) => same(c, ch, text, loc)) ||
-				e.ranges.some(([lo, hi]) => order(ch, lo, text, loc) >= 0 && order(ch, hi, text, loc) <= 0);
-			return e.negate ? !hit : hit;
+			if (e.empty) {
+				step(p);
+				return;
+			}
+			const unit = first >= 0 ? first : letter;
+			if (inList(e, unit) !== e.negate) step(first >= 0 ? p + 1 : after);
+			if (!e.negate) for (const pair of e.pairs) matchPair(pair, at, p, step);
+			return;
 		}
 		default:
-			return false;
 	}
 }
 
-/** Tests `source Like pattern` as JS strings. `text` is Option Compare Text. */
+/** A listed ß, æ, œ or þ: its two letters, from a boundary. */
+function matchPair(pair: string, at: Positions, p: number, step: (to: number) => void): void {
+	if (at.inside[p]) return;
+	let q = p;
+	for (let k = 0; k < pair.length; k++) {
+		if (q === at.final) return;
+		const first = at.first[q] as number;
+		const unit = pair.charCodeAt(k);
+		if (first >= 0) {
+			if (first !== unit) return;
+			q += 1;
+		} else {
+			if (at.letter[q] !== unit) return;
+			q = at.after[q] as number;
+		}
+	}
+	step(q);
+}
+
+/** Tests `source Like pattern` as JS strings. */
 export function likeMatch(
 	source: string,
 	pattern: string,
-	text = false,
-	loc: VbaLocale = EN_US,
-	limits: VbaLimits = DEFAULT_LIMITS,
+	compare: CompareMode = 0,
+	env: VbaEnv = DEFAULT_ENV,
 ): boolean {
-	const { elements, invalidAt } = compile(pattern, text, loc);
-	const s = [...source];
-	let reach = new Uint8Array(s.length + 1);
+	const budget: WorkBudget = { used: 0, max: env.limits.maxIterations };
+	const compile = (): LikePattern => compileLike(pattern, compare, budget);
+	const { elements, invalidAt } = env.likeCache
+		? env.likeCache.lookup(pattern, compare, compile)
+		: compile();
+	const at = new Positions(source, compare);
+	const size = at.letter.length;
+	let reach = new Uint8Array(size);
 	reach[0] = 1;
-	let work = 0;
-	for (let i = 0; i < elements.length; i++) {
-		const e = elements[i] as Element;
+	for (const e of elements) {
 		if (e.kind === 'star' && invalidAt !== undefined) throw new VbaRuntimeError(93);
-		const next = new Uint8Array(s.length + 1);
+		charge(budget, size);
+		const next = new Uint8Array(size);
 		let any = false;
-		for (let p = 0; p <= s.length; p++) {
-			if (++work > limits.maxIterations) throw new VbaAbort('limit', 'Like pattern work limit');
-			if (e.kind === 'star') {
+		if (e.kind === 'star') {
+			for (let p = 0; p < size; p++) {
 				if (reach[p] || (p > 0 && next[p - 1])) {
 					next[p] = 1;
 					any = true;
 				}
-			} else if (reach[p]) {
-				if (e.kind === 'list' && e.empty) {
-					next[p] = 1;
-					any = true;
-				} else if (p < s.length && matchOne(e, s[p] as string, text, loc)) {
-					next[p + 1] = 1;
-					any = true;
-				}
 			}
+		} else {
+			const step = (to: number): void => {
+				next[to] = 1;
+				any = true;
+			};
+			for (let p = 0; p < size; p++) if (reach[p]) advance(e, at, p, step);
 		}
 		if (!any) return false;
 		reach = next;
 	}
 	if (invalidAt !== undefined) {
 		// The malformed element is reached: with the source used up the result is already False.
-		if (reach.some((r, p) => r === 1 && p < s.length)) throw new VbaRuntimeError(93);
+		if (reach.some((r, p) => r === 1 && p !== at.final)) throw new VbaRuntimeError(93);
 		return false;
 	}
-	return reach[s.length] === 1;
+	return reach[at.final] === 1;
 }
 
 /** `a Like b`: Null when either operand is Null. */
 export function like(
 	a: Value,
 	b: Value,
-	text = false,
-	loc: VbaLocale = EN_US,
-	limits?: VbaLimits,
+	compare: CompareMode = 0,
+	env: VbaEnv = DEFAULT_ENV,
 ): Value {
 	a = scalar(a);
 	b = scalar(b);
 	if (a.vt === 1 || b.vt === 1) return NULL;
-	return vBool(likeMatch(toStr(a, loc), toStr(b, loc), text, loc, limits));
+	return vBool(likeMatch(toStr(a, env), toStr(b, env), compare, env));
 }

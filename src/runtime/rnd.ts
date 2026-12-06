@@ -2,8 +2,9 @@
 // for VBA: a 24-bit linear congruential generator, x' = (x * 1140671485 + 12820163) mod 2^24,
 // returning x' / 2^24 as a Single. The same seeds give Office's sequences.
 import { scalar, toDbl, toSng } from './coerce';
-import { given, type VbaSession } from './session';
-import { vSng, type Value } from './value';
+import { timerSeconds } from './datetime';
+import { type VbaSession } from './session';
+import { vSng, type Value, given } from './value';
 
 const MASK = 0xff_ffff;
 const SCALE = 0x100_0000;
@@ -28,7 +29,7 @@ export function rnd(s: VbaSession, number?: Value): Value {
 	let n = 1;
 	if (given(number)) {
 		const v = scalar(number);
-		n = toSng(v, s.locale);
+		n = toSng(v, s);
 	}
 	if (n < 0) {
 		f32[0] = n;
@@ -45,14 +46,7 @@ export function rnd(s: VbaSession, number?: Value): Value {
  * Without a number the session clock's `Timer` value is used.
  */
 export function randomize(s: VbaSession, number?: Value): void {
-	let x: number;
-	if (given(number) && scalar(number).vt !== 0) x = toDbl(number, s.locale);
-	else {
-		const c = s.clock();
-		const ms =
-			((c.getHours() * 60 + c.getMinutes()) * 60 + c.getSeconds()) * 1000 + c.getMilliseconds();
-		x = Math.fround(Math.floor(ms / 10) / 100);
-	}
+	const x = given(number) && scalar(number).vt !== 0 ? toDbl(number, s) : timerSeconds(s);
 	f64[0] = x;
 	const high = u32x2[littleEndian ? 1 : 0] as number;
 	const mixed = ((high & 0xffff) ^ (high >>> 16)) << 8;

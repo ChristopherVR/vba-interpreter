@@ -8,8 +8,7 @@ import {
 	formatPercent,
 	formatS,
 } from '../../format';
-import { DEFAULT_LIMITS } from '../../limits';
-import type { VbaEnv } from '../../session';
+import type { VbaEnv } from '../../env';
 import {
 	EMPTY,
 	FALSE,
@@ -25,9 +24,9 @@ import {
 	vStr,
 	type Value,
 } from '../../value';
-import { CAPTURE_LOCALE, type Probe } from '../probe';
+import { CAPTURE_ENV, type Probe } from '../probe';
 
-const ENV: VbaEnv = { locale: CAPTURE_LOCALE, limits: DEFAULT_LIMITS };
+const ENV: VbaEnv = CAPTURE_ENV;
 const q = (s: string): string => `"${s.replaceAll('"', '""')}"`;
 const s = vStr;
 const n = vInt;

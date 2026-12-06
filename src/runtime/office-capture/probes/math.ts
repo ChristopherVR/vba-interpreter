@@ -1,9 +1,9 @@
 // VBA.Math, Fix and Int: result types, rounding, errors and the Rnd/Randomize sequences.
 import { toStr } from '../../coerce';
-import { DEFAULT_LIMITS } from '../../limits';
 import { abs, atn, cos, exp, fix, int, log, round, sgn, sin, sqr, tan } from '../../math';
 import { randomize, rnd } from '../../rnd';
-import { createSession, type VbaEnv, type VbaSession } from '../../session';
+import type { VbaEnv } from '../../env';
+import { createSession, type VbaSession } from '../../session';
 import {
 	EMPTY,
 	NULL,
@@ -20,9 +20,9 @@ import {
 	vStr,
 	type Value,
 } from '../../value';
-import { CAPTURE_LOCALE as L, type Probe } from '../probe';
+import { CAPTURE_ENV as L, type Probe } from '../probe';
 
-const env: VbaEnv = { locale: L, limits: DEFAULT_LIMITS };
+const env: VbaEnv = L;
 const p = (id: string, vba: string, run: () => Value): Probe => ({ id, vba, run });
 const s = vStr;
 
@@ -35,7 +35,7 @@ function seq(session: VbaSession, count: number, arg?: Value): Value {
 const rndText = (v: Value): string => toStr(v, L);
 /** A session whose generator is in the state a fresh VBA project starts in. */
 const fresh = (): VbaSession =>
-	createSession({ locale: L, clock: () => new Date(2020, 0, 1, 10, 0, 0) });
+	createSession({ locale: L.locale, clock: () => new Date(2020, 0, 1, 10, 0, 0) });
 
 const typed: readonly [string, string, Value][] = [
 	['int', 'CInt(-7)', vInt(-7)],

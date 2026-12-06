@@ -8,7 +8,7 @@ import { enumerateObject, resolveDefault, sameObject } from './host';
 import { callByName } from './interaction';
 import { tempRef } from './ref';
 import { createTestApp } from './test-host';
-import { NOTHING, vInt, vObj, vStr, type Value } from './value';
+import { NOTHING, vInt, vLng, vObj, vStr, type Value } from './value';
 
 const code = async (f: () => unknown): Promise<number | undefined> => {
 	try {
@@ -97,13 +97,13 @@ describe('host object protocol', () => {
 describe('Err and On Error', () => {
 	it('raises with defaults and keeps earlier properties', async () => {
 		const err = new ErrObject('Proj');
-		expect(await code(() => err.raise(5))).toBe(5);
+		expect(await code(() => err.raise(vInt(5)))).toBe(5);
 		expect([err.description, err.source]).toEqual(['Invalid procedure call or argument', 'Proj']);
-		expect(await code(() => err.raise(vbObjectError + 1, undefined, 'custom'))).toBe(
+		expect(await code(() => err.raise(vLng(vbObjectError + 1), undefined, vStr('custom')))).toBe(
 			vbObjectError + 1,
 		);
 		expect(err.description).toBe('custom');
-		expect(await code(() => err.raise(0))).toBe(5);
+		expect(await code(() => err.raise(vInt(0)))).toBe(5);
 		err.clear();
 		expect([err.number, err.description]).toEqual([0, '']);
 	});

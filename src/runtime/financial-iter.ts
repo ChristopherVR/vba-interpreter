@@ -3,7 +3,8 @@
 import { scalar, toDbl } from './coerce';
 import { VbaRuntimeError } from './errors';
 import { fin, num } from './financial';
-import { DEFAULT_ENV, given, type VbaEnv } from './session';
+import { DEFAULT_ENV, type VbaEnv } from './env';
+import { given } from './value';
 import type { Value } from './value';
 
 const invalid = (): never => {
@@ -22,7 +23,7 @@ export function cashFlows(v: Value, env: VbaEnv): number[] {
 	if (v.vt !== 8192) throw new VbaRuntimeError(13);
 	const a = v.v;
 	if (a.rank !== 1) throw new VbaRuntimeError(5);
-	return a.values().map((x) => toDbl(x, env.locale));
+	return a.values().map((x) => toDbl(x, env));
 }
 
 function npvCore(rate: number, flows: readonly number[]): number {

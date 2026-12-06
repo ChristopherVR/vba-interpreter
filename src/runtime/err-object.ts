@@ -1,54 +1,103 @@
 // The `Err` object ([MS-VBAL] 6.1.3.2). One per running session; executors hand it to user code as
 // `Err` and update it when an `On Error` handler traps an error.
+//
+// Err.Raise follows what Office does (office-capture/expected/review.json): the number is read as a
+// Long (half to even), must be 1 to 65535 or negative (an HRESULT, see hresult.ts), and an omitted
+// Source, Description or HelpFile keeps the one Err already holds, whatever its number, until
+// Err.Clear. When Err.Raise itself fails (a bad number, a Null argument) Err gets that error with
+// its standard message.
+import { toLng, toStr } from './coerce';
+import { DEFAULT_ENV, type VbaEnv } from './env';
 import { VbaAbort, VbaRuntimeError, errorMessage, toVbaError } from './errors';
+import { automationMessage, vbaNumberOf } from './hresult';
+import { given, type Value } from './value';
 
 export class ErrObject {
+	/** `Err.Number`: setting it changes nothing else. */
 	number = 0;
-	description = '';
-	source = '';
-	helpFile = '';
 	helpContext = 0;
 	/** Win32 errors from `Declare`d DLL calls; always 0 here (DLL calls are not supported). */
 	lastDllError = 0;
+	// Undefined until set (by user code, a trapped error or Err.Raise); Err.Clear unsets them.
+	private desc: string | undefined;
+	private src: string | undefined;
+	private file: string | undefined;
 
 	/** @param projectName the default `Source` of errors user code raises. */
 	constructor(readonly projectName = 'VBAProject') {}
 
+	get description(): string {
+		return this.desc ?? '';
+	}
+	set description(text: string) {
+		this.desc = text;
+	}
+	get source(): string {
+		return this.src ?? '';
+	}
+	set source(text: string) {
+		this.src = text;
+	}
+	get helpFile(): string {
+		return this.file ?? '';
+	}
+	set helpFile(text: string) {
+		this.file = text;
+	}
+
 	/** `Err.Clear`: also what `Resume`, `On Error`, `Exit Sub/Function/Property` do. */
 	clear(): void {
 		this.number = 0;
-		this.description = '';
-		this.source = '';
-		this.helpFile = '';
+		this.desc = undefined;
+		this.src = undefined;
+		this.file = undefined;
 		this.helpContext = 0;
 		this.lastDllError = 0;
 	}
 
 	/**
-	 * `Err.Raise`. An omitted argument keeps the Err property set before the call (as documented),
-	 * else falls back to the standard message and the project name. Always throws.
+	 * `Err.Raise number, [source], [description], [helpfile], [helpcontext]`. Omitted arguments are
+	 * `undefined` or `MISSING`. Always throws the error it records.
 	 */
 	raise(
-		number: number,
-		source?: string,
-		description?: string,
-		helpFile?: string,
-		helpContext?: number,
+		number: Value,
+		source?: Value,
+		description?: Value,
+		helpFile?: Value,
+		helpContext?: Value,
+		env: VbaEnv = DEFAULT_ENV,
 	): never {
-		if (!Number.isFinite(number) || number === 0 || Math.abs(number) > 2_147_483_647) {
-			throw new VbaRuntimeError(5);
+		let error: VbaRuntimeError;
+		try {
+			error = this.build(number, source, description, helpFile, helpContext, env);
+		} catch (e) {
+			if (!(e instanceof VbaRuntimeError)) throw e;
+			error = new VbaRuntimeError(e.number, undefined, this.projectName);
 		}
-		const n = Math.trunc(number);
-		const keep = this.number === n;
-		const error = new VbaRuntimeError(
-			n,
-			description ?? (keep && this.description ? this.description : errorMessage(n)),
-			source ?? (keep && this.source ? this.source : this.projectName),
-			helpFile ?? (keep ? this.helpFile : ''),
-			helpContext ?? (keep ? this.helpContext : 0),
-		);
 		this.fill(error);
 		throw error;
+	}
+
+	private build(
+		number: Value,
+		source: Value | undefined,
+		description: Value | undefined,
+		helpFile: Value | undefined,
+		helpContext: Value | undefined,
+		env: VbaEnv,
+	): VbaRuntimeError {
+		const raw = toLng(number, env);
+		if (raw === 0 || raw > 65_535) throw new VbaRuntimeError(5);
+		const n = vbaNumberOf(raw);
+		const text = (v: Value | undefined): string | undefined =>
+			given(v) ? toStr(v, env) : undefined;
+		return new VbaRuntimeError(
+			n,
+			text(description) ?? this.desc ?? (n < 0 ? automationMessage(n) : errorMessage(n)),
+			text(source) ?? this.src ?? this.projectName,
+			text(helpFile) ?? this.file ?? '',
+			given(helpContext) ? toLng(helpContext, env) : this.helpContext,
+		);
 	}
 
 	/**
@@ -59,7 +108,7 @@ export class ErrObject {
 		const error = toVbaError(e);
 		if (error instanceof VbaAbort) throw error;
 		this.fill(error);
-		if (!this.source) this.source = this.projectName;
+		if (!this.src) this.src = this.projectName;
 		return error;
 	}
 
@@ -76,9 +125,9 @@ export class ErrObject {
 
 	private fill(error: VbaRuntimeError): void {
 		this.number = error.number;
-		this.description = error.description;
-		this.source = error.source;
-		this.helpFile = error.helpFile;
+		this.desc = error.description;
+		this.src = error.source;
+		this.file = error.helpFile;
 		this.helpContext = error.helpContext;
 	}
 }
@@ -119,6 +168,28 @@ export function onError(
 	if (state.mode === 'next') return 'next';
 	state.handling = true;
 	return 'handler';
+}
+
+/**
+ * An `On Error` statement: `goto0` (On Error GoTo 0), `next` (On Error Resume Next), `label`
+ * (On Error GoTo label) or `reset` (On Error GoTo -1, which ends the active handler so a new
+ * On Error takes effect inside it). Every form clears Err. Inside an active handler only `reset`
+ * and `goto0` change what happens to the next error: until the handler ends, an error propagates
+ * to the caller whatever the mode says, as observed in Office.
+ */
+export function setOnError(
+	state: OnErrorState,
+	err: ErrObject,
+	target: 'goto0' | 'next' | 'label' | 'reset',
+	label?: string,
+): void {
+	err.clear();
+	if (target === 'reset') {
+		state.handling = false;
+		return;
+	}
+	state.mode = target;
+	state.label = target === 'label' ? label : undefined;
 }
 
 /** `Resume`, `Resume Next` or `Resume label`: leaves the handler and clears Err. */

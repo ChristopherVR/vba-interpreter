@@ -69,6 +69,9 @@ function Build-Module([object[]]$items, [string]$prefix, [bool]$text) {
 		} else {
 			[void]$sb.AppendLine("    v = ($($p.vba))")
 		}
+		# A probe that traps an error with On Error Resume Next leaves Err set when it ends; clear
+		# it so the caller does not read that error as the probe's own.
+		[void]$sb.AppendLine('    Err.Clear')
 		[void]$sb.AppendLine("    If IsObject(v) Then Set $name = v Else $name = v")
 		[void]$sb.AppendLine('End Function')
 		$entries += $name
@@ -103,6 +106,14 @@ try {
 	$excel.Visible = $false
 	$excel.DisplayAlerts = $false
 	$wb = $excel.Workbooks.Add()
+	function Reset-Project {
+		try {
+			$reset = $excel.VBE.CommandBars.FindControl(1, 228)
+			if ($reset -and $reset.Enabled) { $reset.Execute() }
+		} catch {
+			Write-Warning "could not reset the VBA project: $($_.Exception.Message)"
+		}
+	}
 	# Runs a group of probes in one module. A module that does not compile cannot run at all, so on
 	# failure the group is split in halves until the probes that do not compile are found; those
 	# record "COMPILE".
@@ -120,6 +131,9 @@ try {
 			}
 		} catch {
 			Write-Warning "group of $($items.Count) failed: $($_.Exception.Message)"
+			# A compile error leaves the project in break mode, where every later Run fails too:
+			# reset it (the Run > Reset command, through the documented CommandBars API) first.
+			Reset-Project
 			$wb.VBProject.VBComponents.Remove($component)
 			if ($items.Count -eq 1) {
 				$results[$items[0].id] = 'COMPILE'

@@ -11,8 +11,7 @@ import { parseDate } from './date-text';
 import { VbaAbort, VbaRuntimeError } from './errors';
 import { likeMatch } from './like';
 import { makeLimits } from './limits';
-import { EN_US } from './locale';
-import { DEFAULT_ENV } from './session';
+import { DEFAULT_ENV, makeEnv } from './env';
 import { space, stringS } from './strings';
 import { replace, split } from './strings-search';
 import { VT, vInt, vLng, vStr } from './value';
@@ -43,9 +42,9 @@ describe('allocation limits', () => {
 	it('a string longer than the limit raises error 14 before it is built', () => {
 		expect(outcome(() => space(vLng(1001), small))).toBe('error 14');
 		expect(outcome(() => stringS(vLng(2_000_000_000), vStr('x')))).toBe('error 14');
-		expect(
-			outcome(() => cat(vStr('x'.repeat(600)), vStr('x'.repeat(600)), EN_US, small.limits)),
-		).toBe('error 14');
+		expect(outcome(() => cat(vStr('x'.repeat(600)), vStr('x'.repeat(600)), small))).toBe(
+			'error 14',
+		);
 	});
 
 	it('Replace stops growing at the string limit', () => {
@@ -57,7 +56,7 @@ describe('allocation limits', () => {
 				undefined,
 				undefined,
 				undefined,
-				false,
+				0,
 				small,
 			),
 		);
@@ -66,20 +65,21 @@ describe('allocation limits', () => {
 	});
 
 	it('an array larger than the limit raises error 7; too many dimensions raise 9', () => {
-		const limits = small.limits;
-		expect(outcome(() => new VbaArray(VT.Long, [{ lo: 0, hi: 1000 }], { limits }))).toBe('error 7');
+		expect(outcome(() => new VbaArray(VT.Long, [{ lo: 0, hi: 1000 }], { env: small }))).toBe(
+			'error 7',
+		);
 		expect(outcome(() => new VbaArray(VT.Long, [{ lo: 0, hi: 2_000_000_000 }]))).toBe('error 7');
 		const dims = Array.from({ length: 61 }, () => ({ lo: 0, hi: 0 }));
 		expect(outcome(() => new VbaArray(VT.Long, dims))).toBe('error 9');
-		const a = new VbaArray(VT.Long, [{ lo: 0, hi: 1 }], { limits });
+		const a = new VbaArray(VT.Long, [{ lo: 0, hi: 1 }], { env: small });
 		expect(outcome(() => a.redim([{ lo: 0, hi: 1000 }], true))).toBe('error 7');
 		expect(
-			outcome(() => split(vStr(','.repeat(500)), vStr(','), undefined, undefined, false, small)),
+			outcome(() => split(vStr(','.repeat(500)), vStr(','), undefined, undefined, 0, small)),
 		).toBe('error 7');
 	});
 
 	it('a Collection past its item limit raises error 7', () => {
-		const c = collectionObject(makeLimits({ maxCollectionItems: 3 }));
+		const c = collectionObject(makeEnv({ limits: makeLimits({ maxCollectionItems: 3 }) }));
 		for (let i = 0; i < 3; i++) c.call('Add', [vInt(i)]);
 		expect(outcome(() => c.call('Add', [vInt(4)]))).toBe('error 7');
 	});
@@ -93,7 +93,9 @@ describe('bounded work', () => {
 		expect(result).toBe('ok');
 		expect(ms).toBeLessThan(2000);
 		expect(
-			outcome(() => likeMatch(source, pattern, false, EN_US, makeLimits({ maxIterations: 1000 }))),
+			outcome(() =>
+				likeMatch(source, pattern, 0, makeEnv({ limits: makeLimits({ maxIterations: 1000 }) })),
+			),
 		).toBe('abort limit');
 	});
 
@@ -101,7 +103,8 @@ describe('bounded work', () => {
 		expect(outcome(() => toDbl(vStr('1e99999')))).toBe('error 6');
 		expect(outcome(() => letAs(VT.Decimal, vStr('1e99999')))).toBe('error 6');
 		expect(outcome(() => letAs(VT.Currency, vStr('1e99999')))).toBe('error 6');
-		expect(outcome(() => toDbl(vStr(`1e${'9'.repeat(400)}`)))).toBe('error 13');
+		// Office: CDbl("1E99999") and CDbl("1E100001") both overflow.
+		expect(outcome(() => toDbl(vStr(`1e${'9'.repeat(400)}`)))).toBe('error 6');
 		const { ms } = timed(() => letAs(VT.Long, vStr(`0.${'0'.repeat(100_000)}1`)));
 		expect(ms).toBeLessThan(1000);
 	});

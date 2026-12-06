@@ -5,8 +5,10 @@ import { scalar, toDbl, toLng, toStr } from './coerce';
 import { VbaRuntimeError, notSupported } from './errors';
 import type { MaybePromise } from './host';
 import { cond } from './logical';
-import { DEFAULT_ENV, given, type VbaEnv, type VbaSession } from './session';
-import { EMPTY_STR, NULL, vInt, vStr, type Value } from './value';
+import { DEFAULT_ENV, type VbaEnv } from './env';
+import { checkStringLength } from './limits';
+import { type VbaSession } from './session';
+import { EMPTY, EMPTY_STR, NULL, vInt, vStr, type Value, given } from './value';
 
 /** `IIf(expr, truePart, falsePart)`: both parts are already evaluated, as in VBA. */
 export const iif = (
@@ -14,13 +16,13 @@ export const iif = (
 	truePart: Value,
 	falsePart: Value,
 	env: VbaEnv = DEFAULT_ENV,
-): Value => (cond(expr, env.locale) ? truePart : falsePart);
+): Value => (cond(expr, env) ? truePart : falsePart);
 
 /** `Choose(index, ...choices)`: Null when `index` is out of range; it is truncated toward zero. */
 export function choose(index: Value, choices: readonly Value[], env: VbaEnv = DEFAULT_ENV): Value {
 	const i = scalar(index);
 	if (i.vt === 1) throw new VbaRuntimeError(94);
-	const n = Math.trunc(toDbl(i, env.locale));
+	const n = Math.trunc(toDbl(i, env));
 	return choices[n - 1] ?? NULL;
 }
 
@@ -28,7 +30,7 @@ export function choose(index: Value, choices: readonly Value[], env: VbaEnv = DE
 export function switchOf(pairs: readonly Value[], env: VbaEnv = DEFAULT_ENV): Value {
 	if (pairs.length % 2 !== 0) throw new VbaRuntimeError(5);
 	for (let i = 0; i < pairs.length; i += 2) {
-		if (cond(pairs[i] as Value, env.locale)) return pairs[i + 1] as Value;
+		if (cond(pairs[i] as Value, env)) return pairs[i + 1] as Value;
 	}
 	return NULL;
 }
@@ -42,10 +44,10 @@ export function partition(
 	env: VbaEnv = DEFAULT_ENV,
 ): Value {
 	if ([number, start, stop, interval].some((v) => scalar(v).vt === 1)) return NULL;
-	const n = toLng(scalar(number), env.locale);
-	const lo = toLng(scalar(start), env.locale);
-	const hi = toLng(scalar(stop), env.locale);
-	const step = toLng(scalar(interval), env.locale);
+	const n = toLng(scalar(number), env);
+	const lo = toLng(scalar(start), env);
+	const hi = toLng(scalar(stop), env);
+	const step = toLng(scalar(interval), env);
 	if (lo < 0 || hi <= lo || step < 1) throw new VbaRuntimeError(5);
 	const width = Math.max(String(hi + 1).length, String(lo - 1).length);
 	const pad = (x: number): string => String(x).padStart(width, ' ');
@@ -64,10 +66,12 @@ export function environ(s: VbaSession, expr: Value): Value {
 	const v = scalar(expr);
 	if (v.vt === 1) throw new VbaRuntimeError(94);
 	if (v.vt === 8) {
-		const value = s.environ(v.v);
-		return value ? vStr(value) : EMPTY_STR;
+		const value: unknown = s.environ(v.v);
+		if (typeof value !== 'string' || value === '') return EMPTY_STR;
+		checkStringLength(value.length, s.limits);
+		return vStr(value);
 	}
-	const n = toLng(v, s.locale);
+	const n = toLng(v, s);
 	if (n < 1 || n > 255) throw new VbaRuntimeError(5);
 	return EMPTY_STR;
 }
@@ -89,8 +93,8 @@ export function callByName(
 	if (object.vt !== 9) throw new VbaRuntimeError(424);
 	if (object.v === null) throw new VbaRuntimeError(91);
 	const o = object.v;
-	const name = toStr(scalar(procName), env.locale);
-	switch (toLng(scalar(callType), env.locale)) {
+	const name = toStr(scalar(procName), env);
+	switch (toLng(scalar(callType), env)) {
 		case VB_METHOD:
 			return o.call(name, args);
 		case VB_GET:
@@ -110,8 +114,9 @@ export function callByName(
 	}
 }
 
+/** Property Let and Set through CallByName return Empty, once the host has finished. */
 const after = (r: MaybePromise<void>): MaybePromise<Value> =>
-	r instanceof Promise ? r.then(() => EMPTY_STR) : EMPTY_STR;
+	r instanceof Promise ? r.then(() => EMPTY) : EMPTY;
 
 /**
  * `MsgBox(prompt[, buttons[, title]])`: the `VbMsgBoxResult`. Without a host UI there is nobody to
@@ -124,9 +129,9 @@ export function msgBox(
 	title?: Value,
 ): MaybePromise<Value> {
 	if (!s.ui) notSupported('MsgBox');
-	const text = toStr(scalar(prompt), s.locale);
-	const style = given(buttons) ? toLng(scalar(buttons), s.locale) : 0;
-	const caption = given(title) ? toStr(scalar(title), s.locale) : '';
+	const text = toStr(scalar(prompt), s);
+	const style = given(buttons) ? toLng(scalar(buttons), s) : 0;
+	const caption = given(title) ? toStr(scalar(title), s) : '';
 	const r = s.ui.msgBox(text, style, caption);
 	return r instanceof Promise ? r.then((n) => vInt(n)) : vInt(r);
 }
@@ -139,9 +144,9 @@ export function inputBox(
 	defaultText?: Value,
 ): MaybePromise<Value> {
 	if (!s.ui) notSupported('InputBox');
-	const text = toStr(scalar(prompt), s.locale);
-	const caption = given(title) ? toStr(scalar(title), s.locale) : '';
-	const initial = given(defaultText) ? toStr(scalar(defaultText), s.locale) : '';
+	const text = toStr(scalar(prompt), s);
+	const caption = given(title) ? toStr(scalar(title), s) : '';
+	const initial = given(defaultText) ? toStr(scalar(defaultText), s) : '';
 	const wrap = (answer: string | null): Value => (answer ? vStr(answer) : EMPTY_STR);
 	const r = s.ui.inputBox(text, caption, initial);
 	return r instanceof Promise ? r.then(wrap) : wrap(r);
@@ -162,7 +167,7 @@ export const appActivate = (): never => notSupported('AppActivate');
 export const createObject = (cls: Value, env: VbaEnv = DEFAULT_ENV): never => {
 	throw new VbaRuntimeError(
 		429,
-		`ActiveX component can't create object (${toStr(scalar(cls), env.locale)})`,
+		`ActiveX component can't create object (${toStr(scalar(cls), env)})`,
 	);
 };
 export const getObject = (): never => {

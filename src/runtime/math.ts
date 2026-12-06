@@ -3,8 +3,8 @@
 import { scalar, toDbl, toInt, toLng } from './coerce';
 import { VbaRuntimeError } from './errors';
 import { CUR_MIN, decFit, decRound, decTrim, divRoundEven, pow10, roundEven } from './fixed';
-import { DEFAULT_ENV, given, type VbaEnv } from './session';
-import { NULL, vCur, vDate, vDbl, vDec, vInt, vLLng, vLng, vSng, type Value } from './value';
+import { DEFAULT_ENV, type VbaEnv } from './env';
+import { NULL, vCur, vDate, vDbl, vDec, vInt, vLLng, vLng, vSng, type Value, given } from './value';
 
 const overflow = (): never => {
 	throw new VbaRuntimeError(6);
@@ -20,7 +20,7 @@ function dbl(x: number): Value {
 const unary =
 	(f: (x: number) => number, check?: (x: number) => boolean) =>
 	(v: Value, env: VbaEnv = DEFAULT_ENV): Value => {
-		const x = toDbl(scalar(v), env.locale);
+		const x = toDbl(scalar(v), env);
 		if (check && !check(x)) throw new VbaRuntimeError(5);
 		return dbl(f(x));
 	};
@@ -41,7 +41,7 @@ export const sqr = unary(Math.sqrt, (x) => x >= 0);
 export function sgn(v: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	v = scalar(v);
 	if (v.vt === 6 || v.vt === 20 || v.vt === 14) return vInt(v.v < 0n ? -1 : v.v > 0n ? 1 : 0);
-	const x = toDbl(v, env.locale);
+	const x = toDbl(v, env);
 	return vInt(x < 0 ? -1 : x > 0 ? 1 : 0);
 }
 
@@ -76,7 +76,7 @@ export function abs(v: Value, env: VbaEnv = DEFAULT_ENV): Value {
 		case 7:
 			return vDate(Math.abs(v.v));
 		default:
-			return dbl(Math.abs(toDbl(v, env.locale)));
+			return dbl(Math.abs(toDbl(v, env)));
 	}
 }
 
@@ -100,7 +100,7 @@ function integral(mode: Mode, v: Value, env: VbaEnv): Value {
 		case 7:
 			return vDate(f(v.v));
 		case 8:
-			return dbl(f(toDbl(v, env.locale)));
+			return dbl(f(toDbl(v, env)));
 		case 6: {
 			const q = v.v / 10_000n;
 			const floorFix = mode === 'int' && v.v < 0n && q * 10_000n !== v.v ? q - 1n : q;
@@ -113,7 +113,7 @@ function integral(mode: Mode, v: Value, env: VbaEnv): Value {
 			return vDec(q, 0);
 		}
 		default:
-			return vInt(toInt(v, env.locale));
+			return vInt(toInt(v, env));
 	}
 }
 
@@ -144,7 +144,7 @@ const floatDigits = (n: number): number => {
 /** `Round(number, [numdigitsafterdecimal])`, keeping the type of `number`. */
 export function round(v: Value, digits?: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	v = scalar(v);
-	const n = given(digits) ? toLng(digits, env.locale) : 0;
+	const n = given(digits) ? toLng(digits, env) : 0;
 	if (n < 0) throw new VbaRuntimeError(5);
 	switch (v.vt) {
 		case 1:
@@ -170,6 +170,6 @@ export function round(v: Value, digits?: Value, env: VbaEnv = DEFAULT_ENV): Valu
 		case 7:
 			return vDate(roundDouble(v.v, floatDigits(n)));
 		default:
-			return dbl(roundDouble(toDbl(v, env.locale), floatDigits(n)));
+			return dbl(roundDouble(toDbl(v, env), floatDigits(n)));
 	}
 }

@@ -4,9 +4,10 @@
 import { scalar, toLng, toStr } from './coerce';
 import { VbaRuntimeError } from './errors';
 import { checkStringLength } from './limits';
-import { DEFAULT_ENV, given, type VbaEnv } from './session';
-import { ansiChar, ansiCode } from './text-util';
-import { EMPTY_STR, NULL, vInt, vLng, vStr, type Value } from './value';
+import { DEFAULT_ENV, type VbaEnv } from './env';
+import { ansiChar, ansiCode } from './ansi';
+import { toLower, toUpper } from './text-case';
+import { EMPTY_STR, NULL, vInt, vLng, vStr, type Value, given } from './value';
 
 const invalid = (): never => {
 	throw new VbaRuntimeError(5);
@@ -18,12 +19,12 @@ const nullUse = (): never => {
 /** A string argument: Null gives `undefined` (the caller returns Null or raises 94). */
 function str(v: Value, env: VbaEnv): string | undefined {
 	v = scalar(v);
-	return v.vt === 1 ? undefined : toStr(v, env.locale);
+	return v.vt === 1 ? undefined : toStr(v, env);
 }
 
 /** A Long argument that may not be negative. */
 function count(v: Value, env: VbaEnv): number {
-	const n = toLng(scalar(v), env.locale);
+	const n = toLng(scalar(v), env);
 	if (n < 0) invalid();
 	return n;
 }
@@ -71,7 +72,7 @@ function rightOf(s: string, n: Value, env: VbaEnv): string {
 }
 
 function midOf(s: string, start: Value, length: Value | undefined, env: VbaEnv): string {
-	const st = toLng(scalar(start), env.locale);
+	const st = toLng(scalar(start), env);
 	if (st < 1) invalid();
 	if (!given(length)) return s.slice(st - 1);
 	return s.slice(st - 1, st - 1 + count(length, env));
@@ -80,7 +81,7 @@ function midOf(s: string, start: Value, length: Value | undefined, env: VbaEnv):
 /** Byte positions of the UTF-16LE form, kept to whole characters. */
 const halve = (n: Value, env: VbaEnv): Value => vLng(Math.floor(count(n, env) / 2));
 const midBStart = (start: Value, env: VbaEnv): Value => {
-	const st = toLng(scalar(start), env.locale);
+	const st = toLng(scalar(start), env);
 	if (st < 1) invalid();
 	return vLng(Math.floor((st - 1) / 2) + 1);
 };
@@ -119,17 +120,17 @@ export function midAssign(
 ): Value {
 	const s = str(target, env) ?? nullUse();
 	const r = str(replacement, env) ?? nullUse();
-	const st = toLng(scalar(start), env.locale);
+	const st = toLng(scalar(start), env);
 	if (st < 1 || st > s.length) invalid();
 	let n = given(length) ? count(length, env) : r.length;
 	n = Math.min(n, r.length, s.length - st + 1);
 	return out(s.slice(0, st - 1) + r.slice(0, n) + s.slice(st - 1 + n));
 }
 
-export const lCase = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => wrapV(v, env, lower);
-export const lCaseS = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => wrapS(v, env, lower);
-export const uCase = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => wrapV(v, env, upper);
-export const uCaseS = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => wrapS(v, env, upper);
+export const lCase = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => wrapV(v, env, toLower);
+export const lCaseS = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => wrapS(v, env, toLower);
+export const uCase = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => wrapV(v, env, toUpper);
+export const uCaseS = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => wrapS(v, env, toUpper);
 export const trim = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => wrapV(v, env, trimBoth);
 export const trimS = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => wrapS(v, env, trimBoth);
 export const lTrim = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => wrapV(v, env, trimStart);
@@ -140,12 +141,6 @@ export const rTrimS = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => wrapS(v, e
 export const strReverse = (v: Value, env: VbaEnv = DEFAULT_ENV): Value =>
 	wrapS(v, env, (s) => s.split('').reverse().join(''));
 
-function lower(s: string): string {
-	return s.toLowerCase();
-}
-function upper(s: string): string {
-	return s.toUpperCase();
-}
 function trimBoth(s: string): string {
 	return s.replace(/^ +| +$/g, '');
 }
@@ -178,7 +173,7 @@ export function stringS(n: Value, ch: Value, env: VbaEnv = DEFAULT_ENV): Value {
 		if (c.v === '') invalid();
 		unit = c.v[0] as string;
 	} else {
-		const code = toLng(c, env.locale);
+		const code = toLng(c, env);
 		if (code < 0) invalid();
 		unit = ansiChar(code % 256);
 	}
@@ -210,21 +205,21 @@ export function ascB(v: Value, env: VbaEnv = DEFAULT_ENV): Value {
 
 /** `Chr(n)` / `Chr$`: an ANSI code 0..255 (error 5 otherwise). */
 export function chr(n: Value, env: VbaEnv = DEFAULT_ENV): Value {
-	const code = toLng(scalar(n), env.locale);
+	const code = toLng(scalar(n), env);
 	if (code < 0 || code > 255) invalid();
 	return vStr(ansiChar(code));
 }
 
 /** `ChrW(n)` / `ChrW$`: a UTF-16 code unit, -32768..65535. */
 export function chrW(n: Value, env: VbaEnv = DEFAULT_ENV): Value {
-	const code = toLng(scalar(n), env.locale);
+	const code = toLng(scalar(n), env);
 	if (code < -32_768 || code > 65_535) invalid();
 	return vStr(String.fromCharCode(code < 0 ? code + 65_536 : code));
 }
 
 /** `ChrB(n)`: one byte, which this runtime keeps as the character of that code. */
 export function chrB(n: Value, env: VbaEnv = DEFAULT_ENV): Value {
-	const code = toLng(scalar(n), env.locale);
+	const code = toLng(scalar(n), env);
 	if (code < 0 || code > 255) invalid();
 	return vStr(String.fromCharCode(code));
 }
