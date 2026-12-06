@@ -84,7 +84,8 @@ classes with their dependencies passed in.
   is needed unless the convention is `special`.
 - **A library constant**: `src/semantic/library/constants.ts`.
 - **A statement**: the parser node in `src/lang`; its binding in the `HANDLERS` table of
-  `src/semantic/bind/statements.ts` (bind its expressions and targets, report compile errors);
+  `src/semantic/bind/statements.ts` (or `JUMP_HANDLERS` in `bind/jumps.ts` for one that moves
+  control: bind its expressions and targets, report compile errors);
   its code in the interpreter's handler tables (`compile/simple.ts`, `compile/control.ts` or
   `compile/flow.ts`), each a function `(compiler, statement) => void` that emits instructions.
   The `StatementHandlers` type makes a missing handler a type error.
