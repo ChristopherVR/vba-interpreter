@@ -1,9 +1,8 @@
 import type { DiagnosticBag, VbaDiagnosticCode } from '../diagnostics';
 import { keywordOf } from '../keywords';
-import { VbaLangLimitError } from '../limits';
 import type { ResolvedLexicalOptions } from '../options';
-import type { SourcePosition, Span } from '../span';
-import type { DirectiveToken, Punctuator, Token, Trivia } from '../tokens';
+import type { SourcePosition } from '../span';
+import type { Token, Trivia } from '../tokens';
 import { dateSerial } from './calendar';
 import { DateLiteralReader, findDateClose } from './date-literal';
 import { LITERAL_SYNTAX_ERROR, typeNumberLiteral } from './literal-types';
@@ -18,7 +17,9 @@ import {
 	restOfLineIsBlank,
 } from './scanner';
 import { StatementContext } from './statement-context';
+import { scanDirective, scanPunctuator } from './symbols';
 import { readSuffix } from './suffix';
+import { type TokenBody, TokenWriter } from './token-writer';
 
 export interface LexResult {
 	readonly tokens: Token[];
@@ -28,28 +29,6 @@ export interface LexResult {
 /** The longest foreign name (`[...]`) the lexer looks for a closing bracket in. */
 const MAX_FOREIGN_NAME = 255;
 
-const TWO_CHAR: Readonly<Record<string, Punctuator>> = {
-	':=': ':=',
-	'<>': '<>',
-	'<=': '<=',
-	'>=': '>=',
-	'=<': '<=',
-	'=>': '>=',
-	'><': '<>',
-};
-const ONE_CHAR = new Set('(),;:.!#=<>+-*/\\^&');
-const DIRECTIVES: Readonly<Record<string, DirectiveToken['directive']>> = {
-	if: 'if',
-	elseif: 'elseif',
-	else: 'else',
-	end: 'end',
-	endif: 'endif',
-	const: 'const',
-};
-
-/** A token without the fields every token shares, which `#push` fills in. */
-type TokenBody = { readonly kind: Token['kind'] } & Record<string, unknown>;
-
 /**
  * Splits module source into tokens ([MS-VBAL] 3.3), tolerating errors: every problem becomes a
  * diagnostic and the scan goes on. One instance reads one source once.
@@ -58,13 +37,7 @@ export class Lexer {
 	readonly #scanner: Scanner;
 	readonly #dates: DateLiteralReader;
 	readonly #context = new StatementContext();
-	readonly #tokens: Token[] = [];
-	readonly #trivia: Trivia[] = [];
-	#spaceBefore = false;
-	#afterContinuation = false;
-	#lineStart = true;
-	#continuations = 0;
-	#last: Token | null = null;
+	readonly #out: TokenWriter;
 
 	constructor(
 		private readonly source: string,
@@ -74,11 +47,14 @@ export class Lexer {
 	) {
 		this.#scanner = new Scanner(source, start);
 		this.#dates = new DateLiteralReader(options.dates);
+		this.#out = new TokenWriter(source, this.#scanner, options.limits.maxTokens, (token) =>
+			this.#context.observe(token),
+		);
 	}
 
 	run(): LexResult {
 		while (this.#step());
-		return { tokens: this.#tokens, trivia: this.#trivia };
+		return { tokens: this.#out.tokens, trivia: this.#out.trivia };
 	}
 
 	/** Reads one token or piece of trivia; false at the end of the source. */
@@ -87,13 +63,14 @@ export class Lexer {
 		const ch = scanner.peek();
 		const start = scanner.position();
 		if (ch === '') {
-			if (this.#last && this.#last.kind !== 'newline') this.#push(start, { kind: 'newline' });
+			if (this.#out.last && this.#out.last.kind !== 'newline')
+				this.#push(start, { kind: 'newline' });
 			this.#push(start, { kind: 'eof' });
 			return false;
 		}
 		if (isSpace(ch)) {
 			scanner.advance();
-			this.#spaceBefore = true;
+			this.#out.spaceBefore = true;
 		} else if (isLineBreak(ch)) {
 			scanner.skipLineBreak();
 			this.#push(start, { kind: 'newline' });
@@ -110,33 +87,12 @@ export class Lexer {
 		return true;
 	}
 
-	#span(start: SourcePosition): Span {
-		return { start, end: this.#scanner.position() };
-	}
-
 	#push(start: SourcePosition, body: TokenBody): void {
-		const { maxTokens } = this.options.limits;
-		if (this.#tokens.length >= maxTokens)
-			throw new VbaLangLimitError('maxTokens', this.#tokens.length + 1, maxTokens);
-		const token = {
-			...body,
-			text: this.source.slice(start.offset, this.#scanner.pos),
-			span: this.#span(start),
-			spaceBefore: this.#spaceBefore,
-			afterContinuation: this.#afterContinuation,
-			lineStart: this.#lineStart,
-		} as Token;
-		this.#tokens.push(token);
-		this.#context.observe(token);
-		this.#last = token;
-		this.#lineStart = token.kind === 'newline';
-		this.#spaceBefore = false;
-		this.#afterContinuation = false;
-		if (token.kind === 'newline') this.#continuations = 0;
+		this.#out.push(start, body);
 	}
 
 	#report(code: VbaDiagnosticCode, message: string, start: SourcePosition): void {
-		this.diagnostics.add(code, message, this.#span(start));
+		this.diagnostics.add(code, message, this.#out.span(start));
 	}
 
 	/** A `_` continues the line only after whitespace and before the end of the physical line. */
@@ -153,11 +109,11 @@ export class Lexer {
 		const scanner = this.#scanner;
 		scanner.advanceBy(scanner.lineEnd() - scanner.pos);
 		scanner.skipLineBreak();
-		this.#addTrivia('continuation', start);
-		if (++this.#continuations === this.options.limits.maxLineContinuations + 1)
+		this.#out.addTrivia('continuation', start);
+		if (++this.#out.continuations === this.options.limits.maxLineContinuations + 1)
 			this.#report('too-many-line-continuations', 'Too many line continuations', start);
-		this.#spaceBefore = true;
-		this.#afterContinuation = true;
+		this.#out.spaceBefore = true;
+		this.#out.afterContinuation = true;
 	}
 
 	/** Consumes a comment to its end, following line continuations as VBA does. */
@@ -169,12 +125,7 @@ export class Lexer {
 			scanner.advanceBy(end - scanner.pos);
 			if (!/(?:^|\s)_\s*$/.test(line) || !scanner.skipLineBreak()) break;
 		}
-		this.#addTrivia(kind, start);
-	}
-
-	#addTrivia(kind: Trivia['kind'], start: SourcePosition): void {
-		const text = this.source.slice(start.offset, this.#scanner.pos);
-		this.#trivia.push({ kind, text, span: this.#span(start) });
+		this.#out.addTrivia(kind, start);
 	}
 
 	#readString(start: SourcePosition): void {
@@ -200,9 +151,9 @@ export class Lexer {
 
 	/** A `.` right after a name or `)` is member access, so `a.5` is not the number `.5`. */
 	#memberDot(): boolean {
-		const last = this.#last;
+		const last = this.#out.last;
 		return (
-			!this.#spaceBefore &&
+			!this.#out.spaceBefore &&
 			(last?.kind === 'word' || (last?.kind === 'punct' && last.value === ')'))
 		);
 	}
@@ -292,14 +243,11 @@ export class Lexer {
 	#readHash(start: SourcePosition): boolean {
 		const scanner = this.#scanner;
 		const { source } = this;
-		if (this.#lineStart) {
-			const match = /^#[ \t]*([A-Za-z]+)/.exec(source.slice(scanner.pos, scanner.pos + 16));
-			const directive = match?.[1] ? DIRECTIVES[match[1].toLowerCase()] : undefined;
-			if (match && directive && !isNamePart(source.charAt(scanner.pos + match[0].length))) {
-				scanner.advanceBy(match[0].length);
-				this.#push(start, { kind: 'directive', directive });
-				return true;
-			}
+		const directive = this.#out.lineStart ? scanDirective(source, scanner.pos) : null;
+		if (directive) {
+			scanner.advanceBy(directive.length);
+			this.#push(start, { kind: 'directive', directive: directive.directive });
+			return true;
 		}
 		if (this.#context.fileNumberAllowed()) return false;
 		const close = findDateClose(source, scanner.pos);
@@ -316,14 +264,10 @@ export class Lexer {
 
 	#readPunctuation(start: SourcePosition): void {
 		const scanner = this.#scanner;
-		const pair = TWO_CHAR[this.source.slice(scanner.pos, scanner.pos + 2)];
-		const ch = scanner.peek();
-		if (pair) {
-			scanner.advanceBy(2);
-			this.#push(start, { kind: 'punct', value: pair });
-		} else if (ONE_CHAR.has(ch)) {
-			scanner.advance();
-			this.#push(start, { kind: 'punct', value: ch as Punctuator });
+		const punctuator = scanPunctuator(this.source, scanner.pos);
+		if (punctuator) {
+			scanner.advanceBy(punctuator.length);
+			this.#push(start, { kind: 'punct', value: punctuator.value });
 		} else {
 			const code = this.source.codePointAt(scanner.pos) ?? 0;
 			scanner.advanceBy(code > 0xffff ? 2 : 1);
