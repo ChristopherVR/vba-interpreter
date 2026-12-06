@@ -1,0 +1,14 @@
+{
+    "output":  [
+                   "last dimension grown 11 22 4",
+                   "first dimension 9 2",
+                   "last lower bound 9",
+                   "rank change 9",
+                   "plain ReDim may change rank 0 8",
+                   "[1,2]",
+                   "variant lower bound 0"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

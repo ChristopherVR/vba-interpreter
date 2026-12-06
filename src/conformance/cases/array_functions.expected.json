@@ -1,0 +1,12 @@
+{
+    "output":  [
+                   "[1,two,3.5,Null,Empty,True]",
+                   "0 5 String Null",
+                   "[z,y,x]",
+                   "18 [rank 2]",
+                   "-1 0 True"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

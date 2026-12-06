@@ -1,0 +1,21 @@
+{
+    "output":  [
+                   "3 a|b||c",
+                   "1 b,c,d",
+                   "2 []",
+                   "empty string -1 0",
+                   "0 no delimiter here",
+                   "1",
+                   "2",
+                   "default space 2",
+                   "1 2.5 True z ab True",
+                   "[Anna,Annette]",
+                   "[Anna,Annette,ANN]",
+                   "[bob,carl,ANN]",
+                   "-1",
+                   "String() String() String()"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

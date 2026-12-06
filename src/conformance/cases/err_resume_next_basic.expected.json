@@ -1,0 +1,14 @@
+{
+    "output":  [
+                   "after division 11 Division by zero 0",
+                   "Err survives successful statements 11",
+                   "cleared 0 []",
+                   "last error wins 6",
+                   "subscript 9",
+                   "set Number to 0 0",
+                   "statement continues 2"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

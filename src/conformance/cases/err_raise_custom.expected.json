@@ -1,0 +1,17 @@
+{
+    "output":  [
+                   "1000 [custom thousand] [Mine]",
+                   "-2147221462 [object error] [Obj]",
+                   "offset 42",
+                   "9 [Subscript out of range] [Arr]",
+                   "13 [my mismatch text] [VBAProject]",
+                   "30000 [Application-defined or object-defined error] [S]",
+                   "65535 [max] [S]",
+                   "raise 0 5 Invalid procedure call or argument",
+                   "raise 70000 5",
+                   "description without number 0 set by hand"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

@@ -1,0 +1,15 @@
+{
+    "output":  [
+                   "Handles returned 77 Err after 0",
+                   " in handler 78",
+                   "after HandlesAndExits 0",
+                   "LeavesErr returned 79 Err after 79",
+                   "set 80",
+                   "after On Error Resume Next 0",
+                   "after On Error GoTo 0 0",
+                   "after Resume label 0"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

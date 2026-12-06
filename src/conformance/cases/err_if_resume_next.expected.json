@@ -1,0 +1,16 @@
+{
+    "output":  [
+                   "entered Then after error 11",
+                   "single-line Then after error",
+                   "loop body after error in condition",
+                   "after Select 11",
+                   "loop 10;-10; 11",
+                   "item 1 2",
+                   "item x 2",
+                   "item 3 6",
+                   "with body continued 1 457"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

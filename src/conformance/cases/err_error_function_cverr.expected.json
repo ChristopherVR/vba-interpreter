@@ -1,0 +1,15 @@
+{
+    "output":  [
+                   "Invalid procedure call or argument | Subscript out of range | Type mismatch | Object variable or With block variable not set",
+                   "Division by zero | Overflow | Out of memory | File not found",
+                   "Application-defined or object-defined error | True | Object required | Object doesn\u0027t support this property or method",
+                   "True 10 Error Error 2036",
+                   "False 4",
+                   "True 5 True False",
+                   "arithmetic on an Error value 13",
+                   ""
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

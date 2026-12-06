@@ -1,0 +1,16 @@
+{
+    "output":  [
+                   " first handler 100",
+                   " after -1, Err is 0",
+                   " second handler 200",
+                   " first handler 100",
+                   "propagated 200",
+                   "handler disabled; next error is unhandled"
+               ],
+    "result":  null,
+    "error":  {
+                  "number":  9,
+                  "description":  "Subscript out of range"
+              },
+    "ended":  false
+}

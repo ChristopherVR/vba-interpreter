@@ -1,0 +1,14 @@
+{
+    "output":  [
+                   "starts as NULs 6 0 True",
+                   "[ab    ] 6",
+                   "[abcdef]",
+                   "[      ]",
+                   "[X1  ] [a label ] 12",
+                   "[X1] True False",
+                   "String 4"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}
