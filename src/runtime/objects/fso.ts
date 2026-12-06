@@ -3,7 +3,7 @@
 // files raises 445 without a platform file system. Drives, special folders, standard streams and
 // file versions are refused honestly (445). Behaviour captured from Excel (file_fso_* cases).
 import { notSupported, raise } from '../errors';
-import { displayPath } from '../files/paths';
+import { displayPath, resolvePath } from '../files/paths';
 import { andThen, type FileWork } from '../files/work';
 import { hostClass } from '../host-class';
 import type { MaybePromise } from '../host';
@@ -20,19 +20,8 @@ import {
 	tempName,
 } from './fso-paths';
 import { copyFile, copyTree, deleteFile, deleteTree, matches, move, targetOf } from './fso-ops';
-import {
-	createFolder,
-	createTextFile,
-	done,
-	flag,
-	makeFile,
-	makeFolder,
-	num,
-	stat,
-	text,
-	textStream,
-	work,
-} from './fso-items';
+import { createTextFile, done, flag, num, stat, text, textStream, work } from './fso-common';
+import { createFolder, makeFile, makeFolder } from './fso-items';
 
 /** Runs `f` on every file (or folder) a name or pattern matches; `none` when there is none. */
 function each1(
@@ -95,8 +84,11 @@ const makeFso = hostClass<FsoState>({
 		GetAbsolutePathName: {
 			params: ['Path'],
 			required: 1,
-			get: (st, [p]) =>
-				vStr(displayPath(st.session.files.resolve(text(st.session, p)), st.session.files.drive)),
+			get: (st, [p]) => {
+				const { drive, cwd } = st.session.files;
+				const path = resolvePath(text(st.session, p), { drive, cwd, clamp: true });
+				return vStr(displayPath(path, drive));
+			},
 		},
 		FileExists: { params: ['FileSpec'], required: 1, get: (st, [p]) => exists(st, p, 'file') },
 		FolderExists: {

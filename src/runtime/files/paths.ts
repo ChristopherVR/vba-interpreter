@@ -60,6 +60,8 @@ export interface PathOptions {
 	readonly cwd: VbaFilePath;
 	/** Allow `*` and `?` in the last name (Dir, Kill). */
 	readonly wildcards?: boolean;
+	/** A `..` at the root stays there, as GetAbsolutePathName does, rather than error 76. */
+	readonly clamp?: boolean;
 }
 
 /**
@@ -84,7 +86,10 @@ export function resolvePath(text: string, options: PathOptions): VbaFilePath {
 	parts.forEach((part, i) => {
 		if (part === '' || part === '.') return;
 		if (part === '..') {
-			if (names.length === 0) throw new VbaRuntimeError(76);
+			if (names.length === 0) {
+				if (options.clamp) return;
+				throw new VbaRuntimeError(76);
+			}
 			names.pop();
 			return;
 		}

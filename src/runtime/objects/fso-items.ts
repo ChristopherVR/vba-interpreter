@@ -1,16 +1,27 @@
-// The File, Folder, Files and Folders objects of Scripting.FileSystemObject, and the helpers the
-// FileSystemObject itself shares with them (argument conversion, CreateFolder, CreateTextFile).
-import { toLng, toStr } from '../coerce';
+// The File, Folder, Files and Folders objects of Scripting.FileSystemObject, and CreateFolder,
+// which the FileSystemObject shares with Folders.Add.
 import { VbaRuntimeError, notSupported, raise } from '../errors';
 import { makeFolder as makeFolderEntry } from '../files/changes';
-import { fileDate } from '../files/ops';
-import { childPath, displayPath } from '../files/paths';
-import { andThen, type FileWork } from '../files/work';
+import { childPath } from '../files/paths';
+import { andThen } from '../files/work';
 import { hostClass } from '../host-class';
 import type { MaybePromise, VbaObject } from '../host';
 import type { VbaFilePath } from '../platform';
 import type { VbaSession } from '../session';
-import { EMPTY, NOTHING, given, vBool, vLng, vObj, vStr, type Value } from '../value';
+import { EMPTY, NOTHING, vBool, vLng, vObj, vStr, type Value } from '../value';
+import {
+	createTextFile,
+	dateOf,
+	done,
+	flag,
+	num,
+	pathText,
+	stat,
+	text,
+	textStream,
+	work,
+	type Item,
+} from './fso-common';
 import {
 	DENIED,
 	copyFile,
@@ -21,60 +32,24 @@ import {
 	targetOf,
 	treeSize,
 } from './fso-ops';
-import { openTextStream, type IoMode } from './text-stream';
-
-export interface Item {
-	readonly session: VbaSession;
-	path: VbaFilePath;
-}
-
-export const text = (s: VbaSession, v: Value | undefined): string =>
-	v === undefined || !given(v) ? '' : toStr(v, s);
-export const flag = (s: VbaSession, v: Value | undefined, otherwise: boolean): boolean =>
-	v === undefined || !given(v) ? otherwise : toLng(v, s) !== 0;
-export const num = (s: VbaSession, v: Value | undefined, otherwise: number): number =>
-	v === undefined || !given(v) ? otherwise : toLng(v, s);
-export const done = (): Value => EMPTY;
-const pathText = (it: Item): string => displayPath(it.path, it.session.files.drive);
-const dateOf = fileDate;
-
-/** The platform as one member of a Scripting object uses it. */
-export const work = (s: VbaSession, what = 'FileSystemObject'): FileWork => s.files.work(what);
-
-/** The item's stat, or `missing` when it is not there (or is the other kind). */
-export function stat(it: Item, kind: 'file' | 'directory', missing: number) {
-	return andThen(work(it.session).stat(it.path), (st) => (st?.kind === kind ? st : raise(missing)));
-}
-
-export function textStream(
-	s: VbaSession,
-	path: VbaFilePath,
-	mode: number,
-	create: boolean,
-	format: number,
-): MaybePromise<Value> {
-	if (mode !== 1 && mode !== 2 && mode !== 8) throw new VbaRuntimeError(5);
-	return andThen(openTextStream(s, path, mode as IoMode, create, format), vObj);
-}
-
-/** `CreateTextFile(path, overwrite = True, unicode = False)`. */
-export function createTextFile(
-	s: VbaSession,
-	path: VbaFilePath,
-	overwrite: boolean,
-	unicode: boolean,
-): MaybePromise<Value> {
-	const w = s.files.change('CreateTextFile', DENIED);
-	return andThen(w.stat(path), (st) => {
-		if (st && !overwrite) throw new VbaRuntimeError(58);
-		return textStream(s, path, 2, true, unicode ? -1 : 0);
-	});
-}
 
 /** Members File and Folder share. */
 function common(kind: 'file' | 'directory', missing: number) {
 	return {
-		Name: { get: (it: Item) => vStr(it.path.at(-1) ?? '') },
+		Name: {
+			get: (it: Item) => vStr(it.path.at(-1) ?? ''),
+			/** Renames in place: 5 for an empty name or one with a folder, 58 when it is taken. */
+			let: (it: Item, _: readonly Value[], v: Value) => {
+				const name = text(it.session, v);
+				if (name === '' || /[\\/]/.test(name) || it.path.length === 0) raise(5);
+				const to = childPath(it.path.slice(0, -1), name);
+				return andThen(stat(it, kind, missing), () =>
+					andThen(move(it.session, it.session.files.change('Name', DENIED), it.path, to), () => {
+						it.path = to;
+					}),
+				);
+			},
+		},
 		Path: { get: (it: Item) => vStr(pathText(it)) },
 		ShortName: { get: (it: Item) => vStr(it.path.at(-1) ?? '') },
 		ShortPath: { get: (it: Item) => vStr(pathText(it)) },
@@ -88,6 +63,18 @@ function common(kind: 'file' | 'directory', missing: number) {
 			get: (it: Item) => andThen(stat(it, kind, missing), (st) => dateOf(it.session, st.modified)),
 		},
 		Attributes: {
+			/** Sets read-only (1), hidden (2) and archive (32); the other flags are ignored. */
+			let: (it: Item, _: readonly Value[], v: Value) => {
+				const a = num(it.session, v, 0);
+				const w = it.session.files.change('Attributes', DENIED);
+				return andThen(stat(it, kind, missing), () =>
+					w.setAttributes(
+						it.path,
+						{ readOnly: (a & 1) !== 0, hidden: (a & 2) !== 0, archive: (a & 32) !== 0 },
+						DENIED,
+					),
+				);
+			},
 			get: (it: Item) =>
 				andThen(stat(it, kind, missing), (st) =>
 					vLng(
