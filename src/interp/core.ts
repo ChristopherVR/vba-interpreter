@@ -37,7 +37,7 @@ import { LibraryDispatch } from './library';
 import { LimitGuard, type CancelSources } from '../exec/limit-guard';
 import { ModuleRuntime } from './module-runtime';
 import { ModuleState } from './module-state';
-import { ClassInstance } from './objects/class-instance';
+import { ClassInstance, classInstanceOf } from './objects/class-instance';
 import { InterfaceView } from './objects/interface-view';
 import { defaultInterface, release, retain } from './objects/lifetime';
 import { debugObject, errObject } from './objects/library-objects';
@@ -48,6 +48,7 @@ import { VbaCompileError } from '../exec/outcome';
 import type { HostScope, Services } from './services';
 import { ArrayCell, ElementRef, TempCell, VariantCell } from './storage';
 import type { VbaExecLimits } from '../exec/contract';
+import type { ArrayBound } from '../lang/index';
 
 export class InterpreterCore implements Services {
 	readonly library = new LibraryDispatch();
@@ -305,7 +306,7 @@ export class InterpreterCore implements Services {
 		rt: ModuleRuntime,
 		name: string,
 		type: StaticType,
-		bounds: readonly import('../lang/index').ArrayBound[] | null,
+		bounds: readonly ArrayBound[] | null,
 	): UdtField {
 		switch (type.kind) {
 			case 'scalar':
@@ -351,7 +352,7 @@ export class InterpreterCore implements Services {
 		const known = this.defaults.get(m);
 		if (known) return known;
 		return andThen(this.instantiate(m, run), (v) => {
-			instanceOf(v)?.escape();
+			classInstanceOf(v)?.escape();
 			this.defaults.set(m, v);
 			return v;
 		});
@@ -364,7 +365,7 @@ export class InterpreterCore implements Services {
 		return (v) => {
 			if (v.vt !== 9 || v.v === null) return v;
 			const o = v.v;
-			const instance = instanceOf(v);
+			const instance = classInstanceOf(v);
 			if (!instance) throw new VbaRuntimeError(13);
 			if (instance.module === target) return vObj(instance);
 			if (!instance.module.implements.includes(target)) throw new VbaRuntimeError(13);
@@ -372,10 +373,4 @@ export class InterpreterCore implements Services {
 			return vObj(new InterfaceView(instance, target));
 		};
 	}
-}
-
-function instanceOf(v: Value): ClassInstance | null {
-	if (v.vt !== 9 || v.v === null) return null;
-	const o = v.v;
-	return o instanceof ClassInstance ? o : o instanceof InterfaceView ? o.instance : null;
 }

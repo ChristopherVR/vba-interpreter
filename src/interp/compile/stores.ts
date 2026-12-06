@@ -2,7 +2,7 @@
 // Let/Set of the project; to a member or default member of a run-time object; to a name resolved
 // at run time. Let assigns the simple value of the right-hand side (an object's default member),
 // Set requires an object.
-import type { Expression } from '../../lang/index';
+import type { Expression, DictionaryAccess, MemberAccess } from '../../lang/index';
 import { EMPTY, VbaRuntimeError, vStr, type Ref, type Value } from '../../runtime/index';
 import type { VariableSymbol, ParamSymbol } from '../../semantic/index';
 import type { MaybeValue } from '../async';
@@ -138,7 +138,7 @@ export function assignTo(x: Compiler, target: Expression, kind: 'let' | 'set', v
 
 function memberStore(
 	x: Compiler,
-	target: import('../../lang/index').MemberAccess | import('../../lang/index').DictionaryAccess,
+	target: MemberAccess | DictionaryAccess,
 	kind: 'let' | 'set',
 	value: Eval,
 ): Eval {

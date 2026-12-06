@@ -38,7 +38,8 @@ export function referenceOf(x: Compiler, e: Expression): RefEval {
 				const v = x.value(e);
 				return (f) => {
 					const r = v(f);
-					const pick = (value: Value): Ref => (n.isLocal && n.local ? n.local(f) : temp(value));
+					const pick = (value: Value): Ref =>
+						n.isLocal(f.run) && n.local ? n.local(f) : temp(value);
 					return r instanceof Promise ? r.then(pick) : pick(r);
 				};
 			}

@@ -1,9 +1,18 @@
 // What the compiler produces: closures over a `Frame` for expressions, references and statements,
 // and the instruction list of a procedure. No source text is generated or evaluated.
-import type { Ref, Value } from '../../runtime/index';
+import { VbaRuntimeError, type Ref, type Value } from '../../runtime/index';
 import type { BoundProcedure } from '../../semantic/index';
 import type { MaybePromise, MaybeValue } from '../async';
 import type { Frame } from '../frame';
+import type { CompileContext } from './context';
+import type {
+	Argument,
+	DictionaryAccess,
+	Expression,
+	MemberAccess,
+	Statement,
+} from '../../lang/index';
+import type { DynamicNames } from './dynamic';
 
 /** Evaluates an expression. */
 export type Eval = (f: Frame) => MaybeValue;
@@ -54,23 +63,28 @@ export type Access = 'get' | 'call' | 'let' | 'set';
  * they reach each other through it rather than importing each other.
  */
 export interface Compiler {
-	readonly ctx: import('./context').CompileContext;
-	value(e: import('../../lang/index').Expression): Eval;
-	scalar(e: import('../../lang/index').Expression): Eval;
-	ref(e: import('../../lang/index').Expression): RefEval;
+	readonly ctx: CompileContext;
+	value(e: Expression): Eval;
+	scalar(e: Expression): Eval;
+	ref(e: Expression): RefEval;
 	/** A plain variable or parameter: passed by reference to late-bound members. */
-	isVariable(e: import('../../lang/index').Expression): boolean;
+	isVariable(e: Expression): boolean;
 	/** A call or index (`node` carries the invocation). */
 	invoke(
-		node: import('../../lang/index').Expression | import('../../lang/index').Statement,
-		target: import('../../lang/index').Expression,
-		args: readonly import('../../lang/index').Argument[],
+		node: Expression | Statement,
+		target: Expression,
+		args: readonly Argument[],
 		access: Access,
 	): Eval;
 	/** The object of a member access: its qualifier, or the subject of the enclosing With. */
-	qualifier(
-		e: import('../../lang/index').MemberAccess | import('../../lang/index').DictionaryAccess,
-	): Eval;
+	qualifier(e: MemberAccess | DictionaryAccess): Eval;
 	/** The run-time resolution of an undeclared name (see `dynamic.ts`). */
-	readonly dynamics: import('./dynamic').DynamicNames;
+	readonly dynamics: DynamicNames;
 }
+
+/** An expression that always raises error `n` (a member that cannot run, an unbound call). */
+export const fail =
+	(n: number, what?: string): Eval =>
+	() => {
+		throw new VbaRuntimeError(n, what);
+	};

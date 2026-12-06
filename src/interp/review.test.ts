@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { VbaSourceModule } from '../exec/index';
 import { createInterpreter } from './program';
-import { hostClass, vLng, type Value } from '../runtime/index';
+import { VbaRuntimeError, hostClass, vLng, type Value } from '../runtime/index';
 
 const mod = (name: string, kind: VbaSourceModule['kind'], source: string): VbaSourceModule => ({
 	name,
@@ -126,5 +126,30 @@ describe('review behaviours', () => {
 		});
 		expect(await p.run('Main')).toMatchObject({ status: 'completed' });
 		expect(lines).toEqual([' 7 ']);
+	});
+
+	it('asks the global object again in the next run after it answered 438', async () => {
+		let ready = false;
+		const app = hostClass<null>({
+			name: 'Application',
+			members: {
+				Answer: {
+					get: () => {
+						if (!ready) throw new VbaRuntimeError(438);
+						return vLng(42);
+					},
+				},
+			},
+		})(null);
+		const lines: string[] = [];
+		const p = createInterpreter({
+			modules: [mod('Module1', 'standard', 'Sub Main()\n  Debug.Print Answer\nEnd Sub\n')],
+			globalObject: app,
+			session: { debug: { print: (l) => lines.push(l) } },
+		});
+		await p.run('Main');
+		ready = true;
+		await p.run('Main');
+		expect(lines).toEqual(['', ' 42 ']);
 	});
 });

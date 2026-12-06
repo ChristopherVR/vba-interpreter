@@ -1,7 +1,7 @@
 // The remaining statements: assignments and calls, ReDim and Erase, RaiseEvent, Mid/LSet/RSet,
 // Error, Debug.Print, declarations (which do their work when the frame starts), and the file
 // statements, which this environment refuses honestly.
-import type { ReDimClause } from '../../lang/index';
+import type { ReDimClause, Expression } from '../../lang/index';
 import {
 	MISSING,
 	lsetRecord,
@@ -220,8 +220,8 @@ export const SIMPLE: Omit<
 /** `LSet s = v` / `RSet s = v`: the value padded or cut to the target's current length. */
 function padStatement(
 	c: StatementCompilerLike,
-	target: import('../../lang/index').Expression,
-	source: import('../../lang/index').Expression,
+	target: Expression,
+	source: Expression,
 	side: 'left' | 'right',
 ): void {
 	const ref = c.x.ref(target);

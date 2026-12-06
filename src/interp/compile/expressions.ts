@@ -27,6 +27,7 @@ import {
 	vStr,
 	type Ref,
 	type Value,
+	type VbaSession,
 } from '../../runtime/index';
 import { isVariant, type StaticType } from '../../semantic/index';
 import type { MaybeValue } from '../async';
@@ -138,7 +139,7 @@ const HANDLERS: Table = {
 function binaryRest(
 	a: Value,
 	r: Eval,
-	op: (a: Value, b: Value, s: import('../../runtime/index').VbaSession) => Value,
+	op: (a: Value, b: Value, s: VbaSession) => Value,
 	f: Parameters<Eval>[0],
 ): MaybeValue {
 	const b = r(f);

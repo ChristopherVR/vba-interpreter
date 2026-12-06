@@ -139,7 +139,7 @@ export class ClassInstance implements VbaObject, Counted {
 				throw new VbaRuntimeError(438);
 			return this.field(group.slot, access, args, value, run);
 		}
-		const proc = pick(group, access);
+		const proc = group.forAccess(access);
 		if (!proc) throw new VbaRuntimeError(451);
 		// Late binding reaches Public members only (a Friend member is early-bound only).
 		if (proc.visibility !== 'public' && !internal) throw new VbaRuntimeError(438);
@@ -205,19 +205,6 @@ export class ClassInstance implements VbaObject, Counted {
 	}
 }
 
-function pick(group: PropertyGroup, access: Access): BoundProcedure | null {
-	switch (access) {
-		case 'get':
-			return group.reader;
-		case 'call':
-			return group.method ?? group.get;
-		case 'let':
-			return group.let;
-		case 'set':
-			return group.set;
-	}
-}
-
 /** Places positional and named arguments (and a Let/Set value) on a procedure's parameters. */
 export function place(
 	proc: BoundProcedure,
@@ -254,4 +241,13 @@ function applyArgs(v: Value, args: readonly (Ref | null)[], run: RunContext): Ma
 	if (v.v === null) throw new VbaRuntimeError(91);
 	if (v.v instanceof ClassInstance) return v.v.dispatch('', 'get', args, undefined, undefined, run);
 	return v.v.get('', values);
+}
+
+/** The class instance a value holds (directly or through an interface view), else null. */
+export function classInstanceOf(v: Value): ClassInstance | null {
+	if (v.vt !== 9 || v.v === null) return null;
+	const o = v.v;
+	if (o instanceof ClassInstance) return o;
+	const viewed = (o as { instance?: unknown }).instance;
+	return viewed instanceof ClassInstance ? viewed : null;
 }

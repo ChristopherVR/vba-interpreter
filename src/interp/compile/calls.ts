@@ -10,35 +10,14 @@ import {
 	type Value,
 } from '../../runtime/index';
 import { andThen, type MaybeValue } from '../async';
-import type { Binding, BoundProcedure, Invocation, PropertyGroup } from '../../semantic/index';
+import type { Binding, Invocation, PropertyGroup, CallSite } from '../../semantic/index';
 import type { Frame } from '../frame';
-import { ClassInstance } from '../objects/class-instance';
-import { InterfaceView } from '../objects/interface-view';
+import { ClassInstance, classInstanceOf } from '../objects/class-instance';
 import { indexOf, indexValue, member, objectOf } from '../objects/members';
 import { scalarOf } from '../ops';
 import { TempCell } from '../storage';
 import { collect, lateArgs, libraryArgs, siteArgs, type Part } from './args';
-import type { Access, Compiler, Eval } from './types';
-
-const fail =
-	(n: number, what?: string): Eval =>
-	() => {
-		throw new VbaRuntimeError(n, what);
-	};
-
-/** The procedure of a group an access runs: Function/Get to read, Sub to call, Let or Set. */
-export function procedureFor(group: PropertyGroup, access: Access): BoundProcedure | null {
-	switch (access) {
-		case 'get':
-			return group.reader;
-		case 'call':
-			return group.method ?? group.get;
-		case 'let':
-			return group.let;
-		case 'set':
-			return group.set;
-	}
-}
+import { fail, type Access, type Compiler, type Eval } from './types';
 
 /**
  * Compiles a call or index. `value` (for Let and Set) is the right-hand side, appended as the
@@ -93,11 +72,11 @@ export function procedureCall(
 	x: Compiler,
 	target: Expression,
 	group: PropertyGroup,
-	site: import('../../semantic/index').CallSite,
+	site: CallSite,
 	access: Access,
 	value: Eval | undefined,
 ): Eval {
-	const proc = procedureFor(group, access);
+	const proc = group.forAccess(access);
 	if (!proc) return fail(access === 'get' ? 451 : 438);
 	const services = x.ctx.services;
 	const argsOf = siteArgs(x, site);
@@ -273,11 +252,10 @@ function memberCall(
 	};
 }
 
-/** The instance an early-bound member is called on: error 91 for Nothing. */
+/** The instance an early-bound member is called on: error 91 for Nothing, 13 for another object. */
 function instanceOf(v: Value): ClassInstance {
 	if (v.vt !== 9 || v.v === null) throw new VbaRuntimeError(91);
-	const o = v.v;
-	if (o instanceof ClassInstance) return o;
-	if (o instanceof InterfaceView) return o.instance;
-	throw new VbaRuntimeError(13);
+	const o = classInstanceOf(v);
+	if (!o) throw new VbaRuntimeError(13);
+	return o;
 }

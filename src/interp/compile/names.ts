@@ -16,14 +16,8 @@ import type { Frame } from '../frame';
 import { member, objectOf } from '../objects/members';
 import { procedureCall } from './calls';
 import { AutoNewCell, TempCell } from '../storage';
-import type { Access, Compiler, Eval } from './types';
+import { fail, type Access, type Compiler, type Eval } from './types';
 import { variableRef } from './variables';
-
-const fail =
-	(n: number, what?: string): Eval =>
-	() => {
-		throw new VbaRuntimeError(n, what);
-	};
 
 export function libraryConstantValue(entry: LibraryConstant): Value {
 	if (typeof entry.value === 'string') return vStr(entry.value);

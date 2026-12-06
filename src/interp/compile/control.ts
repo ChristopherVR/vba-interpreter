@@ -6,6 +6,7 @@ import type {
 	ForStatement,
 	IfStatement,
 	SelectCaseStatement,
+	Expression,
 } from '../../lang/index';
 import {
 	EMPTY,
@@ -25,7 +26,7 @@ import { release, retain } from '../objects/lifetime';
 import { CodeBuilder, Target } from './builder';
 import { forEachInit, forEachNext } from './for-each';
 import { forInit, forNext } from './for-loop';
-import type { StatementHandlers } from './statement-types';
+import type { StatementHandlers, StatementCompilerLike } from './statement-types';
 import type { Instr } from './types';
 import { condition, isTrue } from './truth';
 
@@ -228,13 +229,13 @@ function anyOf(
 }
 
 function caseTest(
-	c: import('./statement-types').StatementCompilerLike,
+	c: StatementCompilerLike,
 	t: CaseTest,
 	id: number,
 	subjectTyped: boolean,
 ): (f: Frame) => MaybePromise<boolean> {
 	const compare: CompareMode = c.x.ctx.compareText ? 1 : 0;
-	const test = (e: import('../../lang/index').Expression, op: Compare) => {
+	const test = (e: Expression, op: Compare) => {
 		const v = c.x.scalar(e);
 		const typed = subjectTyped || c.x.ctx.program.isTypedOperand(e);
 		return (f: Frame): MaybePromise<boolean> => {

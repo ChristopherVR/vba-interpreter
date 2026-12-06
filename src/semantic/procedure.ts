@@ -121,6 +121,20 @@ export class PropertyGroup {
 	}
 
 	/** Any member of the group, for its scope and parameters. */
+	/** The procedure an access runs: Function or Get to read, Sub (else Get) to call, Let, Set. */
+	forAccess(access: 'get' | 'call' | 'let' | 'set'): BoundProcedure | null {
+		switch (access) {
+			case 'get':
+				return this.reader;
+			case 'call':
+				return this.method ?? this.get;
+			case 'let':
+				return this.let;
+			case 'set':
+				return this.set;
+		}
+	}
+
 	get any(): BoundProcedure {
 		const p = this.method ?? this.get ?? this.let ?? this.set;
 		if (!p) throw new Error(`empty procedure group ${this.name}`);

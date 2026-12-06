@@ -1,8 +1,15 @@
 // Names declared nowhere in the project, resolved at run time ([MS-VBAL] 5.6.10 with the host's
 // global object): a member of the document module's host object, then a member of the host's
 // global object, then (without Option Explicit) an implicit local. A 438 from an object is
-// remembered per name, so a local used in a loop asks the host once.
-import { VbaRuntimeError, type NamedArgs, type Ref, type Value } from '../../runtime/index';
+// remembered per name for the rest of the run, so a local used in a loop asks the host once per
+// run; the next run asks again (the host may have gained the member).
+import {
+	VbaRuntimeError,
+	type NamedArgs,
+	type Ref,
+	type Value,
+	type VbaObject,
+} from '../../runtime/index';
 import type { VariableSymbol } from '../../semantic/index';
 import { andThen, type MaybeValue } from '../async';
 import type { Frame } from '../frame';
@@ -15,8 +22,11 @@ const is438 = (e: unknown): boolean => e instanceof VbaRuntimeError && e.number 
 
 /** What is known about one undeclared name in one procedure. */
 class DynamicName {
-	document: boolean;
-	global: boolean;
+	private readonly onDocument: boolean;
+	private readonly onGlobal: boolean;
+	/** The run in which the document object, or the global object, answered 438 for the name. */
+	documentMiss: object | null = null;
+	globalMiss: object | null = null;
 	readonly local: RefAt | null;
 
 	constructor(
@@ -25,14 +35,23 @@ class DynamicName {
 		document: boolean,
 		fallback: VariableSymbol | null,
 	) {
-		this.document = document;
-		this.global = ctx.services.host.globalObject !== undefined;
+		this.onDocument = document;
+		this.onGlobal = ctx.services.host.globalObject !== undefined;
 		this.local = fallback ? variableRef(ctx, fallback) : null;
 	}
 
-	/** Whether the name is known to be the implicit local. */
-	get isLocal(): boolean {
-		return !this.document && !this.global && this.local !== null;
+	/** Whether to look on the document's host object in `run`. */
+	document(run: object): boolean {
+		return this.onDocument && this.documentMiss !== run;
+	}
+
+	global(run: object): boolean {
+		return this.onGlobal && this.globalMiss !== run;
+	}
+
+	/** Whether the name is the implicit local in `run` (no host object has it). */
+	isLocal(run: object): boolean {
+		return !this.document(run) && !this.global(run) && this.local !== null;
 	}
 }
 
@@ -73,14 +92,14 @@ export class DynamicNames {
 		stage: number,
 	): MaybeValue {
 		const host = this.ctx.services.host;
-		if (stage === 0 && n.document && f.me) {
-			const r = this.tryOn(f.me, n, f, access, refs, named, value, () => (n.document = false));
+		if (stage === 0 && n.document(f.run) && f.me) {
+			const r = this.tryOn(f.me, n, f, access, refs, named, value, () => (n.documentMiss = f.run));
 			if (r !== MISS)
 				return r instanceof Promise
 					? r.then((v) => (v === MISS ? this.attempt(n, f, access, refs, named, value, 1) : v))
 					: r;
 		}
-		if (stage <= 1 && n.global && host.globalObject) {
+		if (stage <= 1 && n.global(f.run) && host.globalObject) {
 			const r = this.tryOn(
 				host.globalObject,
 				n,
@@ -89,7 +108,7 @@ export class DynamicNames {
 				refs,
 				named,
 				value,
-				() => (n.global = false),
+				() => (n.globalMiss = f.run),
 			);
 			if (r !== MISS)
 				return r instanceof Promise
@@ -100,7 +119,7 @@ export class DynamicNames {
 	}
 
 	private tryOn(
-		o: NonNullable<import('../../runtime/index').VObj['v']>,
+		o: VbaObject,
 		n: DynamicName,
 		f: Frame,
 		access: Access,
