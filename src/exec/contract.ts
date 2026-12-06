@@ -187,6 +187,11 @@ export interface VbaCallbackError extends Error {
 	readonly result: VbaRunResult;
 }
 
+/**
+ * A bound project ready to run. Not here yet: an Immediate-window `evaluate`/`execute` of a
+ * statement typed against the running project (it needs a binder for one statement in a chosen
+ * scope); hosts run a generated module instead.
+ */
 export interface VbaProgram {
 	/** Compile errors in VBA's wording. A module with errors (or that uses one) cannot run. */
 	readonly diagnostics: readonly VbaProgramDiagnostic[];
