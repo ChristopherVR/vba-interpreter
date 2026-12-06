@@ -44,8 +44,12 @@ classes with their dependencies passed in.
    The binder decides everything that does not depend on run-time values, once, for every
    executor.
 3. **Execute** (`interp`). `createInterpreter(options)` returns an `Interpreter` (`VbaProgram`):
-   - `InterpreterCore` implements `Services`: module state, procedure invocation, object
-     creation, the session (`createSession` of the runtime, which is also the runtime's `VbaEnv`).
+   - `InterpreterCore` implements `Services`, the one interface compiled code and objects see:
+     module state, compiled procedures and the session (`createSession` of the runtime, which is
+     also the runtime's `VbaEnv`). It delegates calls to `ProcedureInvoker` (`invoke.ts`:
+     parameters, locals, Statics, the frame and what leaving it releases), constants, enum
+     members and UDT types to `DeclaredValues`, and `New`, default instances and interface
+     casts to `ObjectFactory` (`objects/factory.ts`).
    - On first call a procedure is compiled (`compile/procedure.ts`) into a `CompiledProcedure`:
      a flat list of `Instr`s, each a closure `(frame) => next pc | undefined`, built by
      `StatementCompiler` with a `CodeBuilder` (labels, loops, jumps); expressions compile through
@@ -59,10 +63,17 @@ classes with their dependencies passed in.
      tracks call depth (error 28), and bounds every wait on a host Promise.
    - Variables live in storage cells (`storage.ts`: `VariantCell`, `ScalarCell` with Let
      coercion, `FixedStringCell`, `ObjectCell`, `ArrayCell`, `UdtCell`, element and field refs),
-     so ByRef is passing the cell.
+     so ByRef is passing the cell. They implement the runtime's `Ref` but are not the runtime's
+     `Cell` (`runtime/ref.ts`): the runtime cells are the host-facing, uncounted ByRef cells both
+     executors and hosts share (`elemRef`, `fieldRef`, `refOf`, `tempRef`), while the storage
+     cells count object references, cast to a declared interface and create `As New` objects,
+     which needs the interpreter's run. Unifying the two would put executor state into the
+     runtime, so they stay apart.
    - Class modules become `ClassInstance`s (`objects/`), which implement the runtime's
      `VbaObject` so hosts and `Is` see them like any object; `InterfaceView` gives the
-     `Implements` view; `lifetime.ts` counts references for `Class_Terminate`.
+     `Implements` view; `lifetime.ts` counts references for `Class_Terminate`. A Collection
+     or Dictionary is a `CountingStore` (`runtime/counting-store.ts`): it counts the references
+     it holds and releases them when it is dropped itself.
 
 ## Where to add things
 

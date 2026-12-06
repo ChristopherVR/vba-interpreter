@@ -1,0 +1,165 @@
+// Calling a procedure: its parameters bound to the caller's references (ByRef) or to new cells
+// (ByVal, Optional, ParamArray), its locals and Static variables, the frame it runs in, and what
+// leaving it releases (locals, With subjects, held temporaries), on a normal exit or an error.
+import { VbaArray, VbaRuntimeError, arrayOf, vArr, type Ref, type Value } from '../runtime/index';
+import type { BoundProcedure } from '../semantic/index';
+import type { CompileGate } from '../exec/compile-gate';
+import { VbaCompileError, isTrappable } from '../exec/outcome';
+import type { MaybePromise, MaybeValue } from './async';
+import type { CompiledProcedure } from './compile/types';
+import { collectGarbage, execute } from './executor';
+import { Frame, closeCursors } from './frame';
+import type { ClassInstance } from './objects/class-instance';
+import { release, retain } from './objects/lifetime';
+import type { RunContext } from './run-context';
+import type { Services } from './services';
+import { ArrayCell, ElementRef, TempCell, VariantCell } from './storage';
+
+/** The cells of one activation, and what its caller lent it until it returns. */
+interface Activation {
+	readonly slots: Ref[];
+	/** The cells the activation made (all but the caller's ByRef references): released on leave. */
+	readonly owned: Ref[];
+	/** A caller's temporary object arguments: they live until the call ends. */
+	readonly held: Value[];
+	/** Arrays whose element is passed ByRef: they cannot be resized meanwhile (error 10). */
+	readonly locks: VbaArray[];
+}
+
+export class ProcedureInvoker {
+	constructor(
+		private readonly services: Services,
+		private readonly gate: CompileGate | null,
+	) {}
+
+	invoke(
+		p: BoundProcedure,
+		args: readonly (Ref | null)[],
+		rest: readonly Value[],
+		instance: ClassInstance | null,
+		run: RunContext,
+	): MaybeValue {
+		const broken = this.gate?.moduleError(p.module);
+		if (broken) throw new VbaCompileError(broken);
+		const code = this.services.compiled(p);
+		run.guard.enter();
+		const a: Activation = { slots: new Array<Ref>(p.frameSize), owned: [], held: [], locks: [] };
+		try {
+			this.bind(code, p.params.length, args, rest, a);
+		} catch (e) {
+			unhold(a);
+			run.guard.leave();
+			throw e;
+		}
+		const statics = code.statics.length > 0 ? this.statics(p, code, instance) : [];
+		const me =
+			instance ??
+			(p.module.kind === 'document'
+				? (this.services.host.documentObjects.get(p.module.name.toLowerCase()) ?? null)
+				: null);
+		const f = new Frame(code, run, a.slots, me, instance, statics);
+		instance?.retain();
+		const leave = (): Value => {
+			if (f.handler.handling) this.services.session.err.clear();
+			const value = (a.slots[p.params.length] as Ref).get();
+			// Locals, With subjects and Me go at the callee's depth, so an error exit can collect them.
+			// Locals go in reverse order of declaration, as in Office.
+			for (let i = a.owned.length - 1; i >= 0; i--) {
+				const cell = a.owned[i] as Ref;
+				const v = cell instanceof ArrayCell ? cell.value : cell.get();
+				if (v.vt === 9) release(v);
+				else if (v.vt === 8192 && cell instanceof ArrayCell) v.v.releaseAll();
+			}
+			for (const v of f.with) if (v) release(v);
+			closeCursors(f);
+			unhold(a);
+			instance?.release();
+			run.guard.leave();
+			return value;
+		};
+		/** An error leaves the procedure: its locals terminate before any caller's handler runs. */
+		const fail = (e: unknown): MaybePromise<never> => {
+			leave();
+			// End, a limit, cancel, Stop and compile errors end the run without Class_Terminate, as
+			// End does in Office (conformance case end_terminate).
+			if (!isTrappable(e)) throw e;
+			const g = collectGarbage(run, f.depth, f.since);
+			if (g instanceof Promise)
+				return g.then(() => {
+					throw e;
+				});
+			throw e;
+		};
+		let r;
+		try {
+			r = execute(f);
+		} catch (e) {
+			return fail(e);
+		}
+		if (r instanceof Promise) return r.then(leave, fail);
+		return leave();
+	}
+
+	/** Fills the parameter, result and local slots of an activation. */
+	private bind(
+		code: CompiledProcedure,
+		n: number,
+		args: readonly (Ref | null)[],
+		rest: readonly Value[],
+		a: Activation,
+	): void {
+		for (let i = 0; i < n; i++) {
+			const plan = code.params[i] as CompiledProcedure['params'][number];
+			const arg = args[i] ?? null;
+			let cell: Ref;
+			if (plan.paramArray) cell = new VariantCell(vArr(arrayOf(rest, 0, this.services.session)));
+			else if (arg === null) {
+				if (!plan.optional) throw new VbaRuntimeError(449);
+				cell = plan.cell();
+				if (plan.omitted) cell.set(plan.omitted);
+			} else if (plan.byRef && !(arg instanceof TempCell)) cell = arg;
+			else {
+				cell = plan.cell();
+				cell.set(arg.get());
+			}
+			if (cell !== arg) a.owned.push(cell);
+			if (arg instanceof TempCell && arg.value.vt === 9) {
+				retain(arg.value);
+				a.held.push(arg.value);
+			} else if (cell === arg && arg instanceof ElementRef) {
+				arg.array.locked++;
+				a.locks.push(arg.array);
+			}
+			a.slots[i] = cell;
+		}
+		const result = code.result ? code.result() : new VariantCell();
+		a.slots[n] = result;
+		a.owned.push(result);
+		for (let j = 0; j < code.locals.length; j++) {
+			const cell = (code.locals[j] as () => Ref)();
+			a.slots[n + 1 + j] = cell;
+			a.owned.push(cell);
+		}
+	}
+
+	/** The Static variables of a procedure: per instance in a class module, else per module. */
+	private statics(
+		p: BoundProcedure,
+		code: CompiledProcedure,
+		instance: ClassInstance | null,
+	): Ref[] {
+		const store = instance ? instance.statics : this.services.moduleState(p.module).statics;
+		let s = store.get(p);
+		if (!s) {
+			s = code.statics.map((make) => make());
+			store.set(p, s);
+		}
+		return s;
+	}
+}
+
+/** Gives back what the caller lent: held temporaries, and the arrays locked by ByRef elements. */
+function unhold(a: Activation): void {
+	for (const v of a.held) release(v);
+	for (const array of a.locks) array.locked--;
+}
