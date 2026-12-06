@@ -9,7 +9,9 @@ import { MISSING_CODE, type Value } from './value';
 /** 0 binary (code units), 1 text (Option Compare Text rules). */
 export type CompareMode = 0 | 1;
 
+/** `vbBinaryCompare` (0): strings compare by UTF-16 code units (`Option Compare Binary`). */
 export const BINARY_COMPARE: CompareMode = 0;
+/** `vbTextCompare` (1): strings compare without case, by the locale (`Option Compare Text`). */
 export const TEXT_COMPARE: CompareMode = 1;
 
 /**

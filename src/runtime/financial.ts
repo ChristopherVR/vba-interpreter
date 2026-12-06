@@ -24,17 +24,27 @@ export function growth(rate: number, nper: number): number {
 	return g;
 }
 
+/** A financial argument as a JS number (a Double coercion). An internal helper. */
 export const num = (v: Value, env: VbaEnv): number => toDbl(v, env);
 const opt = (v: Value | undefined, env: VbaEnv): number => (given(v) ? toDbl(v, env) : 0);
 /** `Due`: 0 at the end of the period, anything else at the beginning. */
 const dueArg = (v: Value | undefined, env: VbaEnv): number => (opt(v, env) !== 0 ? 1 : 0);
 
+/**
+ * The future value behind `FV`, on plain numbers. `due` is 0 for payments at the end of each
+ * period and 1 for the beginning. The result is not range-checked; error 6 when the growth
+ * factor overflows.
+ */
 export function fvCore(rate: number, nper: number, pmt: number, pv: number, due: number): number {
 	if (rate === 0) return -(pv + pmt * nper);
 	const g = growth(rate, nper);
 	return -(pv * g + (pmt * (1 + rate * due) * (g - 1)) / rate);
 }
 
+/**
+ * The payment behind `Pmt`, on plain numbers (`due` as in {@link fvCore}). Error 5 when `nper`
+ * is 0.
+ */
 export function pmtCore(rate: number, nper: number, pv: number, fv: number, due: number): number {
 	if (nper === 0) return invalid();
 	if (rate === 0) return -(pv + fv) / nper;
@@ -85,6 +95,10 @@ export const pmt = (
 ): Value =>
 	fin(pmtCore(num(rate, env), num(nper, env), num(pvArg, env), opt(fvArg, env), dueArg(due, env)));
 
+/**
+ * The interest part of payment `per` behind `IPmt`, on plain numbers (`due` as in
+ * {@link fvCore}). Error 5 unless `per` is at least 1 and less than `nper + 1`.
+ */
 export function ipmtCore(
 	rate: number,
 	per: number,

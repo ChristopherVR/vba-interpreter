@@ -22,11 +22,15 @@ import { StatementBinder } from './statements';
 
 /** One module of the project as source text. */
 export interface SourceModuleInput {
+	/** The module name. */
 	readonly name: string;
+	/** Standard, class, document or form module. */
 	readonly kind: ModuleKind;
+	/** The module's source text. */
 	readonly source: string;
 }
 
+/** What `bindProgram` needs to know about the host and the parser. */
 export interface BindOptions {
 	/** `#Const` values for conditional compilation. */
 	readonly constants?: ParseOptions['constants'];

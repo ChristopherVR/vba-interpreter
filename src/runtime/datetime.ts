@@ -30,11 +30,17 @@ const part =
 		return d === undefined ? NULL : vInt(read(dateParts(d)));
 	};
 
+/** VBA's `Year` function: the year of a date as an Integer; Null for Null. */
 export const year = part((p) => p.year);
+/** VBA's `Month` function: the month (1 to 12) as an Integer; Null for Null. */
 export const month = part((p) => p.month);
+/** VBA's `Day` function: the day of the month (1 to 31) as an Integer; Null for Null. */
 export const day = part((p) => p.day);
+/** VBA's `Hour` function: the hour (0 to 23) as an Integer; Null for Null. */
 export const hour = part((p) => p.hour);
+/** VBA's `Minute` function: the minute (0 to 59) as an Integer; Null for Null. */
 export const minute = part((p) => p.minute);
+/** VBA's `Second` function: the second (0 to 59) as an Integer; Null for Null. */
 export const second = part((p) => p.second);
 
 /** A day-of-week argument: 0 (system) .. 7, else error 5. Omitted gives `fallback`. */

@@ -25,6 +25,10 @@ export interface VbaLangLimits {
 	readonly maxDiagnostics: number;
 }
 
+/**
+ * The limits used for every field a caller leaves out: 4 MiB of source, a million tokens, a
+ * nesting depth of 256, 24 line continuations and 1000 diagnostics.
+ */
 export const DEFAULT_VBA_LANG_LIMITS: VbaLangLimits = Object.freeze({
 	maxSourceLength: 4 * 1024 * 1024,
 	maxTokens: 1_000_000,
@@ -53,7 +57,9 @@ export function resolveLimits(overrides?: Partial<VbaLangLimits>): VbaLangLimits
 
 /** Thrown when a source exceeds a hard limit of {@link VbaLangLimits}. */
 export class VbaLangLimitError extends Error {
+	/** The limit that was exceeded. */
 	readonly limit: 'maxSourceLength' | 'maxTokens';
+	/** The source length, or for `maxTokens` the token count reached (one over the limit). */
 	readonly value: number;
 	constructor(limit: 'maxSourceLength' | 'maxTokens', value: number, max: number) {
 		super(

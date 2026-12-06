@@ -19,12 +19,17 @@ export type ScalarTypeName =
 	| 'Date'
 	| 'String';
 
+/** `Variant`, and the type of anything the binder cannot type statically. */
 export interface VariantType {
+	/** Marks the Variant type. */
 	readonly kind: 'variant';
 }
 
+/** A scalar type: a number, `Boolean`, `Date` or `String` (also an `Enum`, stored as `Long`). */
 export interface ScalarType {
+	/** Marks a scalar type. */
 	readonly kind: 'scalar';
+	/** Which scalar type. */
 	readonly name: ScalarTypeName;
 	/** The `VarType` number ([MS-VBAL] 6.1.1.16), the runtime's `VT.*`. */
 	readonly vt: number;
@@ -36,6 +41,7 @@ export interface ScalarType {
 
 /** `Object`, a class of the project, or a host type (`Range`, `Excel.Worksheet`). */
 export interface ObjectType {
+	/** Marks an object type. */
 	readonly kind: 'object';
 	/** The type as written; null for `Object`. */
 	readonly className: string | null;
@@ -43,13 +49,19 @@ export interface ObjectType {
 	readonly classModule: string | null;
 }
 
+/** A user-defined type (`Type ... End Type`). */
 export interface UdtType {
+	/** Marks a user-defined type. */
 	readonly kind: 'udt';
+	/** The type's declaration. */
 	readonly udt: UdtSymbol;
 }
 
+/** An array type. */
 export interface ArrayType {
+	/** Marks an array type. */
 	readonly kind: 'array';
+	/** The type of each element. */
 	readonly element: StaticType;
 	/** The number of dimensions when declared with bounds; null for a dynamic array. */
 	readonly rank: number | null;
@@ -57,6 +69,7 @@ export interface ArrayType {
 	readonly fixed: boolean;
 }
 
+/** The type the binder knows for a symbol or expression before the program runs. */
 export type StaticType = VariantType | ScalarType | ObjectType | UdtType | ArrayType;
 
 const VTS: Readonly<Record<ScalarTypeName, number>> = {
@@ -74,7 +87,9 @@ const VTS: Readonly<Record<ScalarTypeName, number>> = {
 	String: 8,
 };
 
+/** The Variant type. */
 export const VARIANT: VariantType = Object.freeze({ kind: 'variant' });
+/** The plain `Object` type: an object of no known class. */
 export const OBJECT: ObjectType = Object.freeze({
 	kind: 'object',
 	className: null,

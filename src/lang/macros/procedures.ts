@@ -8,26 +8,41 @@ import { type MacroHost, MacroListing } from './host-rules';
 export type { AutoExecInfo } from './auto-exec';
 export type { MacroHost } from './host-rules';
 
+/** One parameter of a listed procedure. */
 export interface ParameterInfo {
+	/** The parameter name, as written. */
 	readonly name: string;
+	/** Whether it is declared `Optional`. */
 	readonly optional: boolean;
+	/** How it is passed: `ByRef` when the declaration says neither. */
 	readonly passing: 'ByVal' | 'ByRef';
+	/** Whether it is declared `ParamArray`. */
 	readonly paramArray: boolean;
+	/** Whether it is declared with parentheses (`x() As Long`), so it takes an array. */
 	readonly isArray: boolean;
 	/** The declared type as written, or null (Variant). */
 	readonly type: string | null;
+	/** Whether an `Optional` parameter has a default value (`Optional n As Long = 1`). */
 	readonly hasDefault: boolean;
 }
 
+/** One procedure of a module, as `listProcedures` reports it. */
 export interface ProcedureInfo {
+	/** The procedure name, as written. */
 	readonly name: string;
+	/** `Sub`, `Function`, `PropertyGet`, `PropertyLet` or `PropertySet`. */
 	readonly kind: ProcedureKind;
 	/** The effective scope: a procedure without one is Public. */
 	readonly scope: 'Public' | 'Private' | 'Friend';
+	/** Whether it is declared `Static`: its local variables keep their values between calls. */
 	readonly isStatic: boolean;
+	/** The whole declaration, from its first keyword to its `End` line. */
 	readonly span: Span;
+	/** The procedure name in the declaration line, for go-to-definition. */
 	readonly nameSpan: Span;
+	/** The parameters, in order. */
 	readonly parameters: readonly ParameterInfo[];
+	/** The declared return type as written (`As Long`), or null when there is none. */
 	readonly returnType: string | null;
 	/** Whether the host's Macros dialog lists it (see the README for the rules). */
 	readonly isMacro: boolean;
@@ -36,9 +51,11 @@ export interface ProcedureInfo {
 	 * `Foo` otherwise), or null when it is not a macro.
 	 */
 	readonly macroName: string | null;
+	/** How the procedure can run without a click (on open, as an event handler), or null. */
 	readonly autoExec: AutoExecInfo | null;
 }
 
+/** Options of `listProcedures`. */
 export interface ListProceduresOptions {
 	/** Parse options when `input` is source text. */
 	readonly parse?: ParseOptions;

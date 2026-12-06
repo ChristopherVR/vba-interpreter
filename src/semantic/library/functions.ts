@@ -235,6 +235,7 @@ const FILES: LibraryFunction[] = [
 	fn('SetAttr', 'setAttr', 'pure', 'PathName Attributes', { statement: true }),
 ];
 
+/** Every library function, `$` forms included, as the binder and both executors see them. */
 export const LIBRARY_FUNCTIONS: readonly LibraryFunction[] = [
 	...STRINGS,
 	...CONVERSION,

@@ -3,7 +3,9 @@
 import { VbaRuntimeError } from './errors';
 
 export const CUR_SCALE = 10_000n;
+/** The largest Currency, as a count of ten-thousandths (922,337,203,685,477.5807). */
 export const CUR_MAX = 9_223_372_036_854_775_807n;
+/** The smallest Currency, as a count of ten-thousandths (-922,337,203,685,477.5808). */
 export const CUR_MIN = -9_223_372_036_854_775_808n;
 export const DEC_MAX = (1n << 96n) - 1n;
 export const DEC_MAX_SCALE = 28;
@@ -81,13 +83,17 @@ export function curFromNumber(x: number): bigint {
 	return curCheck(scaleExact(x, 4));
 }
 
+/** A Currency (a count of ten-thousandths) as a Double. */
 export const curToNumber = (v: bigint): number => Number(v) / 10_000;
 export const curMul = (a: bigint, b: bigint): bigint => curCheck(divRoundEven(a * b, CUR_SCALE));
 
 // ---- Decimal ----
 
+/** A Decimal value: `m / 10^s`. */
 export interface Dec {
+	/** The signed integer mantissa, its absolute value less than 2^96. */
 	readonly m: bigint;
+	/** The scale: the number of decimal places, 0 to 28. */
 	readonly s: number;
 }
 
@@ -202,6 +208,7 @@ export function decFromString(text: string): Dec {
 	return decTrim(decFit(m, s));
 }
 
+/** A Decimal as the nearest Double. */
 export function decToNumber(d: Dec): number {
 	return Number.parseFloat(decToString(d));
 }

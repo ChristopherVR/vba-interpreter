@@ -2,8 +2,9 @@
 // ([MS-VBAL] 6.1.1.7 VbDayOfWeek, 6.1.1.9 VbFirstWeekOfYear).
 import { dateParts, serialDay } from './date-serial';
 
-/** `vbUseSystemDayOfWeek` / `vbUseSystem` resolve to these (en-US: Sunday, the week of Jan 1). */
+/** The first day of the week `vbUseSystemDayOfWeek` (0) resolves to: 1, Sunday, as in en-US. */
 export const SYSTEM_FIRST_DAY = 1;
+/** The first-week rule `vbUseSystem` (0) resolves to: 1, the week of January 1, as in en-US. */
 export const SYSTEM_FIRST_WEEK = 1;
 
 /** 1..7 relative to `firstDay` (1 = Sunday ... 7 = Saturday; 0 = system). */

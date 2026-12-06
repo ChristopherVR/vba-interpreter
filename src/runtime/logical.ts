@@ -78,22 +78,32 @@ function binary(rule: Rule) {
 	};
 }
 
+/**
+ * `a And b`: logical and bitwise conjunction. Booleans give a Boolean, other operands work on
+ * their Byte, Integer, Long or LongLong bits. `Null And 0` is 0 and `Null And False` is False;
+ * any other And with Null is Null. `strict` is true when
+ * neither operand is declared Variant.
+ */
 export const and = binary((x, y) => {
 	if (x !== undefined && y !== undefined) return x & y;
 	const known = x ?? y;
 	return known === 0n ? 0n : undefined;
 });
 
+/** `a Or b`: logical and bitwise disjunction, with the arguments of {@link and}. */
 export const or = binary((x, y) => {
 	if (x !== undefined && y !== undefined) return x | y;
 	const known = (x ?? y) as bigint;
 	return known === 0n ? undefined : known;
 });
 
+/** `a Xor b`: exclusive or, with the arguments of {@link and}. Null if either is Null. */
 export const xor = binary((x, y) => (x !== undefined && y !== undefined ? x ^ y : undefined));
 
+/** `a Eqv b`: equivalence, with the arguments of {@link and}. Null if either is Null. */
 export const eqv = binary((x, y) => (x !== undefined && y !== undefined ? ~(x ^ y) : undefined));
 
+/** `a Imp b`: implication, with the arguments of {@link and}. */
 export const imp = binary((x, y, t) => {
 	if (x !== undefined && y !== undefined) return ~x | y;
 	if (x === undefined && y !== undefined) return allOnes(y, t) ? y : undefined;

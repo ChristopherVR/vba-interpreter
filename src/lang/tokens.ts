@@ -36,20 +36,29 @@ export type Punctuator =
  * (a string keeps the tree JSON-serialisable); `BigInt(mantissa)` gives it exactly.
  */
 export interface ExactDecimal {
+	/** The integer mantissa, in decimal text. */
 	readonly mantissa: string;
+	/** The number of decimal places: the value is `mantissa` divided by 10 to this power. */
 	readonly scale: number;
 }
 
 /** The parts of a date literal, before conversion to a serial. */
 export interface DateParts {
+	/** The four-digit year: 1899 when the literal has only a time. */
 	readonly year: number;
+	/** The month, 1 to 12: 12 when the literal has only a time. */
 	readonly month: number;
+	/** The day of the month: 30 when the literal has only a time. */
 	readonly day: number;
+	/** The hour, 0 to 23: 0 when the literal has only a date. */
 	readonly hour: number;
+	/** The minute: 0 when the literal has only a date. */
 	readonly minute: number;
+	/** The second: 0 when the literal has only a date. */
 	readonly second: number;
 	/** Whether the literal names a date, a time, or both. */
 	readonly hasDate: boolean;
+	/** Whether the literal has a time part. */
 	readonly hasTime: boolean;
 }
 
@@ -133,6 +142,7 @@ export interface EofToken extends TokenBase {
 	readonly kind: 'eof';
 }
 
+/** A token of VBA source, told apart by its `kind`. */
 export type Token =
 	| WordToken
 	| NumberToken
@@ -146,7 +156,10 @@ export type Token =
 
 /** Source text the parser skips but an editor shows: comments and line continuations. */
 export interface Trivia {
+	/** A `'` comment, a `Rem` comment, or a line continuation (` _` at the end of a line). */
 	readonly kind: 'comment' | 'rem' | 'continuation';
+	/** The exact source text. */
 	readonly text: string;
+	/** Where it is in the source. */
 	readonly span: Span;
 }

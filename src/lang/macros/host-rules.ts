@@ -4,6 +4,10 @@
 import type { ModuleKind } from '../ast/module';
 import type { Parameter } from '../ast/declarations';
 
+/**
+ * The Office application whose Macros dialog rules apply. `generic` lists document-module Subs
+ * by their bare name, as Word and Visio do.
+ */
 export type MacroHost = 'excel' | 'word' | 'powerpoint' | 'visio' | 'generic';
 
 interface HostRules {

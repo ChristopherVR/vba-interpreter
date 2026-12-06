@@ -14,14 +14,21 @@ import type { Token, Trivia } from './tokens';
 
 export type { DateFieldOrder, DateLiteralOptions, LexicalOptions, ParseOptions } from './options';
 
+/** What `parseModule` returns. */
 export interface ParseResult {
+	/** The module's tree. Partial when the source has errors. */
 	readonly module: ModuleNode;
+	/** Problems found, except those inside inactive `#If` branches. */
 	readonly diagnostics: readonly VbaDiagnostic[];
 }
 
+/** What `tokenize` returns. */
 export interface TokenizeResult {
+	/** The tokens in source order, ending with an `eof` token. */
 	readonly tokens: readonly Token[];
+	/** Comments and line continuations, in source order. */
 	readonly trivia: readonly Trivia[];
+	/** Lexical problems found. */
 	readonly diagnostics: readonly VbaDiagnostic[];
 }
 
@@ -63,7 +70,10 @@ export function parseModule(source: string, options: ParseOptions = {}): ParseRe
 	return { module, diagnostics: kept };
 }
 
-/** Parses a single expression (a watch, the Immediate window, a form control's formula). */
+/**
+ * Parses a single expression (a watch, the Immediate window, a form control's formula). Returns
+ * the expression and the problems found; text after the expression is reported as an error.
+ */
 export function parseExpression(
 	source: string,
 	options: LexicalOptions = {},

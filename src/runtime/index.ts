@@ -1,28 +1,34 @@
-// The VBA runtime: values, conversions, operators, errors and the standard library that both VBA
-// executors call (the tree-walking interpreter and the VBA-to-JavaScript compiler's generated
-// code). Everything is a plain function over plain value objects, with no hidden state: what a
-// program shares (regional settings, limits, the clock and time zone, the Like cache, Err, Rnd,
-// the host UI) lives in a `VbaEnv` / `VbaSession` the executor creates and passes in. Nothing here
-// evaluates code.
-//
-// Calling convention:
-// - Values are `Value` objects (`value.ts`); build literals with `vInt`, `vStr`, ... and use the
-//   EMPTY, NULL, NOTHING, TRUE, FALSE and MISSING constants.
-// - Every value operation that reads regional settings, limits or the clock (coercions, operators,
-//   library functions, containers) takes `env: VbaEnv` as its LAST, optional parameter. A session is
-//   an environment. A function that reads or changes session state (Rnd, MsgBox, Environ) takes
-//   the `VbaSession` FIRST. `$` forms end in `S` (`left`/`leftS`), returning String and raising
-//   error 94 for Null.
-// - Arithmetic and logical operators take `strict` (no operand declared Variant) before `env`.
-//   Relational operators take `compare` (BINARY_COMPARE or TEXT_COMPARE, the module's Option
-//   Compare) and `typed` (an operand is not a Variant); `like` takes `compare`. Library functions
-//   with a Compare argument take the module's Option Compare as a `CompareMode` right after it.
-// - Stores copy arrays and UDTs (Cell, refOf, VbaArray.set, Udt.set, Collection.Add); executors
-//   never call `copyValue` themselves (`copy.ts`).
-// - Host objects implement `VbaObject` (`host.ts`); any member may return a Promise, which
-//   executors await (`resolveDefault` for default members). Synchronous runtime paths never call a
-//   host marked `async` and abort with VbaAbort('internal') if a Promise reaches them.
-// - Errors are thrown as `VbaRuntimeError` (trappable by On Error) or `VbaAbort` (never trapped).
+/**
+ * `import { ... } from 'vba-interpreter/runtime'`
+ *
+ * The VBA runtime: values, conversions, operators, errors and the standard library that both VBA
+ * executors call (the tree-walking interpreter and the VBA-to-JavaScript compiler's generated
+ * code). Everything is a plain function over plain value objects, with no hidden state: what a
+ * program shares (regional settings, limits, the clock and time zone, the Like cache, Err, Rnd,
+ * the host UI) lives in a `VbaEnv` / `VbaSession` the executor creates and passes in. Nothing here
+ * evaluates code.
+ *
+ * Calling convention:
+ * - Values are `Value` objects (`value.ts`); build literals with `vInt`, `vStr`, ... and use the
+ *   EMPTY, NULL, NOTHING, TRUE, FALSE and MISSING constants.
+ * - Every value operation that reads regional settings, limits or the clock (coercions, operators,
+ *   library functions, containers) takes `env: VbaEnv` as its LAST, optional parameter. A session is
+ *   an environment. A function that reads or changes session state (Rnd, MsgBox, Environ) takes
+ *   the `VbaSession` FIRST. `$` forms end in `S` (`left`/`leftS`), returning String and raising
+ *   error 94 for Null.
+ * - Arithmetic and logical operators take `strict` (no operand declared Variant) before `env`.
+ *   Relational operators take `compare` (BINARY_COMPARE or TEXT_COMPARE, the module's Option
+ *   Compare) and `typed` (an operand is not a Variant); `like` takes `compare`. Library functions
+ *   with a Compare argument take the module's Option Compare as a `CompareMode` right after it.
+ * - Stores copy arrays and UDTs (Cell, refOf, VbaArray.set, Udt.set, Collection.Add); executors
+ *   never call `copyValue` themselves (`copy.ts`).
+ * - Host objects implement `VbaObject` (`host.ts`); any member may return a Promise, which
+ *   executors await (`resolveDefault` for default members). Synchronous runtime paths never call a
+ *   host marked `async` and abort with VbaAbort('internal') if a Promise reaches them.
+ * - Errors are thrown as `VbaRuntimeError` (trappable by On Error) or `VbaAbort` (never trapped).
+ *
+ * @module runtime
+ */
 export * from './value';
 export * from './errors';
 export * from './err-object';

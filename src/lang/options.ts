@@ -26,6 +26,10 @@ export const DEFAULT_DATE_ORDER: readonly DateFieldOrder[] = Object.freeze(['mdy
 
 /** Options every entry point that reads tokens takes. */
 export interface LexicalOptions {
+	/**
+	 * Overrides of {@link DEFAULT_VBA_LANG_LIMITS}. Values that are not positive integers are
+	 * ignored.
+	 */
 	readonly limits?: Partial<VbaLangLimits>;
 	/** See {@link DateLiteralOptions.currentYear}; defaults to the system clock's year at the call. */
 	readonly currentYear?: number;
@@ -35,6 +39,7 @@ export interface LexicalOptions {
 	readonly dateOrder?: readonly DateFieldOrder[];
 }
 
+/** Options of `parseModule` and the other entry points that parse. */
 export interface ParseOptions extends LexicalOptions {
 	/**
 	 * Conditional compilation constants, merged over {@link DEFAULT_CONDITIONAL_CONSTANTS}

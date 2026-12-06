@@ -4,16 +4,6 @@
 import { scalarType, VARIANT, type ScalarTypeName, type StaticType } from '../types';
 
 /**
- * How to call the runtime export with the bound arguments (an omitted optional argument is
- * `undefined`; arguments are padded to `params.length`):
- * - `env`: `fn(...args, env)`;
- * - `compare`: `fn(...args, optionCompareText, env)` (the module's Option Compare decides the default);
- * - `session`: `fn(session, ...args)`;
- * - `pure`: `fn(...args)`;
- * - `list`: `fn(...fixed, rest, env)`: the ParamArray tail as one array (Choose, Switch, CallByName);
- * - `special`: the executor implements it (Array, LBound, UBound, IsMissing on frames, Erl, ...).
- */
-/**
  * How a runtime export is called: `env` (args, env), `conversion` (the one argument, env, typed:
  * whether it is a literal or of a declared non-Variant type, see the invocation's `typedArgument`),
  * `compare` (args, Option Compare mode, env), `session` (session, args), `pure` (args), `list`
@@ -28,12 +18,15 @@ export type LibraryConvention =
 	| 'list'
 	| 'special';
 
+/** A function or statement of VBA's library (`Left`, `MsgBox`, `Randomize`). */
 export interface LibraryFunction {
+	/** Marks a function entry. */
 	readonly kind: 'function';
 	/** The canonical VBA name, with `$` for the String forms. */
 	readonly name: string;
 	/** The runtime export (`leftS`), or null for `special` entries. */
 	readonly runtime: string | null;
+	/** How an executor calls the runtime export. */
 	readonly convention: LibraryConvention;
 	/** Parameter names in order, for named arguments (`InStr(Start:=2, ...)`). */
 	readonly params: readonly string[];
@@ -46,6 +39,7 @@ export interface LibraryFunction {
 	 * `required` arguments leaves it out (`InStr(s, "x")` is `InStr(, s, "x")`).
 	 */
 	readonly leadingOptional: boolean;
+	/** The static type of the result: `String` for the `$` forms, Variant unless stated. */
 	readonly returns: StaticType;
 	/** May answer with a Promise (MsgBox, InputBox, DoEvents, CallByName on a host object). */
 	readonly async: boolean;
@@ -58,9 +52,13 @@ export interface LibraryFunction {
 	readonly mayReturnObject: boolean;
 }
 
+/** A built-in constant (`vbCrLf`, `vbTextCompare`). */
 export interface LibraryConstant {
+	/** Marks a constant entry. */
 	readonly kind: 'constant';
+	/** The constant's name, in its canonical spelling. */
 	readonly name: string;
+	/** Its value. */
 	readonly value: number | string;
 	/** `Long` for the numeric enum constants, `String` for vbCrLf and the like. */
 	readonly type: StaticType;
@@ -68,17 +66,26 @@ export interface LibraryConstant {
 
 /** The objects VBA's library provides: `Err`, `Debug`, and the `VBA` qualifier itself. */
 export interface LibraryObject {
+	/** Marks an object entry. */
 	readonly kind: 'object';
+	/** Which object. */
 	readonly name: 'Err' | 'Debug' | 'VBA';
 }
 
+/** Any entry of VBA's library, told apart by `kind`. */
 export type LibraryEntry = LibraryFunction | LibraryConstant | LibraryObject;
 
+/** The optional settings of a function entry built with `fn` or `twin`. */
 export interface FunctionOptions {
+	/** See {@link LibraryFunction.required}. Defaults to every parameter but a ParamArray. */
 	readonly required?: number;
+	/** The result type. Defaults to `String` for a name ending in `$`, else Variant. */
 	readonly returns?: ScalarTypeName | 'Variant';
+	/** See {@link LibraryFunction.async}. Defaults to false. */
 	readonly async?: boolean;
+	/** See {@link LibraryFunction.statement}. Defaults to false. */
 	readonly statement?: boolean;
+	/** See {@link LibraryFunction.leadingOptional}. Defaults to false. */
 	readonly leadingOptional?: boolean;
 	readonly mayReturnObject?: boolean;
 }

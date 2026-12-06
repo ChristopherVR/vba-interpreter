@@ -137,6 +137,7 @@ const TEXT: Readonly<Record<string, string>> = {
 	vbVerticalTab: '\v',
 };
 
+/** Every built-in constant: the `vb` enumeration values as `Long`, the text ones as `String`. */
 export const LIBRARY_CONSTANTS: readonly LibraryConstant[] = [
 	...Object.entries(NUMERIC).map(([name, value]): LibraryConstant => ({
 		kind: 'constant',

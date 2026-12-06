@@ -134,16 +134,24 @@ function toSmallInt(v: Value, min: number, max: number, env: VbaEnv): number {
 	return Number(toBigInt(v, BigInt(min), BigInt(max), env, ORDER_LONG));
 }
 
+/** Let-coercion to Integer (half to even); error 6 outside -32768 to 32767. */
 export const toInt = (v: Value, env: VbaEnv = DEFAULT_ENV): number =>
 	toSmallInt(v, -32_768, 32_767, env);
+/** Let-coercion to Long (half to even); error 6 outside the 32-bit signed range. */
 export const toLng = (v: Value, env: VbaEnv = DEFAULT_ENV): number =>
 	toSmallInt(v, -2_147_483_648, 2_147_483_647, env);
+/** Let-coercion to Byte (half to even); error 6 outside 0 to 255. True is 255. */
 export const toByte = (v: Value, env: VbaEnv = DEFAULT_ENV): number => toSmallInt(v, 0, 255, env);
+/** Let-coercion to LongLong (half to even); error 6 outside the 64-bit signed range. */
 export const toLLng = (v: Value, env: VbaEnv = DEFAULT_ENV): bigint =>
 	toBigInt(v, -9_223_372_036_854_775_808n, 9_223_372_036_854_775_807n, env);
 
 const SNG_MAX = 3.4028234663852886e38;
 
+/**
+ * Let-coercion to Double: True is -1, Empty 0, a String is parsed with the locale's settings.
+ * Null raises error 94, a value of the wrong kind error 13, a String out of range error 6.
+ */
 export function toDbl(v: Value, env: VbaEnv = DEFAULT_ENV): number {
 	switch (v.vt) {
 		case 0:
@@ -177,6 +185,7 @@ export function toDbl(v: Value, env: VbaEnv = DEFAULT_ENV): number {
 	}
 }
 
+/** Let-coercion to Single, as {@link toDbl} then rounded; error 6 out of Single range. */
 export function toSng(v: Value, env: VbaEnv = DEFAULT_ENV): number {
 	const x = toDbl(v, env);
 	if (Number.isFinite(x) && Math.abs(x) > SNG_MAX) overflow();
@@ -189,7 +198,7 @@ function signedParsed(s: string, env: VbaEnv, maxOrder: number): ParsedNum {
 	return p.radix ? { m: radixSigned(p.m), s: 0, order: 1 } : p;
 }
 
-/** A count of ten-thousandths. */
+/** Let-coercion to Currency, as a count of ten-thousandths; error 6 out of range. */
 export function toCur(v: Value, env: VbaEnv = DEFAULT_ENV): bigint {
 	switch (v.vt) {
 		case 6:
@@ -220,6 +229,7 @@ export function toCur(v: Value, env: VbaEnv = DEFAULT_ENV): bigint {
 	}
 }
 
+/** Let-coercion to Decimal, as a {@link Dec}; error 6 out of range. */
 export function toDec(v: Value, env: VbaEnv = DEFAULT_ENV): Dec {
 	switch (v.vt) {
 		case 14:

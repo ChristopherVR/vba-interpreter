@@ -1,3 +1,9 @@
-// The tree-walking VBA interpreter (approach 1): `createInterpreter` implements the executor
-// contract (`vba-interpreter/exec`) over the shared semantic model.
+/**
+ * `import { ... } from 'vba-interpreter/interp'`
+ *
+ * The tree-walking VBA interpreter (approach 1): `createInterpreter` implements the executor
+ * contract (`vba-interpreter/exec`) over the shared semantic model.
+ *
+ * @module interp
+ */
 export { createInterpreter } from './program';

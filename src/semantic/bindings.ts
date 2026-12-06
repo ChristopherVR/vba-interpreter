@@ -18,6 +18,10 @@ import type {
 } from './symbols';
 import type { StaticType } from './types';
 
+/**
+ * What a name, `Me`, member access, `!` access or call refers to. Every variant has a `kind`
+ * discriminant; `symbol`, `entry` and `module` name the declaration it resolved to.
+ */
 export type Binding =
 	/** A local, Static local, module or class-instance variable (also another module's Public one). */
 	| { readonly kind: 'variable'; readonly symbol: VariableSymbol }
@@ -36,7 +40,9 @@ export type Binding =
 	 */
 	| {
 			readonly kind: 'procedure';
+			/** The procedures of that name. */
 			readonly group: PropertyGroup;
+			/** Where `Me` comes from, as described above. */
 			readonly receiver: 'none' | 'self' | 'object';
 	  }
 	| { readonly kind: 'declare'; readonly symbol: DeclareSymbol }
@@ -62,8 +68,11 @@ export type Binding =
 	 */
 	| {
 			readonly kind: 'dynamic';
+			/** The name as written. */
 			readonly name: string;
+			/** Whether the document module's host object is searched first. */
 			readonly document: boolean;
+			/** The implicit local used when no object has the name; null under Option Explicit. */
 			readonly fallback: VariableSymbol | null;
 	  }
 	/** An implicitly declared local (no Option Explicit, no dynamic scope). */
@@ -71,7 +80,9 @@ export type Binding =
 	/** A member of an object only known at run time (`obj.Name`, `rng.Value`, `col!key`). */
 	| {
 			readonly kind: 'member';
+			/** The member name as written. */
 			readonly name: string;
+			/** The static type of the object expression. */
 			readonly objectType: StaticType;
 			/** `obj!key`: the default member called with the key as a String. */
 			readonly dictionary: boolean;
@@ -94,9 +105,11 @@ export type ArgumentPassing =
 	/** A ByVal parameter: the value. */
 	| 'value';
 
+/** One argument of a call, matched to its parameter. */
 export interface BoundArgument {
 	/** The argument expression; null when the optional parameter was omitted. */
 	readonly expression: Expression | null;
+	/** How the argument reaches the parameter. */
 	readonly passing: ArgumentPassing;
 }
 
@@ -106,6 +119,7 @@ export interface BoundArgument {
  * ParamArray tail.
  */
 export interface CallSite {
+	/** One entry per declared parameter (ParamArray excluded): the argument, or null if omitted. */
 	readonly params: readonly (BoundArgument | null)[];
 	/** The ParamArray tail; null where an argument was omitted (`F(1, , 3)`: Missing). */
 	readonly rest: readonly (Expression | null)[];
@@ -123,7 +137,9 @@ export interface CallSite {
 export type Invocation =
 	| {
 			readonly kind: 'call';
+			/** The procedures called. */
 			readonly group: PropertyGroup;
+			/** The arguments, matched to the parameters. */
 			readonly site: CallSite;
 			/**
 			 * The procedure takes no arguments but was given some (`Items(1)` with `Property Get
@@ -154,9 +170,13 @@ export type Invocation =
 
 /** A `With` block: its id (unique in the procedure), depth and the static type of its subject. */
 export interface WithBlock {
+	/** Its index in the procedure's `withBlocks`. */
 	readonly id: number;
+	/** How many `With` blocks enclose it: 0 for an outermost one. */
 	readonly depth: number;
+	/** The `With` statement. */
 	readonly statement: WithStatement;
+	/** The static type of the `With` object. */
 	readonly subjectType: StaticType;
 }
 

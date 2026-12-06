@@ -8,8 +8,15 @@ import { DEFAULT_LIMITS, type VbaLimits } from './limits';
 import type { LikePatternCache } from './like-cache';
 import { EN_US, type VbaLocale } from './locale';
 
+/**
+ * The environment every value operation reads: regional settings, allocation limits, the clock
+ * and time zone, and the caches a session owns. An executor builds one per run (a `VbaSession` is
+ * one) and passes it to every operation as the last argument. Build one with {@link makeEnv}.
+ */
 export interface VbaEnv {
+	/** The regional settings conversions and formats use. */
 	readonly locale: VbaLocale;
+	/** The allocation and work limits. */
 	readonly limits: VbaLimits;
 	/** The current instant: Now, Date, Time, Timer, Randomize and the year a date string omits. */
 	readonly clock: () => Date;
@@ -21,11 +28,17 @@ export interface VbaEnv {
 	readonly meter?: WorkMeter | undefined;
 }
 
+/** Settings for {@link makeEnv}; each one omitted takes the default. */
 export interface EnvOptions {
+	/** Regional settings (default {@link EN_US}). */
 	readonly locale?: VbaLocale;
+	/** Limits (default {@link DEFAULT_LIMITS}). */
 	readonly limits?: VbaLimits;
+	/** The current instant (default the machine's clock). */
 	readonly clock?: () => Date;
+	/** Minutes east of UTC at an instant (default the machine's time zone). */
 	readonly utcOffset?: (instant: Date) => number;
+	/** A cache for compiled Like patterns (default none). */
 	readonly likeCache?: LikePatternCache;
 	readonly meter?: WorkMeter;
 }
@@ -69,16 +82,27 @@ export function makeEnv(options: EnvOptions = {}): VbaEnv {
 	});
 }
 
+/**
+ * The environment used when none is passed: en-US, the default limits, the machine's clock and
+ * time zone, and no Like cache.
+ */
 export const DEFAULT_ENV: VbaEnv = makeEnv();
 
 /** Calendar fields of a local time. */
 export interface LocalTime {
+	/** The full year, e.g. 2024. */
 	readonly year: number;
+	/** The month, 1 to 12. */
 	readonly month: number;
+	/** The day of the month, 1 to 31. */
 	readonly day: number;
+	/** The hour, 0 to 23. */
 	readonly hour: number;
+	/** The minute, 0 to 59. */
 	readonly minute: number;
+	/** The second, 0 to 59. */
 	readonly second: number;
+	/** The millisecond, 0 to 999. */
 	readonly millisecond: number;
 }
 

@@ -7,6 +7,7 @@ import type { Expression } from './expressions';
 export interface HeaderProperty {
 	readonly kind: 'HeaderProperty';
 	readonly span: Span;
+	/** The property name. */
 	readonly name: string;
 	/** The raw value text, without a trailing comment: `-1`, `"UserForm1"`, `"Form.frx":0000`. */
 	readonly value: string;
@@ -20,7 +21,9 @@ export interface HeaderBlock {
 	readonly type: string | null;
 	/** The object name after it, if any. */
 	readonly name: string | null;
+	/** The `Name = value` lines of the block, in order. */
 	readonly properties: readonly HeaderProperty[];
+	/** Nested `BEGIN ... END` blocks (form controls), in order. */
 	readonly children: readonly HeaderBlock[];
 }
 
@@ -34,6 +37,7 @@ export interface ModuleHeader {
 	readonly isClass: boolean;
 	/** `Object = ...` lines between the `VERSION` line and the block. */
 	readonly properties: readonly HeaderProperty[];
+	/** The `BEGIN ... END` block, or null when there is none. */
 	readonly block: HeaderBlock | null;
 }
 
@@ -41,9 +45,13 @@ export interface ModuleHeader {
 export interface ConditionalDirective {
 	readonly kind: 'ConditionalDirective';
 	readonly span: Span;
+	/** Which directive it is; `#End If` and `#EndIf` are both `EndIf`. */
 	readonly directive: 'If' | 'ElseIf' | 'Else' | 'EndIf' | 'Const';
 	/** The constant a `#Const` defines. */
 	readonly name: string | null;
+	/**
+	 * The condition of `#If`/`#ElseIf` or the value of `#Const`; null for `#Else` and `#End If`.
+	 */
 	readonly expression: Expression | null;
 	/** The value of the `#Const` or condition; null when not evaluated (an inactive branch). */
 	readonly value: ConditionalValue | null;
@@ -62,14 +70,19 @@ export type ModuleKind = 'standard' | 'class' | 'document' | 'form';
 export interface ModuleNode {
 	readonly kind: 'Module';
 	readonly span: Span;
+	/**
+	 * The kind given in the parse options, else the kind inferred from the header and attributes.
+	 */
 	readonly moduleKind: ModuleKind;
 	/** The `VB_Name` attribute, when present. */
 	readonly name: string | null;
+	/** The header of an exported `.cls` or `.frm` file, or null. */
 	readonly header: ModuleHeader | null;
 	/** Declarations, options, attributes and procedures in source order. */
 	readonly members: readonly ModuleMember[];
 	/** Comments, `Rem` lines and line continuations, in source order. */
 	readonly trivia: readonly Trivia[];
+	/** Every conditional compilation directive, in source order. */
 	readonly directives: readonly ConditionalDirective[];
 	/** Source excluded by conditional compilation. */
 	readonly inactiveRanges: readonly Span[];
