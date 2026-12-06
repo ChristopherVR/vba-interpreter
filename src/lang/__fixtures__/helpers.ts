@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect } from 'vitest';
 import type { ProcedureDeclaration } from '../ast/declarations';
 import type { Expression } from '../ast/expressions';
@@ -82,4 +83,9 @@ export function expr(source: string): string {
 	const result = parseExpression(source);
 	expect(result.diagnostics).toEqual([]);
 	return show(result.expression);
+}
+
+/** A table of observed Office behaviour in `__fixtures__/<name>.json`. */
+export function officeTable<T>(name: string): T {
+	return JSON.parse(readFileSync(new URL(`./${name}.json`, import.meta.url), 'utf8')) as T;
 }

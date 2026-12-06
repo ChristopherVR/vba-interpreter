@@ -1,6 +1,6 @@
 import type { BuiltinTypeName } from '../keywords';
 import type { Span } from '../span';
-import type { DateParts, NumberLiteralType, TypeSuffix } from '../tokens';
+import type { DateParts, ExactDecimal, NumberLiteralType, TypeSuffix } from '../tokens';
 
 /** A name as written: `Foo`, `s$`, `[My Name]`. Compare names case-insensitively. */
 export interface NameRef {
@@ -28,10 +28,15 @@ export interface NumberLiteral {
 	readonly value: number;
 	/** The exact decimal value of a LongLong literal beyond the safe integer range, else null. */
 	readonly bigValue: string | null;
+	/**
+	 * The exact value of a Currency literal (`922337203685477.5807@`), in ten-thousandths
+	 * (`scale` 4), rounded half to even as VBA does; null for other types.
+	 */
+	readonly exact: ExactDecimal | null;
 	readonly literalType: NumberLiteralType;
 	readonly radix: 8 | 10 | 16;
 	readonly suffix: TypeSuffix | null;
-	/** The source text, for exact Currency or Decimal conversion. */
+	/** The source text as written. */
 	readonly text: string;
 }
 

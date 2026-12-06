@@ -43,18 +43,21 @@ describe('nesting bounds', () => {
 			body: [{ kind: 'InvalidStatement' }, { kind: 'Assignment' }],
 		});
 	});
-	it('refuses long chains of unary operators, calls, members and file numbers', () => {
+	it('refuses long chains of unary operators, calls and members', () => {
 		for (const text of [
 			'-'.repeat(100_000) + '1',
 			'Not '.repeat(50_000) + 'x',
 			'f('.repeat(50_000) + ')'.repeat(50_000),
 			'a' + '.b'.repeat(100_000),
 			'a' + '(1)'.repeat(100_000),
-			'#'.repeat(100_000) + '1',
 		]) {
 			const result = timed(() => parseModule(procedure(`x = ${text}`)));
 			expect(codes(result.diagnostics), text.slice(0, 10)).toContain('too-complex');
 		}
+		// Outside a file-number argument, each `##` is an empty date literal: one diagnostic each,
+		// in linear time.
+		const hashes = timed(() => parseModule(procedure(`x = ${'#'.repeat(100_000)}1`)));
+		expect(codes(hashes.diagnostics)).toContain('invalid-date');
 	});
 	it('bounds the depth of left-associative operator chains', () => {
 		const result = timed(() => parseModule(procedure(`x = 1${' & 1'.repeat(200_000)}`)));
@@ -120,11 +123,14 @@ describe('scanning bounds', () => {
 		const result = timed(() => tokenize(`' start _\n${'more _\n'.repeat(200_000)}end`));
 		expect(result.trivia).toHaveLength(1);
 	});
-	it('reads a deeply nested header iteratively', () => {
-		const n = 50_000;
+	it('caps the depth of header blocks and still finds the body', () => {
+		const n = 64_000;
 		const source = `VERSION 5.00\n${'Begin A B\n'.repeat(n)}${'End\n'.repeat(n)}Sub A()\nEnd Sub\n`;
-		const result = timed(() => parseModule(source));
-		expect(result.diagnostics).toEqual([]);
+		const result = timed(() => parseModule(source, { limits: { maxNestingDepth: 50 } }));
+		expect(result.diagnostics.map((d) => d.message)).toEqual(['Header blocks nested too deeply']);
+		const header = result.module.header;
+		expect(header && depth(header)).toBeLessThanOrEqual(52);
+		expect(result.module.members.map((m) => m.kind)).toEqual(['ProcedureDeclaration']);
 	});
 });
 
