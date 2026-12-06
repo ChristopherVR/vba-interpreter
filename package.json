@@ -69,6 +69,7 @@
 		"check:layers": "node scripts/check-layers.mjs",
 		"test": "vitest run",
 		"test:package": "node scripts/package-smoke.mjs",
+		"bench": "bun bench/interp.bench.ts",
 		"fmt": "oxfmt src scripts",
 		"prepack": "bun run build",
 		"release:check": "node scripts/release.mjs --check",
