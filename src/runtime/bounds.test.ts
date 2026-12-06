@@ -154,11 +154,25 @@ describe('review regressions: safety', () => {
 		expect(outcome(() => uCase(vStr('x'.repeat(2000)), small))).toBe('error 14');
 		expect(outcome(() => lCase(vStr('x'.repeat(2000)), small))).toBe('error 14');
 		expect(outcome(() => strConv(vStr('x'.repeat(600)), vInt(64), small))).toBe('error 14');
-		const { result, ms } = timed(() =>
-			formatValue(vDbl(1), 'ttttt'.repeat(1_000_000), 1, 1, small),
+		// Counts the limit checks instead of timing the call, which made this test flaky under load:
+		// a check only at the end reads the limit once, a check per token stops after a few hundred.
+		let checks = 0;
+		const counted = {
+			...small,
+			limits: {
+				...small.limits,
+				get maxStringLength() {
+					checks += 1;
+					return small.limits.maxStringLength;
+				},
+			},
+		};
+		const tokens = 100_000;
+		expect(outcome(() => formatValue(vDbl(1), 'ttttt'.repeat(tokens), 1, 1, counted))).toBe(
+			'error 14',
 		);
-		expect(result).toBe('error 14');
-		expect(ms).toBeLessThan(1500);
+		expect(checks).toBeGreaterThan(1);
+		expect(checks).toBeLessThan(tokens / 10);
 		expect(outcome(() => formatValue(vStr('x'), '@'.repeat(5000), 1, 1, small))).toBe('error 14');
 	});
 
