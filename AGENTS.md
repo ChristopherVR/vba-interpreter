@@ -34,6 +34,7 @@ path from source to execution and where to add a statement or library function a
 ## Commands
 ```bash
 bun install
+bun install --cwd docs   # the typecheck also covers the docs theme and examples
 bun run typecheck
 bun run test
 bun run build
