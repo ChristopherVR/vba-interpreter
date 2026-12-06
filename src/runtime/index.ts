@@ -74,6 +74,8 @@ export * from './compare';
 export * from './logical';
 export * from './like';
 export * from './array';
+export * from './array-build';
+export * from './default-value';
 export * from './udt';
 export * from './udt-lset';
 export * from './ref';

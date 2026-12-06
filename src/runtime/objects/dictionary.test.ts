@@ -18,7 +18,7 @@ import {
 	vStr,
 	type Value,
 } from '../value';
-import { arrayOf } from '../array';
+import { arrayOf } from '../array-build';
 import { vArr } from '../value';
 import { createDictionary } from './dictionary';
 import { hashKey, keyText } from './dictionary-keys';

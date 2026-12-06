@@ -12,7 +12,7 @@ import { hostClass } from '../host-class';
 import { countingObject } from '../counting-store';
 import { escape } from '../lifetime';
 import type { VbaSession } from '../session';
-import { arrayOf } from '../array';
+import { arrayOf } from '../array-build';
 import { EMPTY, given, vArr, vBool, vLng, type Value } from '../value';
 import { readOnlyProperty as property } from './com-member';
 import { DictionaryStore } from './dictionary-store';

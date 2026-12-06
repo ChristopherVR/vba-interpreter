@@ -2,7 +2,7 @@
 // (text-collate.ts), InStr, InStrRev, Replace, Split and Filter (text-search.ts), Like, Collection
 // keys, and the length-preserving UCase, LCase, StrConv and Format case changes (text-case.ts).
 // Strings are written with vbaText, so the module stays ASCII.
-import { arrayOf } from '../../array';
+import { arrayOf } from '../../array-build';
 import { collectionObject } from '../../collection';
 import { eq, lt } from '../../compare';
 import { format } from '../../format';

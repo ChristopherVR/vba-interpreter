@@ -16,7 +16,7 @@ import {
 } from '../../conversion';
 import { choose, iif, partition, switchOf } from '../../interaction';
 import { isNumeric, typeName, varType } from '../../information';
-import { arrayOf } from '../../array';
+import { arrayOf } from '../../array-build';
 import {
 	asc,
 	ascW,

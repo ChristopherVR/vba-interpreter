@@ -1,7 +1,8 @@
 // Arrays, Collections and fixed-length strings: ReDim Preserve's bound rules (a Variant may move
 // the last lower bound, a typed array may not), Collection argument counts and errors, and the
 // initial value of a `String * n` field.
-import { VbaArray, assignArray, arrayOf, type Bound } from '../../array';
+import { VbaArray, type Bound } from '../../array';
+import { arrayOf, assignArray } from '../../array-build';
 import { toStr } from '../../coerce';
 import { collectionObject } from '../../collection';
 import { VbaRuntimeError } from '../../errors';

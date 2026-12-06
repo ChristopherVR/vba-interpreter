@@ -8,23 +8,8 @@ import { VbaRuntimeError } from './errors';
 import { roundEven } from './fixed';
 import { escape, release, retain } from './lifetime';
 import { checkArraySize } from './limits';
-import {
-	EMPTY,
-	EMPTY_STR,
-	FALSE,
-	NOTHING,
-	VT,
-	vByte,
-	vCur,
-	vDate,
-	vDbl,
-	vDec,
-	vInt,
-	vLLng,
-	vLng,
-	vSng,
-	type Value,
-} from './value';
+import { defaultFor } from './default-value';
+import { VT, type Value } from './value';
 
 /** The bounds of one array dimension, both inclusive (`Dim a(lo To hi)`). */
 export interface Bound {
@@ -32,38 +17,6 @@ export interface Bound {
 	readonly lo: number;
 	/** The upper bound (`UBound`); `lo - 1` for an empty dimension. */
 	readonly hi: number;
-}
-
-/** The value a fresh element of a declared type holds. */
-export function defaultFor(vt: number): Value {
-	switch (vt) {
-		case VT.Integer:
-			return vInt(0);
-		case VT.Long:
-			return vLng(0);
-		case VT.Byte:
-			return vByte(0);
-		case VT.LongLong:
-			return vLLng(0n);
-		case VT.Single:
-			return vSng(0);
-		case VT.Double:
-			return vDbl(0);
-		case VT.Currency:
-			return vCur(0n);
-		case VT.Decimal:
-			return vDec(0n);
-		case VT.Date:
-			return vDate(0);
-		case VT.String:
-			return EMPTY_STR;
-		case VT.Boolean:
-			return FALSE;
-		case VT.Object:
-			return NOTHING;
-		default:
-			return EMPTY;
-	}
 }
 
 /** Options for a new {@link VbaArray}. */
@@ -314,37 +267,4 @@ export class VbaArray implements CopySlots {
 	values(): readonly Value[] {
 		return this.data;
 	}
-}
-
-/** Builds a one-dimensional Variant array from values (the `Array` function, ParamArray). */
-export function arrayOf(values: readonly Value[], lo = 0, env: VbaEnv = DEFAULT_ENV): VbaArray {
-	const a = new VbaArray(VT.Variant, [], { env });
-	if (values.length === 0) {
-		a.bounds = [{ lo, hi: lo - 1 }];
-		return a;
-	}
-	checkArraySize(values.length, 1, env.limits);
-	a.bounds = [{ lo, hi: lo + values.length - 1 }];
-	a.data = values.map(copyValue);
-	return a;
-}
-
-/**
- * Let-assignment of a whole array to a resizable array variable ([MS-VBAL] 5.5.1.2.6-7): a copy
- * when the element types match, a String's bytes for a Byte array, else error 13.
- */
-export function assignArray(elemVt: number, v: Value, env: VbaEnv = DEFAULT_ENV): VbaArray {
-	if (v.vt === 8 && elemVt === VT.Byte) {
-		checkArraySize(v.v.length * 2, 1, env.limits);
-		const a = new VbaArray(VT.Byte, [], { env });
-		a.bounds = [{ lo: 0, hi: v.v.length * 2 - 1 }];
-		for (let i = 0; i < v.v.length; i++) {
-			const u = v.v.charCodeAt(i);
-			a.data.push(vByte(u & 0xff), vByte(u >> 8));
-		}
-		return a;
-	}
-	if (v.vt !== 8192) throw new VbaRuntimeError(13);
-	if (elemVt !== VT.Variant && v.v.elemVt !== elemVt) throw new VbaRuntimeError(13);
-	return v.v.copy(true);
 }

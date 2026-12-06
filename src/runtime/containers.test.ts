@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { arrayOf, VbaArray } from './array';
+import { VbaArray } from './array';
+import { arrayOf } from './array-build';
 import { collectionObject } from './collection';
 import { copyValue } from './copy';
 import { VbaRuntimeError } from './errors';

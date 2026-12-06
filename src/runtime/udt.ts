@@ -1,6 +1,7 @@
 // User-defined types ([MS-VBAL] 5.2.3.3): records with value semantics. A `UdtType` is built once
 // per `Type` declaration; each value is a `Udt` whose fields are coerced to their declared types.
-import { defaultFor, type VbaArray } from './array';
+import type { VbaArray } from './array';
+import { defaultFor } from './default-value';
 import { fixedInit, fixLen, letAs } from './coerce';
 import { copyValue, type CopySlots } from './copy';
 import { DEFAULT_ENV, type VbaEnv } from './env';
