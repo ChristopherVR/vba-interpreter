@@ -1,7 +1,7 @@
 // Coercions, CStr display, arithmetic result types and overflow, comparisons, logic and Like.
 import { add, cat, div, idiv, mod, mul, neg, pow, sub } from '../../arith';
-import { letAs } from '../../coerce';
-import { CMP_TEXT, CMP_TYPED, eq, gt, lt } from '../../compare';
+import { convert, letAs } from '../../coerce';
+import { eq, gt, lt } from '../../compare';
 import { like } from '../../like';
 import { and, eqv, imp, not, or, xor } from '../../logical';
 import {
@@ -22,7 +22,7 @@ import {
 	vErr,
 	type Value,
 } from '../../value';
-import { CAPTURE_LOCALE as L, type Probe } from '../probe';
+import { CAPTURE_ENV as L, type Probe } from '../probe';
 
 const p = (id: string, vba: string, run: () => Value, text = false): Probe => ({
 	id,
@@ -30,7 +30,8 @@ const p = (id: string, vba: string, run: () => Value, text = false): Probe => ({
 	run,
 	...(text ? { text } : {}),
 });
-const as = (vt: number, v: Value) => () => letAs(vt, v, L);
+/** A C* conversion function (CInt, CStr, ...). */
+const as = (vt: number, v: Value) => () => convert(vt, v, L);
 const s = vStr;
 
 export const probes: readonly Probe[] = [
@@ -110,7 +111,7 @@ export const probes: readonly Probe[] = [
 	p('str.hex.llng.32', 'CLngLng("&HFFFFFFFF")', as(VT.LongLong, s('&HFFFFFFFF'))),
 	p('str.hex.add', '!Dim a As Variant: a = "&HFFFF": v = a + 0', () => add(s('&HFFFF'), vInt(0))),
 	p('str.hex.dec', 'CDec("&HFFFFFFFF")', as(VT.Decimal, s('&HFFFFFFFF'))),
-	p('cdate.overflow', 'CDate(3000000)', as(VT.Date, vLng(3_000_000))),
+	p('cdate.overflow', 'CDate(3000000)', () => convert(VT.Date, vLng(3_000_000), L, true)),
 	p('cdate.str.num', 'CDate("2.5")', as(VT.Date, s('2.5'))),
 	p('null.int', 'CInt(Null)', as(VT.Integer, NULL)),
 	p('empty.str', 'CStr(Empty)', as(VT.String, EMPTY)),
@@ -190,21 +191,21 @@ export const probes: readonly Probe[] = [
 		() => lt(vInt(500), s('1')),
 	),
 	p('cmp.typed.num.str', '!Dim a As Variant: a = 5: v = (a = "5")', () =>
-		eq(vInt(5), s('5'), CMP_TYPED),
+		eq(vInt(5), s('5'), 0, true),
 	),
 	p('cmp.typed.num.str2', '!Dim a As Integer: a = 5: v = (a = "5.0")', () =>
-		eq(vInt(5), s('5.0'), CMP_TYPED),
+		eq(vInt(5), s('5.0'), 0, true),
 	),
-	p('cmp.sng.dbl', 'CSng(0.1) = 0.1', () => eq(vSng(0.1), vDbl(0.1), CMP_TYPED)),
-	p('cmp.cur.dbl', 'CCur(1) = 1.00001', () => eq(vCur(10_000n), vDbl(1.00001), CMP_TYPED)),
-	p('cmp.bool', 'True < False', () => lt(TRUE, FALSE, CMP_TYPED)),
-	p('cmp.str.binary', '"a" < "B"', () => lt(s('a'), s('B'), CMP_TYPED)),
-	p('cmp.str.text', '"a" < "B"', () => lt(s('a'), s('B'), CMP_TYPED | CMP_TEXT), true),
-	p('cmp.str.text.eq', '"abc" = "ABC"', () => eq(s('abc'), s('ABC'), CMP_TYPED | CMP_TEXT), true),
-	p('cmp.str.longer', '"ab" < "abc"', () => lt(s('ab'), s('abc'), CMP_TYPED)),
+	p('cmp.sng.dbl', 'CSng(0.1) = 0.1', () => eq(vSng(0.1), vDbl(0.1), 0, true)),
+	p('cmp.cur.dbl', 'CCur(1) = 1.00001', () => eq(vCur(10_000n), vDbl(1.00001), 0, true)),
+	p('cmp.bool', 'True < False', () => lt(TRUE, FALSE, 0, true)),
+	p('cmp.str.binary', '"a" < "B"', () => lt(s('a'), s('B'), 0, true)),
+	p('cmp.str.text', '"a" < "B"', () => lt(s('a'), s('B'), 1, true), true),
+	p('cmp.str.text.eq', '"abc" = "ABC"', () => eq(s('abc'), s('ABC'), 1, true), true),
+	p('cmp.str.longer', '"ab" < "abc"', () => lt(s('ab'), s('abc'), 0, true)),
 	p('cmp.null', '!v = (Null = Null)', () => eq(NULL, NULL)),
-	p('cmp.empty.str', '!Dim e As Variant: v = (e = "")', () => eq(EMPTY, s(''), CMP_TYPED)),
-	p('cmp.empty.zero', '!Dim e As Variant: v = (e = 0)', () => eq(EMPTY, vInt(0), CMP_TYPED)),
+	p('cmp.empty.str', '!Dim e As Variant: v = (e = "")', () => eq(EMPTY, s(''), 0, true)),
+	p('cmp.empty.zero', '!Dim e As Variant: v = (e = 0)', () => eq(EMPTY, vInt(0), 0, true)),
 	p('cmp.err', '!v = (CVErr(5) = CVErr(5))', () => eq(vErr(5), vErr(5))),
 	p('cmp.err.num', '!v = (CVErr(5) = 5)', () => eq(vErr(5), vInt(5))),
 	p(
@@ -230,10 +231,10 @@ export const probes: readonly Probe[] = [
 		gt(FALSE, s('x')),
 	),
 	p('cmp.date.typed', '!Dim a As Date: a = DateSerial(2020,1,1): v = (a = "2020-01-01")', () =>
-		eq(vDate(43_831), s('2020-01-01'), CMP_TYPED),
+		eq(vDate(43_831), s('2020-01-01'), 0, true),
 	),
 	p('cmp.bool.typed', '!Dim a As Boolean: a = True: v = (a = "True")', () =>
-		eq(TRUE, s('True'), CMP_TYPED),
+		eq(TRUE, s('True'), 0, true),
 	),
 	p('cmp.str.empty.variant', '!Dim a As Variant, b As Variant: a = "": v = (a = b)', () =>
 		eq(s(''), EMPTY),
@@ -241,9 +242,9 @@ export const probes: readonly Probe[] = [
 	p('cmp.num.empty.variant', '!Dim a As Variant, b As Variant: a = 0: v = (a = b)', () =>
 		eq(vInt(0), EMPTY),
 	),
-	p('cmp.text.accent', '"a" = "á"', () => eq(s('a'), s('á'), CMP_TYPED | CMP_TEXT), true),
-	p('cmp.text.order', '"a" < "_"', () => lt(s('a'), s('_'), CMP_TYPED | CMP_TEXT), true),
-	p('cmp.bin.order', '"a" < "_"', () => lt(s('a'), s('_'), CMP_TYPED)),
+	p('cmp.text.accent', '"a" = "á"', () => eq(s('a'), s('á'), 1, true), true),
+	p('cmp.text.order', '"a" < "_"', () => lt(s('a'), s('_'), 1, true), true),
+	p('cmp.bin.order', '"a" < "_"', () => lt(s('a'), s('_'), 0, true)),
 	// Logical
 	p('and.bool', 'True And False', () => and(TRUE, FALSE)),
 	p('and.int', '12 And 10', () => and(vInt(12), vInt(10))),
@@ -275,7 +276,7 @@ export const probes: readonly Probe[] = [
 	p('like.list', '"b" Like "[a-c]"', () => like(s('b'), s('[a-c]'))),
 	p('like.notlist', '"b" Like "[!a-c]"', () => like(s('b'), s('[!a-c]'))),
 	p('like.case', '"ABC" Like "abc"', () => like(s('ABC'), s('abc'))),
-	p('like.case.text', '"ABC" Like "abc"', () => like(s('ABC'), s('abc'), true, L), true),
+	p('like.case.text', '"ABC" Like "abc"', () => like(s('ABC'), s('abc'), 1, L), true),
 	p('like.bracket', '"[" Like "[[]"', () => like(s('['), s('[[]'))),
 	p('like.star.literal', '"*" Like "[*]"', () => like(s('*'), s('[*]'))),
 	p('like.dash', '"-" Like "[a-]"', () => like(s('-'), s('[a-]'))),
@@ -289,7 +290,7 @@ export const probes: readonly Probe[] = [
 	p('like.null', '!v = Null Like "a"', () => like(NULL, s('a'))),
 	p('like.num', '123 Like "1*"', () => like(vInt(123), s('1*'))),
 	p('like.multi', '"aXbXc" Like "*X*X*"', () => like(s('aXbXc'), s('*X*X*'))),
-	p('like.text.range', '"B" Like "[a-c]"', () => like(s('B'), s('[a-c]'), true, L), true),
+	p('like.text.range', '"B" Like "[a-c]"', () => like(s('B'), s('[a-c]'), 1, L), true),
 	p('like.empty', '"" Like "*"', () => like(s(''), s('*'))),
 	p('like.empty.q', '"" Like "?"', () => like(s(''), s('?'))),
 ];

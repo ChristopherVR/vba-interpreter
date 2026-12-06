@@ -69,6 +69,9 @@ function Build-Module([object[]]$items, [string]$prefix, [bool]$text) {
 		} else {
 			[void]$sb.AppendLine("    v = ($($p.vba))")
 		}
+		# A probe that traps an error with On Error Resume Next leaves Err set when it ends; clear
+		# it so the caller does not read that error as the probe's own.
+		[void]$sb.AppendLine('    Err.Clear')
 		[void]$sb.AppendLine("    If IsObject(v) Then Set $name = v Else $name = v")
 		[void]$sb.AppendLine('End Function')
 		$entries += $name
@@ -97,12 +100,54 @@ function Build-Module([object[]]$items, [string]$prefix, [bool]$text) {
 
 $binary = @($list | Where-Object { -not $_.text })
 $textItems = @($list | Where-Object { $_.text })
-$excel = New-Object -ComObject Excel.Application
+# A probe that does not compile would make Application.Run show a modal "Compile error" box and
+# wait in break mode forever. So each module is compiled first (Debug > Compile VBAProject, through
+# the documented CommandBars API), and a timer on another thread closes any dialog box (window
+# class #32770) of this script's own Excel with WM_CLOSE: the compile command then returns, still
+# enabled because the project did not compile, and the group is split in halves.
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public sealed class ProbeWatch : IDisposable {
+	delegate bool EnumProc(IntPtr hwnd, IntPtr data);
+	[DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr data);
+	[DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+	[DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, StringBuilder name, int size);
+	[DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+	[DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);
+	readonly uint pid;
+	readonly System.Threading.Timer timer;
+	public ProbeWatch(IntPtr excelHwnd) {
+		GetWindowThreadProcessId(excelHwnd, out pid);
+		timer = new System.Threading.Timer(_ => Check(), null, 1000, 1000);
+	}
+	void Check() {
+		EnumWindows((h, d) => {
+			uint p; GetWindowThreadProcessId(h, out p);
+			if (p != pid || !IsWindowVisible(h)) return true;
+			var name = new StringBuilder(64); GetClassName(h, name, 64);
+			if (name.ToString() == "#32770") PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero);
+			return true;
+		}, IntPtr.Zero);
+	}
+	public void Dispose() { timer.Dispose(); }
+}
+'@
 $results = [ordered]@{}
+$excel = $null
+$wb = $null
+$watch = $null
+# Starts the Excel the probes run in, with an empty workbook and its dialog watch.
+function Start-Excel {
+	$script:excel = New-Object -ComObject Excel.Application
+	$script:excel.Visible = $false
+	$script:excel.DisplayAlerts = $false
+	$script:wb = $script:excel.Workbooks.Add()
+	$script:watch = New-Object ProbeWatch ([IntPtr]$script:excel.Hwnd)
+}
 try {
-	$excel.Visible = $false
-	$excel.DisplayAlerts = $false
-	$wb = $excel.Workbooks.Add()
+	Start-Excel
 	# Runs a group of probes in one module. A module that does not compile cannot run at all, so on
 	# failure the group is split in halves until the probes that do not compile are found; those
 	# record "COMPILE".
@@ -110,27 +155,33 @@ try {
 		if ($items.Count -eq 0) { return }
 		$built = Build-Module $items $prefix $text
 		if ($DumpCode) { [System.IO.File]::WriteAllText($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath("$Out.$prefix.bas"), $built.Code) }
-		$component = $wb.VBProject.VBComponents.Add(1)
+		$component = $script:wb.VBProject.VBComponents.Add(1)
 		$component.CodeModule.AddFromString($built.Code)
 		$answers = @()
 		try {
+			$compile = $script:excel.VBE.CommandBars.FindControl(1, 578)
+			if ($compile -and $compile.Enabled) {
+				$compile.Execute()
+				if ($compile.Enabled) { throw 'the module does not compile' }
+			}
 			foreach ($fn in $built.Chunks) {
-				$raw = [string]$excel.Run("'$($wb.Name)'!$fn")
+				$raw = [string]$script:excel.Run("'$($script:wb.Name)'!$fn")
 				$answers += $raw.Split([char]30) | Select-Object -SkipLast 1
 			}
 		} catch {
 			Write-Warning "group of $($items.Count) failed: $($_.Exception.Message)"
-			$wb.VBProject.VBComponents.Remove($component)
+			$script:wb.VBProject.VBComponents.Remove($component)
 			if ($items.Count -eq 1) {
 				$results[$items[0].id] = 'COMPILE'
 				return
 			}
 			$half = [Math]::Floor($items.Count / 2)
-			Capture-Group $items[0..($half - 1)] "$prefix`a" $text
-			Capture-Group $items[$half..($items.Count - 1)] "$prefix`b" $text
+			# Not "$prefix`a": a backtick escape there is the BEL character.
+			Capture-Group $items[0..($half - 1)] "${prefix}L" $text
+			Capture-Group $items[$half..($items.Count - 1)] "${prefix}R" $text
 			return
 		}
-		$wb.VBProject.VBComponents.Remove($component)
+		$script:wb.VBProject.VBComponents.Remove($component)
 		for ($i = 0; $i -lt $items.Count; $i++) {
 			$results[$items[$i].id] = $answers[$i]
 		}
@@ -143,7 +194,7 @@ try {
 	$culture = Get-Culture
 	$payload = [ordered]@{
 		comment     = 'Captured from Excel VBA by capture-excel.ps1; regenerate, never edit by hand.'
-		excel       = [string]$excel.Version
+		excel       = [string]$script:excel.Version
 		culture     = $culture.Name
 		shortDate   = $culture.DateTimeFormat.ShortDatePattern
 		longTime    = $culture.DateTimeFormat.LongTimePattern
@@ -155,6 +206,7 @@ try {
 	[System.IO.File]::WriteAllText($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out), $json + "`n", (New-Object System.Text.UTF8Encoding($false)))
 	Write-Output "captured $($results.Count) probes from Excel $($excel.Version)"
 } finally {
+	if ($watch) { $watch.Dispose() }
 	if ($wb) { $wb.Close($false) }
 	$excel.Quit()
 	[void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($excel)

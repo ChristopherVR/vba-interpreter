@@ -6,16 +6,23 @@ import { describe, expect, it } from 'vitest';
 import { VbaArray } from './array';
 import { cat } from './arith';
 import { collectionObject } from './collection';
-import { letAs, toDbl } from './coerce';
+import { letAs, scalar, toDbl } from './coerce';
 import { parseDate } from './date-text';
 import { VbaAbort, VbaRuntimeError } from './errors';
+import { formatValue } from './format';
+import { formatNumber } from './format-fn';
+import type { VbaObject } from './host';
+import { isNumeric } from './information';
+import { environ } from './interaction';
 import { likeMatch } from './like';
+import { LikePatternCache } from './like-cache';
 import { makeLimits } from './limits';
-import { EN_US } from './locale';
-import { DEFAULT_ENV } from './session';
-import { space, stringS } from './strings';
+import { DEFAULT_ENV, makeEnv } from './env';
+import { createSession } from './session';
+import { lCase, space, stringS, uCase } from './strings';
+import { strConv } from './strings-conv';
 import { replace, split } from './strings-search';
-import { VT, vInt, vLng, vStr } from './value';
+import { fromJs, VT, vDbl, vInt, vLng, vObj, vStr } from './value';
 
 const small = {
 	...DEFAULT_ENV,
@@ -43,9 +50,9 @@ describe('allocation limits', () => {
 	it('a string longer than the limit raises error 14 before it is built', () => {
 		expect(outcome(() => space(vLng(1001), small))).toBe('error 14');
 		expect(outcome(() => stringS(vLng(2_000_000_000), vStr('x')))).toBe('error 14');
-		expect(
-			outcome(() => cat(vStr('x'.repeat(600)), vStr('x'.repeat(600)), EN_US, small.limits)),
-		).toBe('error 14');
+		expect(outcome(() => cat(vStr('x'.repeat(600)), vStr('x'.repeat(600)), small))).toBe(
+			'error 14',
+		);
 	});
 
 	it('Replace stops growing at the string limit', () => {
@@ -57,7 +64,7 @@ describe('allocation limits', () => {
 				undefined,
 				undefined,
 				undefined,
-				false,
+				0,
 				small,
 			),
 		);
@@ -66,20 +73,21 @@ describe('allocation limits', () => {
 	});
 
 	it('an array larger than the limit raises error 7; too many dimensions raise 9', () => {
-		const limits = small.limits;
-		expect(outcome(() => new VbaArray(VT.Long, [{ lo: 0, hi: 1000 }], { limits }))).toBe('error 7');
+		expect(outcome(() => new VbaArray(VT.Long, [{ lo: 0, hi: 1000 }], { env: small }))).toBe(
+			'error 7',
+		);
 		expect(outcome(() => new VbaArray(VT.Long, [{ lo: 0, hi: 2_000_000_000 }]))).toBe('error 7');
 		const dims = Array.from({ length: 61 }, () => ({ lo: 0, hi: 0 }));
 		expect(outcome(() => new VbaArray(VT.Long, dims))).toBe('error 9');
-		const a = new VbaArray(VT.Long, [{ lo: 0, hi: 1 }], { limits });
+		const a = new VbaArray(VT.Long, [{ lo: 0, hi: 1 }], { env: small });
 		expect(outcome(() => a.redim([{ lo: 0, hi: 1000 }], true))).toBe('error 7');
 		expect(
-			outcome(() => split(vStr(','.repeat(500)), vStr(','), undefined, undefined, false, small)),
+			outcome(() => split(vStr(','.repeat(500)), vStr(','), undefined, undefined, 0, small)),
 		).toBe('error 7');
 	});
 
 	it('a Collection past its item limit raises error 7', () => {
-		const c = collectionObject(makeLimits({ maxCollectionItems: 3 }));
+		const c = collectionObject(makeEnv({ limits: makeLimits({ maxCollectionItems: 3 }) }));
 		for (let i = 0; i < 3; i++) c.call('Add', [vInt(i)]);
 		expect(outcome(() => c.call('Add', [vInt(4)]))).toBe('error 7');
 	});
@@ -93,7 +101,9 @@ describe('bounded work', () => {
 		expect(result).toBe('ok');
 		expect(ms).toBeLessThan(2000);
 		expect(
-			outcome(() => likeMatch(source, pattern, false, EN_US, makeLimits({ maxIterations: 1000 }))),
+			outcome(() =>
+				likeMatch(source, pattern, 0, makeEnv({ limits: makeLimits({ maxIterations: 1000 }) })),
+			),
 		).toBe('abort limit');
 	});
 
@@ -101,7 +111,8 @@ describe('bounded work', () => {
 		expect(outcome(() => toDbl(vStr('1e99999')))).toBe('error 6');
 		expect(outcome(() => letAs(VT.Decimal, vStr('1e99999')))).toBe('error 6');
 		expect(outcome(() => letAs(VT.Currency, vStr('1e99999')))).toBe('error 6');
-		expect(outcome(() => toDbl(vStr(`1e${'9'.repeat(400)}`)))).toBe('error 13');
+		// Office: CDbl("1E99999") and CDbl("1E100001") both overflow.
+		expect(outcome(() => toDbl(vStr(`1e${'9'.repeat(400)}`)))).toBe('error 6');
 		const { ms } = timed(() => letAs(VT.Long, vStr(`0.${'0'.repeat(100_000)}1`)));
 		expect(ms).toBeLessThan(1000);
 	});
@@ -110,5 +121,72 @@ describe('bounded work', () => {
 		const { ms } = timed(() => parseDate(`${'1/'.repeat(100_000)}1`));
 		expect(parseDate(`${'1/'.repeat(100_000)}1`)).toBeUndefined();
 		expect(ms).toBeLessThan(200);
+	});
+});
+
+describe('review regressions: safety', () => {
+	it('a default member that returns its own object stops at depth 16 with error 443', () => {
+		const self: VbaObject = {
+			typeName: () => 'Loop',
+			get: () => vObj(self),
+			let: () => undefined,
+			set: () => undefined,
+			call: () => vObj(self),
+		};
+		const { result, ms } = timed(() => scalar(vObj(self)));
+		expect(result).toBe('error 443');
+		expect(ms).toBeLessThan(200);
+	});
+
+	it('the Like cache is bounded, keeps no long pattern, and charges compile work', () => {
+		const cache = new LikePatternCache(4, 16);
+		const env = makeEnv({ likeCache: cache });
+		for (let i = 0; i < 10; i++) likeMatch('x', `x${i}*`, 0, env);
+		expect(cache.size).toBe(4);
+		cache.clear();
+		likeMatch('x', `x${'?'.repeat(100)}`, 0, env);
+		expect(cache.size).toBe(0);
+		const tight = makeEnv({ limits: makeLimits({ maxIterations: 1000 }) });
+		expect(outcome(() => likeMatch('x', 'x'.repeat(5000), 0, tight))).toBe('abort limit');
+	});
+
+	it('string results check their length while they are built', () => {
+		expect(outcome(() => uCase(vStr('x'.repeat(2000)), small))).toBe('error 14');
+		expect(outcome(() => lCase(vStr('x'.repeat(2000)), small))).toBe('error 14');
+		expect(outcome(() => strConv(vStr('x'.repeat(600)), vInt(64), small))).toBe('error 14');
+		const { result, ms } = timed(() =>
+			formatValue(vDbl(1), 'ttttt'.repeat(1_000_000), 1, 1, small),
+		);
+		expect(result).toBe('error 14');
+		expect(ms).toBeLessThan(1500);
+		expect(outcome(() => formatValue(vStr('x'), '@'.repeat(5000), 1, 1, small))).toBe('error 14');
+	});
+
+	it('FormatNumber takes its digit count modulo 256, as Office does', () => {
+		const text = formatNumber(vInt(1), vInt(300)) as { v: string };
+		expect(text.v).toBe(`1.${'0'.repeat(44)}`);
+		expect(formatNumber(vDbl(1.5), vInt(256))).toEqual(vStr('2.'));
+	});
+
+	it('reads numeric text in linear time, keeping the order of very long numbers', () => {
+		const million = '1'.repeat(1_000_000);
+		const { result, ms } = timed(() => toDbl(vStr(million)));
+		expect(result).toBe('error 6');
+		expect(ms).toBeLessThan(1000);
+		expect(timed(() => isNumeric(vStr(`0.${million}`))).ms).toBeLessThan(1000);
+		expect(outcome(() => toDbl(vStr('9'.repeat(4_000_000))))).toBe('error 6');
+		expect(toDbl(vStr(`6${'0'.repeat(300)}e-300`))).toBe(6);
+	});
+
+	it('values from the host are checked: unknown objects and environment results', () => {
+		expect(outcome(() => fromJs({}))).toBe('error 458');
+		expect(outcome(() => fromJs(2n ** 70n))).toBe('error 6');
+		const plain: Record<string, string> = {};
+		const s = createSession({ environ: (name) => plain[name] });
+		expect(environ(s, vStr('toString'))).toEqual(vStr(''));
+		const hostile = createSession({
+			environ: () => (() => 'x') as unknown as string,
+		});
+		expect(environ(hostile, vStr('PATH'))).toEqual(vStr(''));
 	});
 });

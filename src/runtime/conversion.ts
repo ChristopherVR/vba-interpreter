@@ -1,16 +1,17 @@
 // VBA.Conversion ([MS-VBAL] 6.1.2.3): the C* functions, CVErr, Error/Error$, Hex, Oct, Str and Val.
 // (Fix and Int live with the maths functions.)
-import { letAs, scalar, toBigInt, toErr, toLng, toStr } from './coerce';
+import { convert, letAs, scalar, toBigInt, toErr, toLng, toStr } from './coerce';
 import { errorMessage, VbaRuntimeError } from './errors';
 import { checkStringLength } from './limits';
 import { floatToStr } from './numtext';
-import { DEFAULT_ENV, type VbaEnv } from './session';
+import { DEFAULT_ENV, type VbaEnv } from './env';
 import { EMPTY_STR, NULL, VT, vDbl, vStr, type Value } from './value';
 
+/** A C* function: `convert`, which reads an Error value as its code where Office does. */
 const conv =
 	(vt: number) =>
 	(v: Value, env: VbaEnv = DEFAULT_ENV): Value =>
-		letAs(vt, scalar(v), env.locale);
+		convert(vt, v, env);
 
 export const cBool = conv(VT.Boolean);
 export const cByte = conv(VT.Byte);
@@ -28,11 +29,11 @@ export const cStr = conv(VT.String);
 /** `CVar(v)`: the value itself (an object's default member). */
 export const cVar = (v: Value): Value => scalar(v);
 /** `CVErr(n)`: an Error value, 0..65535. */
-export const cVErr = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => toErr(scalar(v), env.locale);
+export const cVErr = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => toErr(scalar(v), env);
 
 /** `Error(n)` / `Error$(n)`: the message of an error number. Without `n` executors pass Err.Number. */
 export function error(n: Value, env: VbaEnv = DEFAULT_ENV): Value {
-	const k = toLng(scalar(n), env.locale);
+	const k = toLng(scalar(n), env);
 	if (k > 65_535) throw new VbaRuntimeError(6);
 	const m = errorMessage(k);
 	return m === '' ? EMPTY_STR : vStr(m);
@@ -51,7 +52,7 @@ function radixDigits(v: Value, radix: 8 | 16, env: VbaEnv): string {
 			break;
 		case 2:
 		case 11:
-			value = BigInt(toLng(v, env.locale));
+			value = BigInt(toLng(v, env));
 			bits = 16n;
 			break;
 		case 3:
@@ -60,7 +61,7 @@ function radixDigits(v: Value, radix: 8 | 16, env: VbaEnv): string {
 			break;
 		default:
 			// Everything else (LongLong, floating and fixed point, strings) prints 64 bits on 64-bit VBA.
-			value = toBigInt(v, -(1n << 63n), (1n << 63n) - 1n, env.locale);
+			value = toBigInt(v, -(1n << 63n), (1n << 63n) - 1n, env);
 			bits = 64n;
 	}
 	if (value < 0n) value += 1n << bits;
@@ -102,12 +103,12 @@ export function str(n: Value, env: VbaEnv = DEFAULT_ENV): Value {
 export function strS(n: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	let v = scalar(n);
 	if (v.vt === 1) throw new VbaRuntimeError(94);
-	if (v.vt === 8) v = letAs(VT.Double, v, env.locale);
+	if (v.vt === 8) v = letAs(VT.Double, v, env);
 	let text: string;
 	if (v.vt === 5) text = floatToStr(v.v, 15, '.');
 	else if (v.vt === 4) text = floatToStr(v.v, 7, '.');
-	else if (v.vt === 11 || v.vt === 7 || v.vt === 10) return vStr(toStr(v, env.locale));
-	else text = toStr(v, { ...env.locale, decimal: '.' });
+	else if (v.vt === 11 || v.vt === 7 || v.vt === 10) return vStr(toStr(v, env));
+	else text = toStr(v, { ...env, locale: { ...env.locale, decimal: '.' } });
 	// Str drops the zero before the decimal symbol: " .5", "-.5".
 	text = text.replace(/^(-?)0\./, '$1.');
 	const isNumber = v.vt !== 0;
@@ -119,25 +120,56 @@ export function strS(n: Value, env: VbaEnv = DEFAULT_ENV): Value {
 const VAL_SKIP = /[ \t\n\r]/g;
 
 /**
+ * The signed value of `&H`/`&O` digits in Val, by the type character after them (observed in
+ * Office, office-capture/expected/numbers.json): none keeps 16 bits when the value fits there,
+ * else wraps to 32 ("&H1FFFFFFFF" is -1); "&" wraps to 32 bits without the 16-bit sign
+ * ("&HFFFF&" is 65535); "%" is 16 bits or error 6; "^" is 64 bits; "!", "#" and "@" are 32 bits
+ * when the value fits there, else 64.
+ */
+function radixValue(u: bigint, suffix: string | undefined): bigint {
+	const signed = (x: bigint, bits: bigint): bigint => {
+		const w = x & ((1n << bits) - 1n);
+		return w >= 1n << (bits - 1n) ? w - (1n << bits) : w;
+	};
+	switch (suffix) {
+		case '%':
+			if (u >= 1n << 16n) throw new VbaRuntimeError(6);
+			return signed(u, 16n);
+		case '&':
+			return signed(u, 32n);
+		case '^':
+			return signed(u, 64n);
+		case undefined:
+			return u < 1n << 16n ? signed(u, 16n) : signed(u, 32n);
+		default:
+			return u < 1n << 32n ? signed(u, 32n) : signed(u, 64n);
+	}
+}
+
+/**
  * `Val(s)`: the number at the start of a string, ignoring blanks, tabs and line feeds anywhere;
- * "." is always the decimal symbol; `&H`/`&O` prefixes are read. Always a Double.
+ * "." is always the decimal symbol; `&H`/`&O` prefixes are read, with an optional type
+ * character. Always a Double.
  */
 export function val(s: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	const v = scalar(s);
 	if (v.vt === 1) throw new VbaRuntimeError(94);
-	const raw = toStr(v, env.locale);
+	const raw = toStr(v, env);
 	checkStringLength(raw.length, env.limits);
 	const text = raw.replace(VAL_SKIP, '');
 	const radix = /^&([HO])([0-9A-F]*)/i.exec(text);
 	if (radix) {
 		const hexa = radix[1]?.toUpperCase() === 'H';
 		const digits = (radix[2] ?? '').match(hexa ? /^[0-9A-F]*/i : /^[0-7]*/)?.[0] ?? '';
-		if (digits === '') return vDbl(0);
-		let value = BigInt(hexa ? `0x${digits}` : `0o${digits}`);
-		value = BigInt.asUintN(64, value);
-		const bits = value < 1n << 16n ? 16n : value < 1n << 32n ? 32n : 64n;
-		if (value >= 1n << (bits - 1n)) value -= 1n << bits;
-		return vDbl(Number(value));
+		const after = text[2 + digits.length];
+		const suffix = after !== undefined && '%&!#@^'.includes(after) ? after : undefined;
+		const significant = digits.replace(/^0+/, '');
+		if (significant === '') return vDbl(0);
+		// Wider than 64 bits overflows (Val("&H1FFFFFFFFFFFFFFFF") raises 6).
+		if (significant.length > (hexa ? 16 : 22)) throw new VbaRuntimeError(6);
+		const value = BigInt(hexa ? `0x${significant}` : `0o${significant}`);
+		if (value >= 1n << 64n) throw new VbaRuntimeError(6);
+		return vDbl(Number(radixValue(value, suffix)));
 	}
 	const m = /^[+-]?(\d*)(\.\d*)?/.exec(text);
 	const mantissa = m?.[0] ?? '';

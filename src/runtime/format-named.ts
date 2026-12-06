@@ -11,12 +11,13 @@ import {
 	renderPattern,
 	shortDate,
 } from './format-date';
+import { currentYear, type VbaEnv } from './env';
 import type { VbaLocale } from './locale';
-import { parseNum, parsedToNumber } from './numtext';
+import { parseNum, parsedToNumber } from './numparse';
 import type { Value } from './value';
 
 /** The exact decimal digits Format works from, or undefined for a non-numeric value. */
-export function exactOf(v: Value, loc: VbaLocale): Exact | undefined {
+export function exactOf(v: Value, env: VbaEnv): Exact | undefined {
 	v = v.vt === 9 ? scalar(v) : v;
 	switch (v.vt) {
 		case 11:
@@ -37,7 +38,7 @@ export function exactOf(v: Value, loc: VbaLocale): Exact | undefined {
 		case 7:
 			return exactOfFloat(v.v, 15);
 		case 8: {
-			const p = parseNum(v.v, loc);
+			const p = parseNum(v.v, env.locale);
 			return p ? exactOfFloat(parsedToNumber(p), 15) : undefined;
 		}
 		default:
@@ -46,16 +47,16 @@ export function exactOf(v: Value, loc: VbaLocale): Exact | undefined {
 }
 
 /** A value read as a date serial for a date format, or undefined when it is not one. */
-export function serialOf(v: Value, loc: VbaLocale): number | undefined {
+export function serialOf(v: Value, env: VbaEnv): number | undefined {
 	v = v.vt === 9 ? scalar(v) : v;
 	if (v.vt === 0 || v.vt === 1 || v.vt === 10 || v.vt === 8192 || v.vt === 36) return undefined;
 	if (v.vt === 8) {
-		const d = parseDate(v.v, loc);
+		const d = parseDate(v.v, env.locale, currentYear(env));
 		if (d !== undefined) return d;
-		const p = parseNum(v.v, loc);
+		const p = parseNum(v.v, env.locale);
 		return p ? parsedToNumber(p) : undefined;
 	}
-	return toDbl(v, loc);
+	return toDbl(v, env);
 }
 
 /** Integer digits with the regional grouping symbol every three digits. */
@@ -68,11 +69,12 @@ export function numberBody(
 	leading: boolean,
 	grouped: boolean,
 	loc: VbaLocale,
+	point = digits > 0,
 ): string {
 	const r = roundExact(e, digits);
 	const { int, frac } = digitsOf(r);
 	const head = int === '' ? (leading ? '0' : '') : grouped ? group(int, loc.thousands) : int;
-	return digits > 0 ? `${head}${loc.decimal}${frac.padEnd(digits, '0')}` : head || '0';
+	return point ? `${head}${loc.decimal}${frac.padEnd(digits, '0')}` : head || '0';
 }
 
 /** True when the value rounds to zero at `digits` decimals (no minus sign is shown then). */
@@ -211,12 +213,12 @@ export const DATE_NAMES = new Set([
 ]);
 
 /** General Number: CStr of the number the value reads as. */
-export function generalNumber(v: Value, loc: VbaLocale): string {
+export function generalNumber(v: Value, env: VbaEnv): string {
 	if (v.vt === 11) return v.v ? '-1' : '0';
-	if (v.vt === 7) return toStr({ vt: 5, v: v.v }, loc);
+	if (v.vt === 7) return toStr({ vt: 5, v: v.v }, env);
 	if (v.vt === 8) {
-		const p = parseNum(v.v, loc);
-		return p ? toStr({ vt: 5, v: parsedToNumber(p) }, loc) : v.v;
+		const p = parseNum(v.v, env.locale);
+		return p ? toStr({ vt: 5, v: parsedToNumber(p) }, env) : v.v;
 	}
-	return toStr(v, loc);
+	return toStr(v, env);
 }

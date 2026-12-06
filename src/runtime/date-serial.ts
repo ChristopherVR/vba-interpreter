@@ -57,9 +57,12 @@ export const serialDay = (year: number, month: number, day: number): number =>
 export const combine = (day: number, time: number): number =>
 	day < 0 && time > 0 ? day - time : day + time;
 
+/** True when a number is a serial within the Date range (up to the end of 9999-12-31). */
+export const isDateSerial = (serial: number): boolean => serial >= DATE_MIN && serial < 2_958_466;
+
 /** Raises error 6 when a serial is outside the Date range. */
 export function checkDate(serial: number): number {
-	if (!(serial >= DATE_MIN && serial < 2_958_466)) throw new VbaRuntimeError(6);
+	if (!isDateSerial(serial)) throw new VbaRuntimeError(6);
 	return serial;
 }
 

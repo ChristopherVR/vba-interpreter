@@ -1,11 +1,15 @@
 // The host object protocol: the one interface every object model (Excel, Word, PowerPoint, Visio,
 // and the runtime's own Collection) implements, and both executors call. Member names are
 // case-insensitive. Any member may answer synchronously or with a Promise (a host behind a Worker,
-// a dialog): executors `await` a member call when the result is a Promise, and the runtime's own
-// synchronous paths (operators reading a default member) raise error 51 if they meet one.
+// a dialog): executors `await` a member call when the result is a Promise. The runtime's own
+// synchronous paths (operators reading a default member, scalar.ts) never call a host marked
+// `async`, and abort with VbaAbort('internal') if a member answers with a Promise anyway; executors
+// resolve object operands with `resolveDefault` first when their host may be asynchronous.
 import { VbaRuntimeError } from './errors';
 import type { Ref } from './ref';
 import type { Value, VObj } from './value';
+
+export { resolveDefault } from './scalar';
 
 export type MaybePromise<T> = T | Promise<T>;
 
@@ -22,6 +26,11 @@ export interface EventSink {
 }
 
 export interface VbaObject {
+	/**
+	 * True when members may answer with a Promise. The runtime's synchronous paths refuse such an
+	 * object before calling it, so a member's side effects never run twice or half-way.
+	 */
+	readonly async?: boolean;
 	/** `TypeName(obj)`: the class name, e.g. "Range", "Collection". */
 	typeName(): string;
 	/**
@@ -46,30 +55,16 @@ export interface VbaObject {
 	identity?(): unknown;
 }
 
-/** Error 438 for a member an object does not have. */
-export function noMember(name: string): never {
-	throw new VbaRuntimeError(
-		438,
-		`Object doesn't support this property or method${name ? ` (${name})` : ''}`,
-	);
+/**
+ * Error 438 for a member an object does not have, with Office's description (which does not name
+ * the member). `member` is accepted for callers that have it.
+ */
+export function noMember(_member?: string): never {
+	throw new VbaRuntimeError(438);
 }
 
 /** The default member's value. Hosts without one raise 438 from `get('')`. */
 export const defaultValue = (o: VbaObject): MaybePromise<Value> => o.get('', []);
-
-/**
- * Resolves a value to its simple data value, awaiting an asynchronous default member. Executors use
- * it on object operands before calling an operator when their host may be asynchronous.
- */
-export async function resolveDefault(v: Value): Promise<Value> {
-	let current = v;
-	for (let depth = 0; current.vt === 9; depth++) {
-		if (current.v === null) throw new VbaRuntimeError(91);
-		if (depth > 16) throw new VbaRuntimeError(443);
-		current = await current.v.get('', []);
-	}
-	return current;
-}
 
 /** `a Is b` ([MS-VBAL] 5.6.9.7): both must be objects or Nothing, else error 424. */
 export function sameObject(a: Value, b: Value): boolean {

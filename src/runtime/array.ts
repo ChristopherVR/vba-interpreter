@@ -2,10 +2,11 @@
 // typed or Variant elements. Elements are stored column-major (the first index varies fastest),
 // which is the order `For Each` visits them in.
 import { letAs } from './coerce';
+import { copyValue, type CopySlots } from './copy';
+import { DEFAULT_ENV, type VbaEnv } from './env';
 import { VbaRuntimeError } from './errors';
-import { checkArraySize, DEFAULT_LIMITS, type VbaLimits } from './limits';
-import type { VbaLocale } from './locale';
-import { copyValue } from './copy';
+import { roundEven } from './fixed';
+import { checkArraySize } from './limits';
 import {
 	EMPTY,
 	EMPTY_STR,
@@ -66,8 +67,8 @@ export interface ArrayOptions {
 	readonly fixed?: boolean;
 	/** Builds a fresh element (UDT element types). Defaults to `defaultFor(elemVt)`. */
 	readonly init?: () => Value;
-	readonly limits?: VbaLimits;
-	readonly locale?: VbaLocale;
+	/** Regional settings for element coercion and the size limits. */
+	readonly env?: VbaEnv;
 }
 
 const int32 = (n: number): number => {
@@ -75,15 +76,17 @@ const int32 = (n: number): number => {
 	return n;
 };
 
-export class VbaArray {
+/** An index as VBA reads it: a fractional index rounds half to even (a(1.5) is a(2)). */
+const indexOf = (n: number): number => (Number.isInteger(n) ? n : roundEven(n));
+
+export class VbaArray implements CopySlots {
 	bounds: Bound[];
 	data: Value[];
 	/** Raised while `For Each` walks the array or a ByRef element is borrowed (error 10). */
 	locked = 0;
 	readonly fixed: boolean;
 	private readonly init: () => Value;
-	private readonly limits: VbaLimits;
-	private readonly locale: VbaLocale | undefined;
+	private readonly env: VbaEnv;
 
 	/** @param elemVt the element's declared type: a `VT.*` scalar, `VT.Variant`, `VT.Object` or `VT.UserDefinedType`. */
 	constructor(
@@ -92,8 +95,7 @@ export class VbaArray {
 		options: ArrayOptions = {},
 	) {
 		this.fixed = options.fixed ?? false;
-		this.limits = options.limits ?? DEFAULT_LIMITS;
-		this.locale = options.locale;
+		this.env = options.env ?? DEFAULT_ENV;
 		this.init = options.init ?? (() => defaultFor(elemVt));
 		this.bounds = [];
 		this.data = [];
@@ -116,7 +118,7 @@ export class VbaArray {
 			if (b.hi < b.lo) throw new VbaRuntimeError(9);
 			count *= b.hi - b.lo + 1;
 		}
-		checkArraySize(count, bounds.length, this.limits);
+		checkArraySize(count, bounds.length, this.env.limits);
 		this.bounds = bounds.map((b) => ({ lo: b.lo, hi: b.hi }));
 		this.data = Array.from({ length: count }, () => this.init());
 	}
@@ -128,7 +130,7 @@ export class VbaArray {
 		let stride = 1;
 		for (let i = 0; i < indices.length; i++) {
 			const b = this.bounds[i] as Bound;
-			const index = indices[i] as number;
+			const index = indexOf(indices[i] as number);
 			if (!(index >= b.lo && index <= b.hi)) throw new VbaRuntimeError(9);
 			offset += (index - b.lo) * stride;
 			stride *= b.hi - b.lo + 1;
@@ -140,15 +142,37 @@ export class VbaArray {
 		return this.data[this.offset(indices)] as Value;
 	}
 
-	/** Stores an element, Let-coerced to the element type (objects as-is in Object arrays). */
+	/**
+	 * Stores an element, Let-coerced to the element type (objects as-is in Object arrays; arrays
+	 * and UDTs copied, see copy.ts).
+	 */
 	set(indices: readonly number[], value: Value): void {
 		const offset = this.offset(indices);
 		this.data[offset] = this.coerce(value);
 	}
 
+	/** The storage offset of a one-dimensional index. */
+	private offset1(index: number): number {
+		const b = this.bounds[0];
+		const i = indexOf(index);
+		if (this.bounds.length !== 1 || !b || !(i >= b.lo && i <= b.hi)) throw new VbaRuntimeError(9);
+		return i - b.lo;
+	}
+
+	/** `get([index])` for a one-dimensional array, without the index tuple. */
+	get1(index: number): Value {
+		return this.data[this.offset1(index)] as Value;
+	}
+
+	/** `set([index], value)` for a one-dimensional array, without the index tuple. */
+	set1(index: number, value: Value): void {
+		const offset = this.offset1(index);
+		this.data[offset] = this.coerce(value);
+	}
+
 	private coerce(value: Value): Value {
 		const vt = this.elemVt;
-		if (vt === VT.Variant) return value;
+		if (vt === VT.Variant) return copyValue(value);
 		if (vt === VT.Object) {
 			if (value.vt !== 9) throw new VbaRuntimeError(424);
 			return value;
@@ -157,7 +181,7 @@ export class VbaArray {
 			if (value.vt !== 36) throw new VbaRuntimeError(13);
 			return copyValue(value);
 		}
-		return letAs(vt, value, this.locale);
+		return letAs(vt, value, this.env);
 	}
 
 	/** `LBound(a, dim)`: error 9 for an unallocated array or a bad dimension. */
@@ -173,8 +197,13 @@ export class VbaArray {
 		return b.hi;
 	}
 
-	/** `ReDim [Preserve]` ([MS-VBAL] 5.4.3.3). */
-	redim(bounds: readonly Bound[], preserve = false): void {
+	/**
+	 * `ReDim [Preserve]` ([MS-VBAL] 5.4.3.3). Preserve keeps the elements in storage order and may
+	 * change only the last dimension: its upper bound, and also its lower bound when the array is
+	 * held in a Variant (`inVariant`; Office allows `v = Array(1, 2, 3): ReDim Preserve v(-1 To 1)`
+	 * but raises 9 for a typed array, `Variant()` included).
+	 */
+	redim(bounds: readonly Bound[], preserve = false, inVariant = false): void {
 		if (this.fixed || this.locked > 0) throw new VbaRuntimeError(10);
 		if (!preserve || this.bounds.length === 0) {
 			this.allocate(bounds);
@@ -185,7 +214,9 @@ export class VbaArray {
 		for (let i = 0; i < rank; i++) {
 			const now = this.bounds[i] as Bound;
 			const next = bounds[i] as Bound;
-			if (next.lo !== now.lo || (i < rank - 1 && next.hi !== now.hi)) throw new VbaRuntimeError(9);
+			const last = i === rank - 1;
+			if ((next.lo !== now.lo && !(last && inVariant)) || (!last && next.hi !== now.hi))
+				throw new VbaRuntimeError(9);
 		}
 		const last = bounds[rank - 1] as Bound;
 		if (last.hi < last.lo) throw new VbaRuntimeError(9);
@@ -193,7 +224,7 @@ export class VbaArray {
 			this.data.length /
 			((this.bounds[rank - 1] as Bound).hi - (this.bounds[rank - 1] as Bound).lo + 1);
 		const count = sliceSize * (last.hi - last.lo + 1);
-		checkArraySize(count, rank, this.limits);
+		checkArraySize(count, rank, this.env.limits);
 		const kept = this.data.slice(0, Math.min(count, this.data.length));
 		while (kept.length < count) kept.push(this.init());
 		this.data = kept;
@@ -210,16 +241,25 @@ export class VbaArray {
 		}
 	}
 
-	/** A deep copy (array assignment copies; UDT and array elements are copied too). */
-	copy(): VbaArray {
-		const out = new VbaArray(this.elemVt, [], {
-			init: this.init,
-			limits: this.limits,
-			...(this.locale ? { locale: this.locale } : {}),
-		});
+	/**
+	 * A deep copy (UDT and array elements are copied too). The copy keeps the fixed size of a fixed
+	 * array unless `resizable` (what assigning to a resizable array variable makes).
+	 */
+	copy(resizable = false): VbaArray {
+		const out = (copyValue({ vt: 8192, v: this }) as { v: VbaArray }).v;
+		return resizable && out.fixed ? out.shallowCopy(false) : out;
+	}
+
+	/** A copy sharing the element values (copy.ts copies the nested ones). */
+	shallowCopy(fixed = this.fixed): VbaArray {
+		const out = new VbaArray(this.elemVt, [], { init: this.init, env: this.env, fixed });
 		out.bounds = this.bounds.map((b) => ({ ...b }));
-		out.data = this.data.map(copyValue);
+		out.data = this.data.slice();
 		return out;
+	}
+
+	get slots(): Value[] {
+		return this.data;
 	}
 
 	/** The elements in `For Each` order. */
@@ -229,13 +269,13 @@ export class VbaArray {
 }
 
 /** Builds a one-dimensional Variant array from values (the `Array` function, ParamArray). */
-export function arrayOf(values: readonly Value[], lo = 0, limits?: VbaLimits): VbaArray {
-	const a = new VbaArray(VT.Variant, [], limits ? { limits } : {});
+export function arrayOf(values: readonly Value[], lo = 0, env: VbaEnv = DEFAULT_ENV): VbaArray {
+	const a = new VbaArray(VT.Variant, [], { env });
 	if (values.length === 0) {
 		a.bounds = [{ lo, hi: lo - 1 }];
 		return a;
 	}
-	checkArraySize(values.length, 1, limits);
+	checkArraySize(values.length, 1, env.limits);
 	a.bounds = [{ lo, hi: lo + values.length - 1 }];
 	a.data = values.map(copyValue);
 	return a;
@@ -245,10 +285,10 @@ export function arrayOf(values: readonly Value[], lo = 0, limits?: VbaLimits): V
  * Let-assignment of a whole array to a resizable array variable ([MS-VBAL] 5.5.1.2.6-7): a copy
  * when the element types match, a String's bytes for a Byte array, else error 13.
  */
-export function assignArray(elemVt: number, v: Value, limits?: VbaLimits): VbaArray {
+export function assignArray(elemVt: number, v: Value, env: VbaEnv = DEFAULT_ENV): VbaArray {
 	if (v.vt === 8 && elemVt === VT.Byte) {
-		checkArraySize(v.v.length * 2, 1, limits);
-		const a = new VbaArray(VT.Byte, [], limits ? { limits } : {});
+		checkArraySize(v.v.length * 2, 1, env.limits);
+		const a = new VbaArray(VT.Byte, [], { env });
 		a.bounds = [{ lo: 0, hi: v.v.length * 2 - 1 }];
 		for (let i = 0; i < v.v.length; i++) {
 			const u = v.v.charCodeAt(i);
@@ -258,5 +298,5 @@ export function assignArray(elemVt: number, v: Value, limits?: VbaLimits): VbaAr
 	}
 	if (v.vt !== 8192) throw new VbaRuntimeError(13);
 	if (elemVt !== VT.Variant && v.v.elemVt !== elemVt) throw new VbaRuntimeError(13);
-	return v.v.copy();
+	return v.v.copy(true);
 }

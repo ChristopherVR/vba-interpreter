@@ -4,8 +4,11 @@ import { parseDate, windowYear } from './date-text';
 import { dateAdd, dateDiff, datePart } from './datetime-calc';
 import { date, dateS, dateSerial, now, time, timer, timeS, timeSerial, weekday } from './datetime';
 import { VbaRuntimeError } from './errors';
-import { createSession, DEFAULT_ENV } from './session';
-import { NULL, vDate, vDbl, vInt, vStr, type Value } from './value';
+import { DEFAULT_ENV, fixedUtcOffset } from './env';
+import { cDate } from './conversion';
+import { isDate } from './information';
+import { createSession } from './session';
+import { jsDateToSerial, NULL, vBool, vDate, vDbl, vInt, vStr, type Value } from './value';
 import { weekOfYear } from './week';
 
 const num = (v: Value): number => (v as { v: number }).v;
@@ -99,5 +102,20 @@ describe('weekOfYear', () => {
 	it("keeps Format's Monday quirk out of DatePart", () => {
 		expect(weekOfYear(partsToSerial(2019, 12, 30), 2, 2)).toBe(1);
 		expect(weekOfYear(partsToSerial(2019, 12, 30), 2, 2, true)).toBe(53);
+	});
+});
+
+describe('review regressions: injected clock and time zone', () => {
+	it('a date without a year takes the year of the session clock', () => {
+		const old = createSession({ clock: () => new Date(Date.UTC(1999, 5, 1)) });
+		expect(num(cDate(vStr('3/4'), old))).toBe(partsToSerial(1999, 3, 4));
+		expect(isDate(vStr('3/4'), old)).toEqual(vBool(true));
+	});
+
+	it('Now uses the injected UTC offset, not the machine time zone', () => {
+		const instant = new Date(Date.UTC(2024, 0, 1, 23, 30));
+		const tokyo = createSession({ clock: () => instant, utcOffset: fixedUtcOffset(9 * 60) });
+		expect(num(now(tokyo))).toBeCloseTo(partsToSerial(2024, 1, 2, 8, 30, 0), 9);
+		expect(jsDateToSerial(instant, 0)).toBeCloseTo(partsToSerial(2024, 1, 1, 23, 30, 0), 9);
 	});
 });

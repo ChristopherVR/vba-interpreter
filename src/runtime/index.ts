@@ -1,28 +1,42 @@
 // The VBA runtime: values, conversions, operators, errors and the standard library that both VBA
 // executors call (the tree-walking interpreter and the VBA-to-JavaScript compiler's generated
-// code). Everything is a plain function over plain value objects, with no hidden state: the
-// state a program shares (Err, Rnd, the clock, the host UI) lives in a `VbaSession` the executor
-// creates and passes in. Nothing here evaluates code.
+// code). Everything is a plain function over plain value objects, with no hidden state: what a
+// program shares (regional settings, limits, the clock and time zone, the Like cache, Err, Rnd,
+// the host UI) lives in a `VbaEnv` / `VbaSession` the executor creates and passes in. Nothing here
+// evaluates code.
 //
 // Calling convention:
 // - Values are `Value` objects (`value.ts`); build literals with `vInt`, `vStr`, ... and use the
 //   EMPTY, NULL, NOTHING, TRUE, FALSE and MISSING constants.
-// - Library functions take and return `Value`s. An omitted optional argument is `undefined` or
-//   `MISSING`. A function that reads regional settings or limits takes `env: VbaEnv` last; one that
-//   reads or changes session state takes the `VbaSession` first. `$` forms end in `S`
-//   (`left`/`leftS`), returning String and raising error 94 for Null.
-// - Operators take a `strict` flag (no operand declared Variant: overflow raises error 6) or a
-//   comparison `mode` (CMP_TEXT for Option Compare Text, CMP_TYPED when an operand is not a
-//   Variant).
+// - Every value operation that reads regional settings, limits or the clock (coercions, operators,
+//   library functions, containers) takes `env: VbaEnv` as its LAST, optional parameter. A session is
+//   an environment. A function that reads or changes session state (Rnd, MsgBox, Environ) takes
+//   the `VbaSession` FIRST. `$` forms end in `S` (`left`/`leftS`), returning String and raising
+//   error 94 for Null.
+// - Arithmetic and logical operators take `strict` (no operand declared Variant) before `env`.
+//   Relational operators take `compare` (BINARY_COMPARE or TEXT_COMPARE, the module's Option
+//   Compare) and `typed` (an operand is not a Variant); `like` takes `compare`. Library functions
+//   with a Compare argument take the module's Option Compare as a `CompareMode` right after it.
+// - Stores copy arrays and UDTs (Cell, refOf, VbaArray.set, Udt.set, Collection.Add); executors
+//   never call `copyValue` themselves (`copy.ts`).
 // - Host objects implement `VbaObject` (`host.ts`); any member may return a Promise, which
-//   executors await. Synchronous library paths that meet one raise error 51.
+//   executors await (`resolveDefault` for default members). Synchronous runtime paths never call a
+//   host marked `async` and abort with VbaAbort('internal') if a Promise reaches them.
 // - Errors are thrown as `VbaRuntimeError` (trappable by On Error) or `VbaAbort` (never trapped).
 export * from './value';
 export * from './errors';
 export * from './err-object';
 export * from './locale';
 export * from './limits';
+export * from './env';
 export * from './session';
+export * from './like-cache';
+export * from './scalar';
+export * from './text-case';
+export { collationKey, compareKeys, textKey, type CollationKey } from './text-collate';
+export { SearchText } from './text-search';
+export { vbaNumberOf, automationMessage } from './hresult';
+export { ansiChar, ansiCode, ansiRoundTrip } from './ansi';
 export {
 	CUR_MAX,
 	CUR_MIN,
@@ -36,7 +50,8 @@ export {
 	roundEven,
 	type Dec,
 } from './fixed';
-export { floatToStr, parseNum, parsedToNumber, type ParsedNum } from './numtext';
+export { floatToStr } from './numtext';
+export { parseNum, parsedToNumber, parsesAsDouble, type ParsedNum } from './numparse';
 export * from './date-serial';
 export * from './date-text';
 export * from './week';
@@ -54,6 +69,7 @@ export * from './logical';
 export * from './like';
 export * from './array';
 export * from './udt';
+export * from './udt-lset';
 export * from './ref';
 export * from './copy';
 export * from './host';

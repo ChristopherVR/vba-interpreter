@@ -4,8 +4,8 @@ import { scalar, toDate, toInt, toBool } from './coerce';
 import { dateParts, DATE_MAX, DATE_MIN, partsToSerial, splitSerial } from './date-serial';
 import { parseDate, windowYear } from './date-text';
 import { VbaRuntimeError } from './errors';
-import { DEFAULT_ENV, given, type VbaEnv, type VbaSession } from './session';
-import { jsDateToSerial, NULL, vDate, vInt, vSng, vStr, type Value } from './value';
+import { currentYear, DEFAULT_ENV, localNow, type LocalTime, type VbaEnv } from './env';
+import { NULL, vDate, vInt, vSng, vStr, type Value, given } from './value';
 import { weekdayOf } from './week';
 
 /**
@@ -16,7 +16,7 @@ export function dateArg(v: Value, env: VbaEnv = DEFAULT_ENV): number | undefined
 	v = scalar(v);
 	if (v.vt === 1) return undefined;
 	try {
-		return toDate(v, env.locale);
+		return toDate(v, env);
 	} catch (e) {
 		if (e instanceof VbaRuntimeError && e.number === 6) throw new VbaRuntimeError(13);
 		throw e;
@@ -44,7 +44,7 @@ export function dayOfWeekArg(
 	env: VbaEnv = DEFAULT_ENV,
 ): number {
 	if (!given(v)) return fallback;
-	const n = toInt(v, env.locale);
+	const n = toInt(v, env);
 	if (n < 0 || n > 7) throw new VbaRuntimeError(5);
 	return n;
 }
@@ -62,9 +62,9 @@ export function weekday(v: Value, firstDay?: Value, env: VbaEnv = DEFAULT_ENV): 
  * is in year 100, and a negative year counts back from 2000).
  */
 export function dateSerial(y: Value, m: Value, d: Value, env: VbaEnv = DEFAULT_ENV): Value {
-	const yy = toInt(y, env.locale);
-	const mm = toInt(m, env.locale);
-	const dd = toInt(d, env.locale);
+	const yy = toInt(y, env);
+	const mm = toInt(m, env);
+	const dd = toInt(d, env);
 	const carried = yy + Math.floor((mm - 1) / 12);
 	const month = ((((mm - 1) % 12) + 12) % 12) + 1;
 	const serial = partsToSerial(windowYear(carried), month, dd);
@@ -78,9 +78,9 @@ export function dateSerial(y: Value, m: Value, d: Value, env: VbaEnv = DEFAULT_E
  * counts forward).
  */
 export function timeSerial(h: Value, n: Value, s: Value, env: VbaEnv = DEFAULT_ENV): Value {
-	const hh = toInt(h, env.locale);
-	const nn = toInt(n, env.locale);
-	const ss = toInt(s, env.locale);
+	const hh = toInt(h, env);
+	const nn = toInt(n, env);
+	const ss = toInt(s, env);
 	const serial = (hh * 3600 + nn * 60 + ss) / 86_400;
 	if (serial < DATE_MIN || serial > DATE_MAX) throw new VbaRuntimeError(5);
 	return vDate(serial);
@@ -95,7 +95,7 @@ function textOrDate(v: Value, env: VbaEnv): number {
 	if (v.vt === 1) throw new VbaRuntimeError(94);
 	if (v.vt === 7) return v.v;
 	if (v.vt !== 8) throw new VbaRuntimeError(13);
-	const d = parseDate(v.v, env.locale);
+	const d = parseDate(v.v, env.locale, currentYear(env));
 	if (d === undefined) throw new VbaRuntimeError(13);
 	return d;
 }
@@ -115,57 +115,63 @@ export function weekdayName(
 	firstDay?: Value,
 	env: VbaEnv = DEFAULT_ENV,
 ): Value {
-	const n = toInt(weekdayNo, env.locale);
+	const n = toInt(weekdayNo, env);
 	if (n < 1 || n > 7) throw new VbaRuntimeError(5);
 	const first = dayOfWeekArg(firstDay, 0, env) || 1;
 	const index = (n - 1 + first - 1) % 7;
-	const short = given(abbreviate) && toBool(abbreviate, env.locale);
+	const short = given(abbreviate) && toBool(abbreviate, env);
 	return vStr((short ? env.locale.dayAbbr : env.locale.dayNames)[index] ?? '');
 }
 
 /** `MonthName(month, [abbreviate])`. */
 export function monthName(monthNo: Value, abbreviate?: Value, env: VbaEnv = DEFAULT_ENV): Value {
-	const n = toInt(monthNo, env.locale);
+	const n = toInt(monthNo, env);
 	if (n < 1 || n > 12) throw new VbaRuntimeError(5);
-	const short = given(abbreviate) && toBool(abbreviate, env.locale);
+	const short = given(abbreviate) && toBool(abbreviate, env);
 	return vStr((short ? env.locale.monthAbbr : env.locale.monthNames)[n - 1] ?? '');
 }
 
 // ---- The clock (session state) ----
 
-/** `Now`: the session clock's local date and time, to the second. */
-export function now(s: VbaSession): Value {
-	const c = s.clock();
-	return vDate(jsDateToSerial(c));
-}
+/** A local time as a Date serial, to the second. */
+const serialOf = (t: LocalTime): number =>
+	partsToSerial(t.year, t.month, t.day) + (t.hour * 3600 + t.minute * 60 + t.second) / 86_400;
+
+/** `Now`: the environment clock's local date and time, to the second. */
+export const now = (env: VbaEnv = DEFAULT_ENV): Value => vDate(serialOf(localNow(env)));
 
 /** `Date`: today. */
-export const date = (s: VbaSession): Value => vDate(splitSerial(jsDateToSerial(s.clock())).day);
+export function date(env: VbaEnv = DEFAULT_ENV): Value {
+	const t = localNow(env);
+	return vDate(partsToSerial(t.year, t.month, t.day));
+}
 
 /** `Time`: the time of day. */
-export const time = (s: VbaSession): Value =>
-	vDate(splitSerial(jsDateToSerial(s.clock())).seconds / 86_400);
+export function time(env: VbaEnv = DEFAULT_ENV): Value {
+	const t = localNow(env);
+	return vDate((t.hour * 3600 + t.minute * 60 + t.second) / 86_400);
+}
+
+/** Seconds since local midnight, to the hundredth: `Timer`, and the seed Randomize mixes in. */
+export function timerSeconds(env: VbaEnv = DEFAULT_ENV): number {
+	const t = localNow(env);
+	const ms = ((t.hour * 60 + t.minute) * 60 + t.second) * 1000 + t.millisecond;
+	return Math.fround(Math.floor(ms / 10) / 100);
+}
 
 /** `Timer`: seconds since midnight as a Single, with hundredths. */
-export function timer(s: VbaSession): Value {
-	const c = s.clock();
-	const ms =
-		((c.getHours() * 60 + c.getMinutes()) * 60 + c.getSeconds()) * 1000 + c.getMilliseconds();
-	return vSng(Math.floor(ms / 10) / 100);
-}
+export const timer = (env: VbaEnv = DEFAULT_ENV): Value => vSng(timerSeconds(env));
 
 const pad2 = (n: number): string => n.toString().padStart(2, '0');
 
 /** `Date$`: "mm-dd-yyyy". */
-export function dateS(s: VbaSession): Value {
-	const c = s.clock();
-	return vStr(
-		`${pad2(c.getMonth() + 1)}-${pad2(c.getDate())}-${c.getFullYear().toString().padStart(4, '0')}`,
-	);
+export function dateS(env: VbaEnv = DEFAULT_ENV): Value {
+	const t = localNow(env);
+	return vStr(`${pad2(t.month)}-${pad2(t.day)}-${t.year.toString().padStart(4, '0')}`);
 }
 
 /** `Time$`: "hh:mm:ss" (24-hour). */
-export function timeS(s: VbaSession): Value {
-	const c = s.clock();
-	return vStr(`${pad2(c.getHours())}:${pad2(c.getMinutes())}:${pad2(c.getSeconds())}`);
+export function timeS(env: VbaEnv = DEFAULT_ENV): Value {
+	const t = localNow(env);
+	return vStr(`${pad2(t.hour)}:${pad2(t.minute)}:${pad2(t.second)}`);
 }

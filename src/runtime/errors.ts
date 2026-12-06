@@ -129,7 +129,11 @@ export class VbaRuntimeError extends Error {
 export class VbaAbort extends Error {
 	override readonly name = 'VbaAbort';
 	constructor(
-		readonly reason: 'end' | 'limit' | 'cancel',
+		/**
+		 * `end` the End statement, `limit` a resource limit, `cancel` the host cancelled, `internal`
+		 * an executor contract was broken (an asynchronous host reached a synchronous path).
+		 */
+		readonly reason: 'end' | 'limit' | 'cancel' | 'internal',
 		message: string = reason,
 	) {
 		super(message);

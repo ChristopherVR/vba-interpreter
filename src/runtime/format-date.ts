@@ -4,6 +4,7 @@
 import { dateParts, serialDay, splitSerial } from './date-serial';
 import { ampmAt, isTtttt, lexSection, type FmtChar } from './format-tokens';
 import type { VbaLocale } from './locale';
+import { checkStringLength, type VbaLimits } from './limits';
 import { weekdayOf, weekOfYear } from './week';
 
 const pad = (n: number, width = 2): string => n.toString().padStart(width, '0');
@@ -79,6 +80,8 @@ export interface DateFormatOptions {
 	readonly firstWeek: number;
 	/** Keep "/" and ":" as written (regional patterns already hold their separators). */
 	readonly rawSep?: boolean;
+	/** Checked as the text grows, so a format repeating long tokens stops early (error 14). */
+	readonly limits?: VbaLimits;
 }
 
 /** Formats a serial date with one custom date section. */
@@ -96,6 +99,7 @@ export function renderDate(
 	for (const tok of toks) {
 		if (tok.k === 'lit') {
 			out += tok.s;
+			checkStringLength(out.length, opts.limits);
 			continue;
 		}
 		if (tok.k === 'sep') {
@@ -158,7 +162,9 @@ export function renderDate(
 		}
 		if (t[0] === 'h') afterHour = true;
 		else if ('dwmqyns'.includes(t[0] as string)) afterHour = false;
+		checkStringLength(out.length, opts.limits);
 	}
+	checkStringLength(out.length, opts.limits);
 	return out;
 }
 

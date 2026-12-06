@@ -23,10 +23,9 @@ import {
 } from './format-number';
 import { renderString } from './format-string';
 import { formatKind, lexSection, splitSections } from './format-tokens';
-import { checkStringLength, DEFAULT_LIMITS, type VbaLimits } from './limits';
-import type { VbaLocale } from './locale';
-import { DEFAULT_ENV, given, type VbaEnv } from './session';
-import { vStr, type Value } from './value';
+import { checkStringLength } from './limits';
+import { DEFAULT_ENV, type VbaEnv } from './env';
+import { vStr, type Value, given } from './value';
 
 /**
  * Formats a value with a format string: the pure core of Format, for executors that hold JS
@@ -37,13 +36,12 @@ export function formatValue(
 	fmt: string,
 	firstDay: number,
 	firstWeek: number,
-	loc: VbaLocale,
-	limits: VbaLimits = DEFAULT_LIMITS,
+	env: VbaEnv = DEFAULT_ENV,
 ): string {
 	const v = value.vt === 9 ? scalar(value) : value;
 	if (v.vt === 8192 || v.vt === 36) throw new VbaRuntimeError(13);
-	const out = formatScalar(v, fmt, firstDay, firstWeek, loc, limits);
-	checkStringLength(out.length, limits);
+	const out = formatScalar(v, fmt, firstDay, firstWeek, env);
+	checkStringLength(out.length, env.limits);
 	return out;
 }
 
@@ -52,59 +50,55 @@ function formatScalar(
 	fmt: string,
 	firstDay: number,
 	firstWeek: number,
-	loc: VbaLocale,
-	limits: VbaLimits,
+	env: VbaEnv,
 ): string {
+	const loc = env.locale;
 	const nothing = v.vt === 0 || v.vt === 1;
 	if (fmt === '') {
 		if (nothing) return '';
 		// Format pads the year to four digits where CStr does not ("0100-01-01" vs "100-01-02").
-		return v.vt === 7 ? dateToStr(v.v, loc, true) : toStr(v, loc);
+		return v.vt === 7 ? dateToStr(v.v, loc, true) : toStr(v, env);
 	}
 	const name = fmt.toLowerCase();
 	if (NUMBER_NAMES.has(name)) {
 		if (nothing) return '';
-		if (name === 'general number') return generalNumber(v, loc);
-		const e = exactOf(v, loc);
-		if (!e) return toStr(v, loc);
+		if (name === 'general number') return generalNumber(v, env);
+		const e = exactOf(v, env);
+		if (!e) return toStr(v, env);
 		const named = namedNumberFormat(name, loc);
 		if (Array.isArray(named)) return isZero(e) ? named[1] : named[0];
-		return formatNumberSections(v, splitSections(named as string), loc, limits);
+		return formatNumberSections(v, splitSections(named as string), env);
 	}
 	if (DATE_NAMES.has(name)) {
 		if (nothing) return '';
-		const serial = serialOf(v, loc);
-		return serial === undefined ? toStr(v, loc) : (namedDate(name, serial, loc) ?? '');
+		const serial = serialOf(v, env);
+		return serial === undefined ? toStr(v, env) : (namedDate(name, serial, loc) ?? '');
 	}
 	const sections = splitSections(fmt);
 	const lexed = sections.map(lexSection);
 	switch (formatKind(lexed)) {
 		case 'string': {
-			const text = nothing ? '' : toStr(v, loc);
+			const text = nothing ? '' : toStr(v, env);
 			const chars = text === '' && lexed.length > 1 ? lexed[1] : lexed[0];
-			return renderString(text, chars ?? []);
+			return renderString(text, chars ?? [], env.limits);
 		}
 		case 'date': {
 			if (nothing) return '';
-			const serial = serialOf(v, loc);
-			if (serial === undefined) return toStr(v, loc);
+			const serial = serialOf(v, env);
+			if (serial === undefined) return toStr(v, env);
 			const pick = (i: number): string | undefined => (sections[i] ? sections[i] : undefined);
 			const section =
 				(serial < 0 ? pick(1) : serial === 0 ? pick(2) : undefined) ?? sections[0] ?? '';
-			return renderDate(serial, section, loc, { firstDay, firstWeek });
+			return renderDate(serial, section, loc, { firstDay, firstWeek, limits: env.limits });
 		}
 		default:
-			return formatNumberSections(v, sections, loc, limits);
+			return formatNumberSections(v, sections, env);
 	}
 }
 
 /** Applies a custom number format's sections (positive; negative; zero; Null). */
-function formatNumberSections(
-	v: Value,
-	sections: readonly string[],
-	loc: VbaLocale,
-	limits: VbaLimits,
-): string {
+function formatNumberSections(v: Value, sections: readonly string[], env: VbaEnv): string {
+	const { locale: loc, limits } = env;
 	const secs: NumberSection[] = sections.slice(0, 4).map((s) => parseNumberSection(lexSection(s)));
 	const first = secs[0] as NumberSection;
 	if (v.vt === 0 || v.vt === 1) {
@@ -113,8 +107,8 @@ function formatNumberSections(
 			? renderNumber(nullSec, prepare(nullSec, { neg: false, m: 0n, s: 0 }), loc, limits)
 			: '';
 	}
-	const e = exactOf(v, loc);
-	if (!e) return toStr(v, loc);
+	const e = exactOf(v, env);
+	if (!e) return toStr(v, env);
 	const negative = e.neg && !isZero(e);
 	const negSec = secs[1] && !secs[1].empty ? secs[1] : undefined;
 	let sec = negative ? (negSec ?? first) : first;
@@ -132,9 +126,13 @@ function formatNumberSections(
 	return (sign ? '-' : '') + renderNumber(sec, prepared, loc, limits);
 }
 
-function weekArgs(firstDayOfWeek?: Value, firstWeekOfYear?: Value): [number, number] {
-	const day = given(firstDayOfWeek) ? toInt(firstDayOfWeek) : 1;
-	const week = given(firstWeekOfYear) ? toInt(firstWeekOfYear) : 1;
+function weekArgs(
+	firstDayOfWeek: Value | undefined,
+	firstWeekOfYear: Value | undefined,
+	env: VbaEnv,
+): [number, number] {
+	const day = given(firstDayOfWeek) ? toInt(firstDayOfWeek, env) : 1;
+	const week = given(firstWeekOfYear) ? toInt(firstWeekOfYear, env) : 1;
 	if (day < 0 || day > 7 || week < 0 || week > 3) throw new VbaRuntimeError(5);
 	return [day, week];
 }
@@ -146,9 +144,10 @@ function run(
 	w: Value | undefined,
 	env: VbaEnv,
 ): Value {
-	const [firstDay, firstWeek] = weekArgs(d, w);
-	const f = given(fmt) ? (fmt.vt === 1 || fmt.vt === 0 ? '' : toStr(fmt, env.locale)) : '';
-	return vStr(formatValue(expr, f, firstDay, firstWeek, env.locale, env.limits));
+	const [firstDay, firstWeek] = weekArgs(d, w, env);
+	// An Empty format is no format; a Null one raises 94 (Format(5, Null)).
+	const f = given(fmt) && fmt.vt !== 0 ? toStr(fmt, env) : '';
+	return vStr(formatValue(expr, f, firstDay, firstWeek, env));
 }
 
 /** `Format(expr, [format], [firstdayofweek], [firstweekofyear])`: a Variant String. */

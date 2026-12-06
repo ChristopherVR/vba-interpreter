@@ -3,6 +3,7 @@
 import { toStr } from '../coerce';
 import { VbaRuntimeError } from '../errors';
 import { typeNameOf } from '../information';
+import { makeEnv } from '../env';
 import { makeLocale } from '../locale';
 import type { Value } from '../value';
 
@@ -29,6 +30,31 @@ export const CAPTURE_LOCALE = makeLocale({
 	dateOrder: 'ymd',
 	dateSep: '-',
 });
+
+/** An environment with the capture locale (no Like cache, the machine clock). */
+export const CAPTURE_ENV = makeEnv({ locale: CAPTURE_LOCALE });
+
+/**
+ * A VBA expression for a JavaScript string: printable ASCII in quotes, every other code unit as
+ * ChrW(n), joined with &. Probes over non-ASCII text use it so the module stays ASCII.
+ */
+export function vbaText(s: string): string {
+	if (s === '') return '""';
+	const parts: string[] = [];
+	let run = '';
+	for (let i = 0; i < s.length; i++) {
+		const c = s.charCodeAt(i);
+		if (c >= 0x20 && c < 0x7f) {
+			run += c === 0x22 ? '""' : s[i];
+			continue;
+		}
+		if (run) parts.push(`"${run}"`);
+		run = '';
+		parts.push(`ChrW(${c})`);
+	}
+	if (run) parts.push(`"${run}"`);
+	return parts.join(' & ');
+}
 
 /** The answer as capture-excel.ps1's `R` function writes it. */
 export function repr(run: () => Value): string {
@@ -59,7 +85,7 @@ function reprValue(v: Value): string {
 		}
 	}
 	try {
-		return `${t}|${toStr(v, CAPTURE_LOCALE)}`;
+		return `${t}|${toStr(v, CAPTURE_ENV)}`;
 	} catch (e) {
 		if (e instanceof VbaRuntimeError) return `${t}|ERR:${e.number}`;
 		throw e;
