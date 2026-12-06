@@ -1,0 +1,18 @@
+{
+    "output":  [
+                   "3 20 40 50",
+                   "duplicate key 457 This key is already associated with an element of this collection",
+                   "index 0 9 Subscript out of range",
+                   "index 10 9",
+                   "missing key 5 Invalid procedure call or argument",
+                   "remove missing 5",
+                   "remove bad index 9",
+                   "numeric key 13",
+                   "assign item 424",
+                   "empty 5 0",
+                   "empty key 0 4"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

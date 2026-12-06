@@ -1,0 +1,13 @@
+{
+    "output":  [
+                   "circle 3.1416 CCircle",
+                   "rect 6 CRect",
+                   "9.1416",
+                   "class\u0027s own members 1 2x3",
+                   "scaled through interface 4 6 24",
+                   "interface member late bound on class 438"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

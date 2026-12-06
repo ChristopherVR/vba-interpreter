@@ -1,0 +1,13 @@
+{
+    "output":  [
+                   "3 3 32 21",
+                   "11,|21,22,|31,32,33,|",
+                   "nested object shared 2 99",
+                   "3 2",
+                   "array item copied out 1",
+                   "value stored by copy 5"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

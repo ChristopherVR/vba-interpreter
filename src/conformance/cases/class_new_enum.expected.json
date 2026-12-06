@@ -1,0 +1,9 @@
+{
+    "output":  [
+                   "red;green;blue; 3",
+                   "red green"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

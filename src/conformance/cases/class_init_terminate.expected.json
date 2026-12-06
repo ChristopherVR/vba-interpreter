@@ -1,0 +1,29 @@
+{
+    "output":  [
+                   "creating a",
+                   "  init",
+                   "second reference",
+                   "a cleared, b still holds it",
+                   "  terminate a",
+                   "reassigning",
+                   "  init",
+                   "  init",
+                   "  terminate first",
+                   "calling LocalScope",
+                   "  init",
+                   "leaving LocalScope",
+                   "  terminate local",
+                   "temporary object",
+                   "  init",
+                   "temp",
+                   "  terminate temp",
+                   "collection holding one",
+                   "  init",
+                   "  terminate in collection",
+                   "end of Main",
+                   "  terminate second"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

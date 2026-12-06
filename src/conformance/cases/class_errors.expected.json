@@ -1,0 +1,17 @@
+{
+    "output":  [
+                   "withdraw 1001 CAccount.Withdraw Insufficient funds 100",
+                   "transfer 1001 Insufficient funds 100",
+                   "method on Nothing 91",
+                   "late-bound missing method 438",
+                   "100",
+                   "assign read-only property 451",
+                   "handled inside False 100"
+               ],
+    "result":  null,
+    "error":  {
+                  "number":  -2147220503,
+                  "description":  "Insufficient funds"
+              },
+    "ended":  false
+}

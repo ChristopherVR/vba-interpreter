@@ -1,0 +1,14 @@
+{
+    "output":  [
+                   "Ann 30 True",
+                   "age -4 380 CPerson Invalid age -4 30",
+                   "empty name -2147221503 Name is required Ann",
+                   "tags 2 True",
+                   "read-only property",
+                   "A.",
+                   "handler 380 Invalid age 200"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

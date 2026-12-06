@@ -1,0 +1,13 @@
+{
+    "output":  [
+                   "first apple after apple banana cherry last",
+                   "6 first banana apple last",
+                   "cherry banana",
+                   "cherry",
+                   "Integer:42",
+                   "ten apple"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}
