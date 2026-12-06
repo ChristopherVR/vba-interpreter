@@ -18,10 +18,14 @@ const withAudit =
 		};
 		const wrapped: VbaProgram = {
 			diagnostics: program.diagnostics,
+			get isRunning() {
+				return program.isRunning;
+			},
 			procedures: () => program.procedures(),
 			run: (name, args) => audited(`run ${name}`, () => program.run(name, args)),
 			fireEvent: (object, event, args) =>
 				audited(`event ${object}.${event}`, () => program.fireEvent(object, event, args)),
+			reset: () => program.reset(),
 			dispose: () => program.dispose(),
 		};
 		return wrapped;

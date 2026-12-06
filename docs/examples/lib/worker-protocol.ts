@@ -1,7 +1,12 @@
 // The message protocol of a VBA Worker: the page sends the project and the macro to run, the
 // Worker answers with each Debug.Print line and then the outcome. Only plain data crosses the
 // boundary: values are sent as text, never as objects.
-import { createInterpreter, type VbaExecLimits, type VbaSourceModule } from 'vba-interpreter';
+import {
+	createInterpreter,
+	type VbaExecLimits,
+	type VbaRunStatus,
+	type VbaSourceModule,
+} from 'vba-interpreter';
 import { toStr } from 'vba-interpreter/runtime';
 
 export interface RunRequest {
@@ -14,10 +19,10 @@ export type WorkerMessage =
 	| { readonly type: 'print'; readonly line: string }
 	| {
 			readonly type: 'done';
-			readonly ok: boolean;
+			readonly status: VbaRunStatus;
 			readonly value?: string;
 			readonly error?: string;
-			readonly aborted?: string;
+			readonly message?: string;
 	  };
 
 /** Runs one request inside the Worker, posting messages back to the page. */
@@ -34,10 +39,10 @@ export async function handleRunRequest(
 		const r = await program.run(request.macro);
 		post({
 			type: 'done',
-			ok: r.ok,
+			status: r.status,
 			...(r.value && r.value.vt !== 9 ? { value: toStr(r.value) } : {}),
 			...(r.error ? { error: `${r.error.number}: ${r.error.description}` } : {}),
-			...(r.aborted ? { aborted: r.aborted } : {}),
+			...(r.message ? { message: r.message } : {}),
 		});
 	} finally {
 		program.dispose();

@@ -21,7 +21,7 @@ const program = createInterpreter({ modules: [module1] });
 
 // An unhandled run-time error ends the run with its number, text and location.
 const divide = await program.run('Divide');
-console.log(divide.ok, divide.error);
+console.log(divide.status, divide.error);
 
 // Errors handled with On Error never leave the program.
 const safe = await program.run('Safe');
@@ -30,8 +30,8 @@ console.log(safe.ok, safe.value);
 // Unknown procedure names fail without running anything.
 console.log((await program.run('Missing')).error);
 
-// Compile errors are reported up front, in the VBA editor's wording, and a program with
-// compile errors does not run.
+// Compile errors are reported up front, in the VBA editor's wording. A procedure whose module
+// (or a module it calls) has one cannot run, as in VBA; the rest of the project still runs.
 const broken = createInterpreter({
 	modules: [
 		module1,
@@ -39,4 +39,7 @@ const broken = createInterpreter({
 	],
 });
 for (const d of broken.diagnostics) console.log(d.severity, d.module, d.span.start.line, d.message);
-console.log((await broken.run('Divide')).error);
+for (const p of broken.procedures()) console.log(`${p.module}.${p.name} canRun=${p.canRun}`);
+const oops = await broken.run('Oops');
+console.log(oops.status, oops.error?.description);
+console.log((await broken.run('Safe')).status);

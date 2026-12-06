@@ -12,9 +12,6 @@ const source = [
 	'    Dim s As String: s = "x"',
 	'    Do: s = s & s: Loop',
 	'End Sub',
-	'Sub Polite()',
-	'    Do: DoEvents: Loop',
-	'End Sub',
 	'Sub Trapped()',
 	'    On Error Resume Next',
 	'    Do: Loop',
@@ -22,7 +19,7 @@ const source = [
 ].join('\r\n');
 
 const summary = (r: VbaRunResult) =>
-	`ok=${r.ok} aborted=${r.aborted ?? '-'} error=${r.error?.number}: ${r.error?.description}`;
+	`${r.status}: ${r.message ?? `error ${r.error?.number}, ${r.error?.description}`}`;
 
 // The defaults, which every run gets unless it overrides them.
 for (const [name, value] of Object.entries(DEFAULT_EXEC_LIMITS)) console.log(`${name}: ${value}`);
@@ -48,13 +45,24 @@ const timed = createInterpreter({
 });
 console.log(summary(await timed.run('Forever')));
 
-// Cancellation: abort the signal (a Stop button). The run sees it when it next waits for the
-// host (DoEvents, an asynchronous member); a loop that never waits runs on the caller's thread
-// until a limit stops it, so run untrusted code in a Worker you can terminate.
+// Cancellation: abort the signal (a Stop button). A loop that never waits still yields to the
+// event loop every yieldMillis (default 100), so the timer below gets to run and the macro stops.
 const controller = new AbortController();
 const cancellable = createInterpreter({
 	modules: [{ name: 'Module1', kind: 'standard', source }],
 	signal: controller.signal,
+	yieldMillis: 10,
 });
 setTimeout(() => controller.abort(), 20);
-console.log(summary(await cancellable.run('Polite')));
+console.log(summary(await cancellable.run('Forever')));
+
+// isCancelled is read synchronously, so a controller on another thread can stop a macro without
+// waiting for a yield (here a flag in shared memory, as a page would set it for a Worker).
+const flags = new Int32Array(new SharedArrayBuffer(4));
+const stoppable = createInterpreter({
+	modules: [{ name: 'Module1', kind: 'standard', source }],
+	isCancelled: () => Atomics.load(flags, 0) !== 0,
+	yieldMillis: 0,
+});
+Atomics.store(flags, 0, 1);
+console.log(summary(await stoppable.run('Forever')));

@@ -1,4 +1,4 @@
 1 2 3
-true stop 4
-true end 1
-{"number":51,"description":"The program was disposed"}
+stop 4
+end 1
+{"number":51,"description":"The program was disposed","stack":[]}

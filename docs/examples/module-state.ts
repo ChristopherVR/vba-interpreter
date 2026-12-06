@@ -34,11 +34,11 @@ console.log(await bump(), await bump(), await bump());
 
 // `Stop` halts the run (there is no debugger to break into); state is kept.
 const paused = await program.run('Pause');
-console.log(paused.ok, paused.aborted, await bump());
+console.log(paused.status, await bump());
 
 // `End` stops the program and resets every module variable.
 const ended = await program.run('Finish');
-console.log(ended.ok, ended.aborted, await bump());
+console.log(ended.status, await bump());
 
 // After dispose, every call fails with error 51.
 program.dispose();

@@ -12,7 +12,7 @@ export function runInWorker(
 	return new Promise((resolve) => {
 		const timer = setTimeout(() => {
 			worker.terminate();
-			resolve({ type: 'done', ok: false, aborted: 'limit', error: 'The Worker was terminated' });
+			resolve({ type: 'done', status: 'limit', message: 'The Worker was terminated' });
 		}, budgetMillis);
 		worker.onmessage = (event: MessageEvent<WorkerMessage>) => {
 			const message = event.data;
