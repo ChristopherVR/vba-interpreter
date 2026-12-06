@@ -28,7 +28,7 @@ path from source to execution and where to add a statement or library function a
 - Unsupported behaviour raises the VBA runtime error a user would recognise, never a silent no-op.
 - TypeScript strict (`exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`), extensionless
   relative imports, tests next to the code, modules under ~300 lines, no em-dashes (U+2014).
-- Each public subpath is an entry in `tsdown.config.ts` and `package.json` `exports`; the package
+- Each public subpath is an entry in `tsdown.config.mjs` and `package.json` `exports`; the package
   smoke test imports every one.
 
 ## Commands

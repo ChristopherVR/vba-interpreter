@@ -1,7 +1,7 @@
 // Packs the package, installs the tarball into a clean folder and imports every public subpath,
 // so a missing file or a broken export map fails here instead of for a user.
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
@@ -11,6 +11,14 @@ const pkg = JSON.parse(await readFile(new URL('package.json', root), 'utf8'));
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 const run = (args, cwd) =>
 	execFileSync(npm, args, { cwd, encoding: 'utf8', shell: process.platform === 'win32' });
+
+// The pack below skips lifecycle scripts, so it ships whatever `bun run build` last wrote.
+for (const [subpath, entry] of Object.entries(pkg.exports)) {
+	if (typeof entry === 'string') continue;
+	await access(new URL(entry.import, root)).catch(() => {
+		throw new Error(`${subpath}: ${entry.import} is missing; run \`bun run build\` first.`);
+	});
+}
 
 const work = await mkdtemp(join(tmpdir(), 'vba-interpreter-smoke-'));
 try {
