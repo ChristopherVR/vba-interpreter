@@ -15,7 +15,11 @@ import {
 	tempName,
 } from './fso-paths';
 
-async function run(lines: string[], platform?: ReturnType<typeof browserPlatform>) {
+async function run(
+	lines: string[],
+	platform?: ReturnType<typeof browserPlatform>,
+	limits: { maxStringLength?: number } = {},
+) {
 	const out: string[] = [];
 	const p = createInterpreter({
 		modules: [
@@ -32,6 +36,7 @@ async function run(lines: string[], platform?: ReturnType<typeof browserPlatform
 			},
 		],
 		session: { debug: { print: (l) => out.push(l) }, ...(platform ? { platform } : {}) },
+		limits,
 	});
 	const result = await p.run('Main');
 	return { result, out };
@@ -108,5 +113,23 @@ describe('TextStream', () => {
 		const files = new MemoryFileSystem();
 		await run(['  fso.CreateTextFile("open.txt").Write "kept"'], browserPlatform({ files }));
 		expect(files.readText('open.txt')).toBe('kept');
+	});
+
+	it('reads no more than the string limit allows (error 14)', async () => {
+		const files = new MemoryFileSystem({ files: { 'big.txt': 'x'.repeat(5000) } });
+		const reads = ['ReadAll', 'ReadLine', 'Read(5000)', 'Read(10)'];
+		const { out } = await run(
+			[
+				'  On Error Resume Next',
+				'  Dim s As String',
+				...reads.map(
+					(r) =>
+						`  Err.Clear: s = "": s = fso.OpenTextFile("big.txt").${r}: Debug.Print Err.Number; Len(s)`,
+				),
+			],
+			browserPlatform({ files }),
+			{ maxStringLength: 1000 },
+		);
+		expect(out).toEqual([' 14  0 ', ' 14  0 ', ' 14  0 ', ' 0  10 ']);
 	});
 });

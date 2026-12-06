@@ -53,6 +53,7 @@ function reader(st: StreamState): OpenFile {
 function take(st: StreamState, n: number): string {
 	reader(st);
 	if (st.at >= st.text.length) throw new VbaRuntimeError(62);
+	checkStringLength(Math.min(n, st.text.length - st.at), st.session.limits);
 	const out = st.text.slice(st.at, st.at + n);
 	st.at += out.length;
 	advance(st, out);
@@ -65,6 +66,7 @@ function takeLine(st: StreamState): string {
 	if (st.at >= st.text.length) throw new VbaRuntimeError(62);
 	let end = st.text.indexOf('\n', st.at);
 	if (end < 0) end = st.text.length;
+	checkStringLength(end - st.at, st.session.limits);
 	const line = st.text.slice(st.at, end);
 	advance(st, st.text.slice(st.at, Math.min(end + 1, st.text.length)));
 	st.at = Math.min(end + 1, st.text.length);
