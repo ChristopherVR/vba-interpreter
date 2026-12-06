@@ -1,6 +1,6 @@
 // Concatenation ([MS-VBAL] 5.6.9.4) and the String a Byte() array spells.
 import { scalar, toStr } from './coerce';
-import { DEFAULT_ENV, type VbaEnv } from './env';
+import { DEFAULT_ENV, chargeWork, type VbaEnv } from './env';
 import { VbaRuntimeError } from './errors';
 import { checkStringLength } from './limits';
 import { NULL, vStr, type Value } from './value';
@@ -17,6 +17,7 @@ export function cat(a: Value, b: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	const x = catPart(a, env);
 	const y = catPart(b, env);
 	checkStringLength(x.length + y.length, env.limits);
+	chargeWork(env, x.length + y.length);
 	return vStr(x + y);
 }
 

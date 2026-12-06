@@ -8,7 +8,7 @@
 //   as its LAST, optional parameter (a session is an environment);
 // - a function that reads or changes session state (Rnd, Now, MsgBox, Environ) takes the session
 //   as its FIRST parameter.
-import { DEFAULT_ENV, machineUtcOffset, type VbaEnv } from './env';
+import { DEFAULT_ENV, machineUtcOffset, type VbaEnv, type WorkMeter } from './env';
 import { ErrObject } from './err-object';
 import type { MaybePromise } from './host';
 import { LikePatternCache } from './like-cache';
@@ -63,6 +63,8 @@ export interface SessionOptions {
 	/** Minutes east of UTC at an instant (default: the machine's time zone). */
 	readonly utcOffset?: (instant: Date) => number;
 	readonly projectName?: string;
+	/** Receives the work of big operations (an executor's time limit). */
+	readonly meter?: WorkMeter;
 }
 
 export function createSession(options: SessionOptions = {}): VbaSession {
@@ -73,6 +75,7 @@ export function createSession(options: SessionOptions = {}): VbaSession {
 		clock: options.clock ?? DEFAULT_ENV.clock,
 		utcOffset: options.utcOffset ?? machineUtcOffset,
 		likeCache: new LikePatternCache(),
+		meter: options.meter,
 		err: new ErrObject(projectName),
 		rnd: { seed: RND_INITIAL_SEED, last: RND_INITIAL_SEED / 0x1000000 },
 		ui: options.ui,

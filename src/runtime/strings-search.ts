@@ -6,7 +6,7 @@ import { VbaArray } from './array';
 import { scalar, toBool, toLng, toStr } from './coerce';
 import { strCompare } from './compare';
 import { compareArg, type CompareMode } from './compare-mode';
-import { DEFAULT_ENV, type VbaEnv } from './env';
+import { DEFAULT_ENV, chargeWork, type VbaEnv } from './env';
 import { VbaRuntimeError } from './errors';
 import { checkArraySize, checkStringLength } from './limits';
 import { SearchText } from './text-search';
@@ -52,6 +52,7 @@ export function inStr(
 	const a = strOrNull(s1, env);
 	const b = strOrNull(s2, env);
 	if (a === undefined || b === undefined) return NULL;
+	chargeWork(env, a.length);
 	if (a === '') return vLng(0);
 	if (b === '') return vLng(from);
 	if (from > a.length) return vLng(0);
@@ -76,6 +77,7 @@ export function inStrRev(
 	const a = strOrNull(s1, env);
 	const b = strOrNull(s2, env);
 	if (a === undefined || b === undefined) return NULL;
+	chargeWork(env, a.length);
 	if (from === -1) from = a.length;
 	if (from > a.length) return vLng(0);
 	if (b === '') return vLng(from);
@@ -94,6 +96,7 @@ export function strComp(
 	const a = strOrNull(s1, env);
 	const b = strOrNull(s2, env);
 	if (a === undefined || b === undefined) return NULL;
+	chargeWork(env, a.length);
 	return vInt(strCompare(a, b, mode));
 }
 
@@ -114,6 +117,7 @@ export function replace(
 ): Value {
 	const mode = compareArg(compare, optionCompare, env);
 	const s = strOrNull(expression, env) ?? nullUse();
+	chargeWork(env, s.length);
 	const f = strOrNull(find, env) ?? nullUse();
 	const r = strOrNull(replacement, env) ?? nullUse();
 	const from = given(start) ? toLng(scalar(start), env) : 1;
@@ -160,6 +164,7 @@ export function split(
 ): Value {
 	const mode = compareArg(compare, optionCompare, env);
 	const s = strOrNull(expression, env) ?? nullUse();
+	chargeWork(env, s.length);
 	const d = given(delimiter) ? (strOrNull(delimiter, env) ?? nullUse()) : ' ';
 	const max = given(limit) ? toLng(scalar(limit), env) : -1;
 	if (max < -1) invalid();
@@ -196,6 +201,7 @@ export function join(source: Value, delimiter?: Value, env: VbaEnv = DEFAULT_ENV
 	let out = '';
 	a.values().forEach((item, i) => {
 		const s = strOrNull(item, env) ?? nullUse();
+		chargeWork(env, s.length);
 		out += (i > 0 ? d : '') + s;
 		checkStringLength(out.length, env.limits);
 	});
@@ -216,6 +222,10 @@ export function filter(
 	const m = SearchText.of(strOrNull(match, env) ?? nullUse(), mode);
 	const keep = given(include) ? toBool(scalar(include), env) : true;
 	const items = a.values().map((item) => strOrNull(item, env) ?? nullUse());
+	chargeWork(
+		env,
+		items.reduce((n, s) => n + s.length, 0),
+	);
 	return stringArray(
 		items.filter((s) => SearchText.of(s, mode).includes(m) === keep),
 		env,

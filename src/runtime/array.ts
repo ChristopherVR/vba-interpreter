@@ -3,7 +3,7 @@
 // which is the order `For Each` visits them in.
 import { letAs } from './coerce';
 import { copyValue, type CopySlots } from './copy';
-import { DEFAULT_ENV, type VbaEnv } from './env';
+import { DEFAULT_ENV, chargeWork, type VbaEnv } from './env';
 import { VbaRuntimeError } from './errors';
 import { roundEven } from './fixed';
 import { checkArraySize } from './limits';
@@ -119,6 +119,7 @@ export class VbaArray implements CopySlots {
 			count *= b.hi - b.lo + 1;
 		}
 		checkArraySize(count, bounds.length, this.env.limits);
+		chargeWork(this.env, count);
 		this.bounds = bounds.map((b) => ({ lo: b.lo, hi: b.hi }));
 		this.data = Array.from({ length: count }, () => this.init());
 	}
@@ -225,6 +226,7 @@ export class VbaArray implements CopySlots {
 			((this.bounds[rank - 1] as Bound).hi - (this.bounds[rank - 1] as Bound).lo + 1);
 		const count = sliceSize * (last.hi - last.lo + 1);
 		checkArraySize(count, rank, this.env.limits);
+		chargeWork(this.env, count);
 		const kept = this.data.slice(0, Math.min(count, this.data.length));
 		while (kept.length < count) kept.push(this.init());
 		this.data = kept;
@@ -252,6 +254,7 @@ export class VbaArray implements CopySlots {
 
 	/** A copy sharing the element values (copy.ts copies the nested ones). */
 	shallowCopy(fixed = this.fixed): VbaArray {
+		chargeWork(this.env, this.data.length);
 		const out = new VbaArray(this.elemVt, [], { init: this.init, env: this.env, fixed });
 		out.bounds = this.bounds.map((b) => ({ ...b }));
 		out.data = this.data.slice();
