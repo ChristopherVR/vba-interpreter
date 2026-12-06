@@ -41,6 +41,10 @@
 			"types": "./dist/runtime/index.d.ts",
 			"import": "./dist/runtime/index.js"
 		},
+		"./semantic": {
+			"types": "./dist/semantic/index.d.ts",
+			"import": "./dist/semantic/index.js"
+		},
 		"./exec": {
 			"types": "./dist/exec/index.d.ts",
 			"import": "./dist/exec/index.js"
@@ -54,6 +58,7 @@
 	"scripts": {
 		"build": "node scripts/clean.mjs && tsdown",
 		"typecheck": "tsc -p tsconfig.json --noEmit",
+		"check:layers": "node scripts/check-layers.mjs",
 		"test": "vitest run",
 		"test:package": "node scripts/package-smoke.mjs",
 		"fmt": "oxfmt src scripts",

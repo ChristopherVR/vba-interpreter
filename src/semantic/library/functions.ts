@@ -1,0 +1,238 @@
+// VBA's library functions ([MS-VBAL] 6.1.2): name, runtime export, calling convention and
+// parameters. The parameter names are the documented ones, so named arguments bind.
+import { fn, twin, type LibraryFunction } from './entry';
+
+const NUM_FORMAT =
+	'Expression NumDigitsAfterDecimal IncludeLeadingDigit UseParensForNegativeNumbers GroupDigits';
+
+const STRINGS: LibraryFunction[] = [
+	fn('Asc', 'asc', 'env', 'String', { returns: 'Integer' }),
+	fn('AscB', 'ascB', 'env', 'String', { returns: 'Integer' }),
+	fn('AscW', 'ascW', 'env', 'String', { returns: 'Integer' }),
+	...twin('Chr', 'chr', 'chr', 'env', 'CharCode'),
+	...twin('ChrB', 'chrB', 'chrB', 'env', 'CharCode'),
+	...twin('ChrW', 'chrW', 'chrW', 'env', 'CharCode'),
+	...twin(
+		'Format',
+		'format',
+		'formatS',
+		'env',
+		'Expression Format FirstDayOfWeek FirstWeekOfYear',
+		{
+			required: 1,
+		},
+	),
+	fn('FormatCurrency', 'formatCurrency', 'env', NUM_FORMAT, { required: 1 }),
+	fn('FormatNumber', 'formatNumber', 'env', NUM_FORMAT, { required: 1 }),
+	fn('FormatPercent', 'formatPercent', 'env', NUM_FORMAT, { required: 1 }),
+	fn('FormatDateTime', 'formatDateTime', 'env', 'Expression NamedFormat', { required: 1 }),
+	fn('InStr', 'inStr', 'compare', 'Start String1 String2 Compare', {
+		required: 2,
+		leadingOptional: true,
+	}),
+	fn('InStrB', 'inStrB', 'compare', 'Start String1 String2 Compare', {
+		required: 2,
+		leadingOptional: true,
+	}),
+	fn('InStrRev', 'inStrRev', 'compare', 'StringCheck StringMatch Start Compare', { required: 2 }),
+	fn('Join', 'join', 'env', 'SourceArray Delimiter', { required: 1 }),
+	...twin('LCase', 'lCase', 'lCaseS', 'env', 'String'),
+	...twin('UCase', 'uCase', 'uCaseS', 'env', 'String'),
+	...twin('Left', 'left', 'leftS', 'env', 'String Length'),
+	...twin('LeftB', 'leftB', 'leftB', 'env', 'String Length'),
+	...twin('Right', 'right', 'rightS', 'env', 'String Length'),
+	...twin('RightB', 'rightB', 'rightB', 'env', 'String Length'),
+	...twin('Mid', 'mid', 'midS', 'env', 'String Start Length', { required: 2 }),
+	...twin('MidB', 'midB', 'midB', 'env', 'String Start Length', { required: 2 }),
+	fn('Len', 'len', 'env', 'Expression'),
+	fn('LenB', 'lenB', 'env', 'Expression'),
+	...twin('LTrim', 'lTrim', 'lTrimS', 'env', 'String'),
+	...twin('RTrim', 'rTrim', 'rTrimS', 'env', 'String'),
+	...twin('Trim', 'trim', 'trimS', 'env', 'String'),
+	fn('Replace', 'replace', 'compare', 'Expression Find Replace Start Count Compare', {
+		required: 3,
+		returns: 'String',
+	}),
+	...twin('Space', 'space', 'space', 'env', 'Number'),
+	fn('Split', 'split', 'compare', 'Expression Delimiter Limit Compare', { required: 1 }),
+	fn('StrComp', 'strComp', 'compare', 'String1 String2 Compare', { required: 2 }),
+	fn('StrConv', 'strConv', 'env', 'String Conversion'),
+	...twin('String', 'string', 'stringS', 'env', 'Number Character'),
+	fn('StrReverse', 'strReverse', 'env', 'Expression', { returns: 'String' }),
+	fn('Filter', 'filter', 'compare', 'SourceArray Match Include Compare', { required: 2 }),
+	...twin('Str', 'str', 'strS', 'env', 'Number'),
+	fn('Val', 'val', 'env', 'String', { returns: 'Double' }),
+	...twin('Hex', 'hex', 'hexS', 'env', 'Number'),
+	...twin('Oct', 'oct', 'octS', 'env', 'Number'),
+];
+
+const CONVERSION: LibraryFunction[] = [
+	fn('CBool', 'cBool', 'env', 'Expression', { returns: 'Boolean' }),
+	fn('CByte', 'cByte', 'env', 'Expression', { returns: 'Byte' }),
+	fn('CCur', 'cCur', 'env', 'Expression', { returns: 'Currency' }),
+	fn('CDate', 'cDate', 'env', 'Expression', { returns: 'Date' }),
+	fn('CVDate', 'cDate', 'env', 'Expression'),
+	fn('CDbl', 'cDbl', 'env', 'Expression', { returns: 'Double' }),
+	fn('CDec', 'cDec', 'env', 'Expression'),
+	fn('CInt', 'cInt', 'env', 'Expression', { returns: 'Integer' }),
+	fn('CLng', 'cLng', 'env', 'Expression', { returns: 'Long' }),
+	fn('CLngLng', 'cLngLng', 'env', 'Expression', { returns: 'LongLong' }),
+	fn('CLngPtr', 'cLngPtr', 'env', 'Expression', { returns: 'LongPtr' }),
+	fn('CSng', 'cSng', 'env', 'Expression', { returns: 'Single' }),
+	fn('CStr', 'cStr', 'env', 'Expression', { returns: 'String' }),
+	fn('CVar', 'cVar', 'pure', 'Expression'),
+	fn('CVErr', 'cVErr', 'env', 'Expression'),
+	// Error without an argument is the message of Err.Number: the executor supplies it.
+	fn('Error', 'error', 'special', 'ErrorNumber', { required: 0 }),
+	fn('Error$', 'error', 'special', 'ErrorNumber', { required: 0, returns: 'String' }),
+];
+
+const MATH: LibraryFunction[] = [
+	fn('Abs', 'abs', 'env', 'Number'),
+	fn('Atn', 'atn', 'env', 'Number', { returns: 'Double' }),
+	fn('Cos', 'cos', 'env', 'Number', { returns: 'Double' }),
+	fn('Exp', 'exp', 'env', 'Number', { returns: 'Double' }),
+	fn('Fix', 'fix', 'env', 'Number'),
+	fn('Int', 'int', 'env', 'Number'),
+	fn('Log', 'log', 'env', 'Number', { returns: 'Double' }),
+	fn('Rnd', 'rnd', 'session', 'Number', { required: 0, returns: 'Single' }),
+	fn('Randomize', 'randomize', 'session', 'Number', { required: 0, statement: true }),
+	fn('Round', 'round', 'env', 'Number NumDigitsAfterDecimal', { required: 1 }),
+	fn('Sgn', 'sgn', 'env', 'Number', { returns: 'Integer' }),
+	fn('Sin', 'sin', 'env', 'Number', { returns: 'Double' }),
+	fn('Sqr', 'sqr', 'env', 'Number', { returns: 'Double' }),
+	fn('Tan', 'tan', 'env', 'Number', { returns: 'Double' }),
+];
+
+const DATES: LibraryFunction[] = [
+	fn('Date', 'date', 'session', ''),
+	fn('Date$', 'dateS', 'session', ''),
+	fn('Now', 'now', 'session', ''),
+	fn('Time', 'time', 'session', ''),
+	fn('Time$', 'timeS', 'session', ''),
+	fn('Timer', 'timer', 'session', '', { returns: 'Single' }),
+	fn('DateAdd', 'dateAdd', 'env', 'Interval Number Date'),
+	fn('DateDiff', 'dateDiff', 'env', 'Interval Date1 Date2 FirstDayOfWeek FirstWeekOfYear', {
+		required: 3,
+	}),
+	fn('DatePart', 'datePart', 'env', 'Interval Date FirstDayOfWeek FirstWeekOfYear', {
+		required: 2,
+	}),
+	fn('DateSerial', 'dateSerial', 'env', 'Year Month Day'),
+	fn('DateValue', 'dateValue', 'env', 'Date'),
+	fn('TimeSerial', 'timeSerial', 'env', 'Hour Minute Second'),
+	fn('TimeValue', 'timeValue', 'env', 'Time'),
+	fn('Day', 'day', 'env', 'Date'),
+	fn('Month', 'month', 'env', 'Date'),
+	fn('Year', 'year', 'env', 'Date'),
+	fn('Hour', 'hour', 'env', 'Time'),
+	fn('Minute', 'minute', 'env', 'Time'),
+	fn('Second', 'second', 'env', 'Time'),
+	fn('Weekday', 'weekday', 'env', 'Date FirstDayOfWeek', { required: 1 }),
+	fn('WeekdayName', 'weekdayName', 'env', 'Weekday Abbreviate FirstDayOfWeek', { required: 1 }),
+	fn('MonthName', 'monthName', 'env', 'Month Abbreviate', { required: 1 }),
+];
+
+const INFORMATION: LibraryFunction[] = [
+	fn('IsArray', 'isArray', 'pure', 'VarName', { returns: 'Boolean' }),
+	fn('IsDate', 'isDate', 'env', 'Expression', { returns: 'Boolean' }),
+	fn('IsEmpty', 'isEmpty', 'pure', 'Expression', { returns: 'Boolean' }),
+	fn('IsError', 'isError', 'pure', 'Expression', { returns: 'Boolean' }),
+	fn('IsMissing', 'isMissing', 'pure', 'ArgName', { returns: 'Boolean' }),
+	fn('IsNull', 'isNull', 'pure', 'Expression', { returns: 'Boolean' }),
+	fn('IsNumeric', 'isNumeric', 'env', 'Expression', { returns: 'Boolean' }),
+	fn('IsObject', 'isObject', 'pure', 'Expression', { returns: 'Boolean' }),
+	fn('TypeName', 'typeName', 'pure', 'VarName', { returns: 'String' }),
+	fn('VarType', 'varType', 'pure', 'VarName', { returns: 'Integer' }),
+	fn('QBColor', 'qbColor', 'pure', 'Color', { returns: 'Long' }),
+	fn('RGB', 'rgb', 'pure', 'Red Green Blue', { returns: 'Long' }),
+	// Arrays and the error line are kept by the executor.
+	fn('Array', null, 'special', 'ArgList...'),
+	fn('LBound', null, 'special', 'ArrayName Dimension', { required: 1, returns: 'Long' }),
+	fn('UBound', null, 'special', 'ArrayName Dimension', { required: 1, returns: 'Long' }),
+	fn('Erl', null, 'special', '', { returns: 'Long' }),
+];
+
+const INTERACTION: LibraryFunction[] = [
+	fn('Choose', 'choose', 'list', 'Index Choice...'),
+	fn('Switch', 'switchOf', 'list', 'VarExpr...'),
+	fn('IIf', 'iif', 'env', 'Expression TruePart FalsePart'),
+	fn('Partition', 'partition', 'env', 'Number Start Stop Interval'),
+	...twin('Environ', 'environ', 'environ', 'session', 'Expression'),
+	fn('MsgBox', 'msgBox', 'session', 'Prompt Buttons Title', { required: 1, async: true }),
+	fn('InputBox', 'inputBox', 'session', 'Prompt Title Default', { required: 1, async: true }),
+	fn('DoEvents', 'doEvents', 'pure', '', { async: true, returns: 'Integer' }),
+	fn('CallByName', 'callByName', 'list', 'Object ProcName CallType Args...', { async: true }),
+	fn('Command', 'command', 'pure', ''),
+	fn('Shell', 'shell', 'pure', 'PathName WindowStyle', { required: 1 }),
+	fn('SendKeys', 'sendKeys', 'pure', 'String Wait', { required: 1, statement: true }),
+	fn('AppActivate', 'appActivate', 'pure', 'Title Wait', { required: 1, statement: true }),
+	fn('CreateObject', 'createObject', 'env', 'Class ServerName', { required: 1 }),
+	fn('GetObject', 'getObject', 'pure', 'PathName Class', { required: 0 }),
+	fn('GetSetting', 'getSetting', 'pure', 'AppName Section Key Default', { required: 3 }),
+	fn('SaveSetting', 'saveSetting', 'pure', 'AppName Section Key Setting', { statement: true }),
+	fn('DeleteSetting', 'deleteSetting', 'pure', 'AppName Section Key', {
+		required: 1,
+		statement: true,
+	}),
+	fn('GetAllSettings', 'getAllSettings', 'pure', 'AppName Section'),
+];
+
+const FINANCIAL: LibraryFunction[] = [
+	fn('FV', 'fv', 'env', 'Rate NPer Pmt PV Type', { required: 3, returns: 'Double' }),
+	fn('PV', 'pv', 'env', 'Rate NPer Pmt FV Type', { required: 3, returns: 'Double' }),
+	fn('Pmt', 'pmt', 'env', 'Rate NPer PV FV Type', { required: 3, returns: 'Double' }),
+	fn('IPmt', 'ipmt', 'env', 'Rate Per NPer PV FV Type', { required: 4, returns: 'Double' }),
+	fn('PPmt', 'ppmt', 'env', 'Rate Per NPer PV FV Type', { required: 4, returns: 'Double' }),
+	fn('NPer', 'nper', 'env', 'Rate Pmt PV FV Type', { required: 3, returns: 'Double' }),
+	fn('Rate', 'rate', 'env', 'NPer Pmt PV FV Type Guess', { required: 3, returns: 'Double' }),
+	fn('NPV', 'npv', 'env', 'Rate ValueArray', { returns: 'Double' }),
+	fn('IRR', 'irr', 'env', 'ValueArray Guess', { required: 1, returns: 'Double' }),
+	fn('MIRR', 'mirr', 'env', 'ValueArray FinanceRate ReinvestRate', { returns: 'Double' }),
+	fn('SLN', 'sln', 'env', 'Cost Salvage Life', { returns: 'Double' }),
+	fn('SYD', 'syd', 'env', 'Cost Salvage Life Period', { returns: 'Double' }),
+	fn('DDB', 'ddb', 'env', 'Cost Salvage Life Period Factor', { required: 4, returns: 'Double' }),
+];
+
+/** File system functions: the sandbox has no disk, so each raises error 445 naming itself. */
+const FILES: LibraryFunction[] = [
+	...['CurDir', 'Dir'].flatMap((n) =>
+		twin(
+			n,
+			n === 'Dir' ? 'dir' : 'curDir',
+			n === 'Dir' ? 'dir' : 'curDir',
+			'pure',
+			'Path Attributes',
+			{
+				required: 0,
+			},
+		),
+	),
+	fn('EOF', 'eof', 'pure', 'FileNumber'),
+	fn('FileAttr', 'fileAttr', 'pure', 'FileNumber ReturnType'),
+	fn('FileDateTime', 'fileDateTime', 'pure', 'PathName'),
+	fn('FileLen', 'fileLen', 'pure', 'PathName'),
+	fn('FreeFile', 'freeFile', 'pure', 'RangeNumber', { required: 0 }),
+	fn('Loc', 'loc', 'pure', 'FileNumber'),
+	fn('LOF', 'lof', 'pure', 'FileNumber'),
+	fn('Seek', 'seek', 'pure', 'FileNumber'),
+	fn('GetAttr', 'getAttr', 'pure', 'PathName'),
+	fn('ChDir', 'chDir', 'pure', 'Path', { statement: true }),
+	fn('ChDrive', 'chDrive', 'pure', 'Drive', { statement: true }),
+	fn('FileCopy', 'fileCopy', 'pure', 'Source Destination', { statement: true }),
+	fn('Kill', 'kill', 'pure', 'PathName', { statement: true }),
+	fn('MkDir', 'mkDir', 'pure', 'Path', { statement: true }),
+	fn('RmDir', 'rmDir', 'pure', 'Path', { statement: true }),
+	fn('SetAttr', 'setAttr', 'pure', 'PathName Attributes', { statement: true }),
+];
+
+export const LIBRARY_FUNCTIONS: readonly LibraryFunction[] = [
+	...STRINGS,
+	...CONVERSION,
+	...MATH,
+	...DATES,
+	...INFORMATION,
+	...INTERACTION,
+	...FINANCIAL,
+	...FILES,
+];

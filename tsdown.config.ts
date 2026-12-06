@@ -6,6 +6,7 @@ export default defineConfig({
 		'lang/index': 'src/lang/index.ts',
 		'runtime/index': 'src/runtime/index.ts',
 		'exec/index': 'src/exec/index.ts',
+		'semantic/index': 'src/semantic/index.ts',
 	},
 	format: ['esm'],
 	dts: true,

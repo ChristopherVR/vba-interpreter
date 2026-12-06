@@ -1,0 +1,84 @@
+// The bound program: the modules with their symbols, and side tables keyed by AST node that say
+// what each name, call and `.member` refers to. It is the one model both executors read: the
+// interpreter walks it, the compiler emits JavaScript from it.
+import type { Expression, Statement } from '../lang/index';
+import type { Binding, Invocation, WithBlock } from './bindings';
+import type { BoundDiagnostic } from './diagnostics';
+import type { BoundModule } from './module';
+import type { BoundProcedure, PropertyGroup } from './procedure';
+import { VARIANT, type StaticType } from './types';
+
+/** The side tables the binder fills; one per program. */
+export class BindingTable {
+	readonly bindings = new Map<Expression, Binding>();
+	readonly invocations = new Map<Expression | Statement, Invocation>();
+	readonly withRefs = new Map<Expression, WithBlock>();
+	readonly types = new Map<Expression, StaticType>();
+}
+
+export class BoundProgram {
+	private readonly byName = new Map<string, BoundModule>();
+
+	constructor(
+		readonly modules: readonly BoundModule[],
+		readonly diagnostics: readonly BoundDiagnostic[],
+		private readonly table: BindingTable,
+	) {
+		for (const m of modules) this.byName.set(m.name.toLowerCase(), m);
+	}
+
+	module(name: string): BoundModule | undefined {
+		return this.byName.get(name.toLowerCase());
+	}
+
+	/** What a `Name`, `Me`, `MemberAccess`, `DictionaryAccess` or `CallOrIndex` refers to. */
+	binding(node: Expression): Binding | undefined {
+		return this.table.bindings.get(node);
+	}
+
+	/** What a `CallOrIndex` or call statement does. */
+	invocation(node: Expression | Statement): Invocation | undefined {
+		return this.table.invocations.get(node);
+	}
+
+	/** The `With` block a `.member` or `!key` with no object refers to. */
+	withBlock(node: Expression): WithBlock | undefined {
+		return this.table.withRefs.get(node);
+	}
+
+	/** The static type of an expression (Variant when nothing is known). */
+	typeOf(node: Expression): StaticType {
+		return this.table.types.get(node) ?? VARIANT;
+	}
+
+	/**
+	 * Finds a procedure group by `Module.Name` or by an unambiguous `Name` among the standard
+	 * modules (as `Application.Run` does). Private procedures are found when qualified.
+	 */
+	findGroup(name: string): PropertyGroup | 'ambiguous' | undefined {
+		const dot = name.lastIndexOf('.');
+		if (dot > 0) {
+			const m = this.module(name.slice(0, dot));
+			return m?.groups.get(name.slice(dot + 1).toLowerCase());
+		}
+		const found: PropertyGroup[] = [];
+		for (const m of this.modules) {
+			const g = m.groups.get(name.toLowerCase());
+			if (g && (m.kind === 'standard' || m.kind === 'document')) found.push(g);
+		}
+		if (found.length > 1) {
+			const standard = found.filter((g) => g.module.kind === 'standard');
+			return standard.length === 1 ? standard[0] : 'ambiguous';
+		}
+		return found[0];
+	}
+
+	/** Every bound procedure of every module. */
+	*procedures(): IterableIterator<BoundProcedure> {
+		for (const m of this.modules) yield* m.procedures;
+	}
+
+	get hasErrors(): boolean {
+		return this.modules.some((m) => m.hasErrors);
+	}
+}

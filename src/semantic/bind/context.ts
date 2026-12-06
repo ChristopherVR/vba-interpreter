@@ -1,0 +1,93 @@
+// The state the binder carries through one module or procedure: where it is, what it has found
+// so far and where to record results. Expression and statement binders share one context.
+import type { Expression, NameRef, Span, Statement } from '../../lang/index';
+import type { Binding, Invocation, WithBlock } from '../bindings';
+import type { DiagnosticSink, SemanticDiagnosticCode } from '../diagnostics';
+import type { BoundModule } from '../module';
+import type { BindingTable } from '../program';
+import type { BoundProcedure } from '../procedure';
+import type { ProcedureScope, ScopeChain } from '../scope';
+import { UsageFacts, type IdSource, type VariableSymbol } from '../symbols';
+import type { TypeResolver } from '../types-resolve';
+import type { StaticType } from '../types';
+
+export class BindContext {
+	/** The open `With` blocks, innermost last. */
+	readonly withStack: WithBlock[] = [];
+
+	constructor(
+		readonly module: BoundModule,
+		readonly procedure: BoundProcedure | null,
+		readonly scope: ScopeChain,
+		readonly procedureScope: ProcedureScope | null,
+		readonly table: BindingTable,
+		readonly diagnostics: DiagnosticSink,
+		readonly ids: IdSource,
+		readonly types: TypeResolver,
+	) {}
+
+	bind(node: Expression, binding: Binding): Binding {
+		this.table.bindings.set(node, binding);
+		return binding;
+	}
+
+	invoke(node: Expression | Statement, invocation: Invocation): void {
+		this.table.invocations.set(node, invocation);
+	}
+
+	type(node: Expression, type: StaticType): StaticType {
+		this.table.types.set(node, type);
+		return type;
+	}
+
+	report(code: SemanticDiagnosticCode, span: Span, detail?: string): void {
+		this.module.hasErrors ||= code !== 'declare-not-supported';
+		this.diagnostics.add(this.module.name, code, span, detail);
+	}
+
+	/** Marks that the procedure touches something that may answer asynchronously. */
+	dynamic(): void {
+		if (this.procedure) this.procedure.facts.dynamic = true;
+	}
+
+	/** Implicit locals that back undeclared names resolved at run time, by lower-case name. */
+	private readonly fallbacks = new Map<string, VariableSymbol>();
+
+	/**
+	 * The implicit local behind an undeclared name that may be a host member at run time. It is not
+	 * entered in the procedure scope, so every reference stays dynamic.
+	 */
+	fallbackLocal(name: NameRef): VariableSymbol | null {
+		const key = name.name.toLowerCase();
+		const known = this.fallbacks.get(key);
+		if (known) return known;
+		const symbol = this.implicitLocal(name, false);
+		if (symbol) this.fallbacks.set(key, symbol);
+		return symbol;
+	}
+
+	/** Declares an implicit local for an undeclared name (no `Option Explicit`). */
+	implicitLocal(name: NameRef, enterScope = true): VariableSymbol | null {
+		const p = this.procedure;
+		if (!p || !this.procedureScope) return null;
+		const symbol: VariableSymbol = {
+			kind: 'variable',
+			id: this.ids.take(),
+			name: name.name,
+			scope: p.declaration.isStatic ? 'static' : 'local',
+			module: this.module.name,
+			isPublic: false,
+			type: this.types.declared(name, null, null, this.module),
+			bounds: null,
+			isNew: false,
+			withEvents: false,
+			implicit: true,
+			slot: p.declaration.isStatic ? p.statics.length : p.params.length + 1 + p.locals.length,
+			declaration: null,
+			usage: new UsageFacts(),
+		};
+		(p.declaration.isStatic ? p.statics : p.locals).push(symbol);
+		if (enterScope) this.procedureScope.declare(symbol);
+		return symbol;
+	}
+}

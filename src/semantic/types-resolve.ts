@@ -1,0 +1,122 @@
+// Resolves declared types ([MS-VBAL] 5.2.3.1, 5.6.16.7): `As` clauses, type suffixes and DefType
+// letters to `StaticType`s, against the project's classes, user-defined types and enums.
+import type { ArrayBound, AsClause, NameRef, TypeRef } from '../lang/index';
+import type { BoundModule } from './module';
+import type { EnumSymbol, UdtSymbol } from './symbols';
+import {
+	OBJECT,
+	SUFFIX_TYPES,
+	VARIANT,
+	scalarType,
+	type ScalarTypeName,
+	type StaticType,
+} from './types';
+
+/** The type names of the project: classes, user-defined types and enums by lower-case name. */
+export class TypeIndex {
+	readonly classes = new Map<string, BoundModule>();
+	readonly udts = new Map<string, UdtSymbol[]>();
+	readonly enums = new Map<string, EnumSymbol[]>();
+
+	addModule(m: BoundModule): void {
+		if (m.kind === 'class' || m.kind === 'form') this.classes.set(m.name.toLowerCase(), m);
+	}
+
+	addUdt(u: UdtSymbol): void {
+		push(this.udts, u.name, u);
+	}
+
+	addEnum(e: EnumSymbol): void {
+		push(this.enums, e.name, e);
+	}
+
+	/** A UDT visible from `from`: its own module's first, then a Public one. */
+	udt(name: string, from: BoundModule): UdtSymbol | undefined {
+		return visible(this.udts.get(name.toLowerCase()), from);
+	}
+
+	enum(name: string, from: BoundModule): EnumSymbol | undefined {
+		return visible(this.enums.get(name.toLowerCase()), from);
+	}
+}
+
+function push<T>(map: Map<string, T[]>, name: string, item: T): void {
+	const key = name.toLowerCase();
+	const list = map.get(key);
+	if (list) list.push(item);
+	else map.set(key, [item]);
+}
+
+function visible<T extends { module: string; isPublic: boolean }>(
+	list: readonly T[] | undefined,
+	from: BoundModule,
+): T | undefined {
+	if (!list) return undefined;
+	return (
+		list.find((s) => s.module.toLowerCase() === from.name.toLowerCase()) ??
+		list.find((s) => s.isPublic)
+	);
+}
+
+const BUILTIN_SCALARS = new Set<string>([
+	'Boolean',
+	'Byte',
+	'Integer',
+	'Long',
+	'LongLong',
+	'LongPtr',
+	'Single',
+	'Double',
+	'Currency',
+	'Decimal',
+	'Date',
+	'String',
+]);
+
+export class TypeResolver {
+	constructor(private readonly index: TypeIndex) {}
+
+	/** The type a `TypeRef` names, seen from module `from`; undefined for an unknown UDT name. */
+	named(type: TypeRef, from: BoundModule, fixedLength: AsClause['fixedLength'] = null): StaticType {
+		if (type.builtin) {
+			if (type.builtin === 'Variant' || type.builtin === 'Any') return VARIANT;
+			if (type.builtin === 'Object') return OBJECT;
+			return scalarType(type.builtin as ScalarTypeName, fixedLength);
+		}
+		const last = type.parts.at(-1)?.name ?? type.name;
+		const qualifier = type.parts.length > 1 ? type.parts[0]?.name.toLowerCase() : undefined;
+		if (qualifier === undefined || qualifier !== 'vba') {
+			const udt = this.index.udt(last, from);
+			if (udt) return { kind: 'udt', udt };
+			const e = this.index.enum(last, from);
+			if (e) return scalarType('Long', null, e.name);
+			const cls = this.index.classes.get(last.toLowerCase());
+			if (cls) return { kind: 'object', className: cls.name, classModule: cls.name };
+		}
+		if (qualifier === 'vba' && BUILTIN_SCALARS.has(last)) return scalarType(last as ScalarTypeName);
+		return { kind: 'object', className: last, classModule: null };
+	}
+
+	/**
+	 * The type of a declared name: its `As` clause, else its type suffix, else the module's
+	 * DefType for its first letter, else Variant. `bounds` (non-null) makes it an array.
+	 */
+	declared(
+		name: NameRef,
+		asClause: AsClause | null,
+		bounds: readonly ArrayBound[] | null,
+		from: BoundModule,
+		forceArray = false,
+	): StaticType {
+		let element: StaticType;
+		if (asClause) element = this.named(asClause.type, from, asClause.fixedLength);
+		else if (name.suffix) element = scalarType(SUFFIX_TYPES[name.suffix] ?? 'Double');
+		else {
+			const def = from.defTypes.get(name.name.charAt(0).toLowerCase());
+			element = def ? scalarType(def) : VARIANT;
+		}
+		if (bounds === null && !forceArray && !asClause?.isArray) return element;
+		const rank = bounds && bounds.length > 0 ? bounds.length : null;
+		return { kind: 'array', element, rank, fixed: rank !== null };
+	}
+}

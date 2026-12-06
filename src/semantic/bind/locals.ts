@@ -1,0 +1,127 @@
+// Procedure-level declarations: parameters, `Dim`/`Static` locals, local constants and labels. A
+// local is visible in the whole procedure, so they are collected before the body is bound.
+import type {
+	ArrayBound,
+	AsClause,
+	ConstDeclaration,
+	ConstantDeclarator,
+	NameRef,
+	Statement,
+	VariableDeclarator,
+} from '../../lang/index';
+import { UsageFacts, type ConstSymbol, type VariableSymbol } from '../symbols';
+import type { BindContext } from './context';
+
+/** The statement lists nested in a statement (If branches, loop bodies, Case bodies). */
+export function nestedBodies(s: Statement): (readonly Statement[])[] {
+	switch (s.kind) {
+		case 'If':
+			return [...s.branches.map((b) => b.body), ...(s.elseBody ? [s.elseBody] : [])];
+		case 'SelectCase':
+			return [...s.cases.map((c) => c.body), ...(s.elseBody ? [s.elseBody] : [])];
+		case 'For':
+		case 'ForEach':
+		case 'DoLoop':
+		case 'While':
+		case 'With':
+			return [s.body];
+		default:
+			return [];
+	}
+}
+
+/** Visits every statement of a body, nested ones included, in source order. */
+export function forEachStatement(body: readonly Statement[], visit: (s: Statement) => void): void {
+	// Recursion depth is bounded by the parser's nesting limit.
+	for (const s of body) {
+		visit(s);
+		for (const inner of nestedBodies(s)) forEachStatement(inner, visit);
+	}
+}
+
+/** Declares a local variable (or Static local), reporting a duplicate. */
+export function declareLocal(
+	ctx: BindContext,
+	name: NameRef,
+	declarator: VariableDeclarator | null,
+	asClause: AsClause | null,
+	bounds: readonly ArrayBound[] | null,
+	isStatic: boolean,
+): VariableSymbol | null {
+	const p = ctx.procedure;
+	if (!p || !ctx.procedureScope) return null;
+	const staticStore = isStatic || p.declaration.isStatic;
+	const symbol: VariableSymbol = {
+		kind: 'variable',
+		id: ctx.ids.take(),
+		name: name.name,
+		scope: staticStore ? 'static' : 'local',
+		module: ctx.module.name,
+		isPublic: false,
+		type: ctx.types.declared(name, asClause, bounds, ctx.module),
+		bounds,
+		isNew: asClause?.isNew ?? false,
+		withEvents: false,
+		implicit: false,
+		slot: staticStore ? p.statics.length : p.params.length + 1 + p.locals.length,
+		declaration: declarator,
+		usage: new UsageFacts(),
+	};
+	if (!ctx.procedureScope.declare(symbol)) {
+		ctx.report('duplicate-declaration', name.span, name.name);
+		return null;
+	}
+	(staticStore ? p.statics : p.locals).push(symbol);
+	return symbol;
+}
+
+export function declareLocalConst(
+	ctx: BindContext,
+	s: ConstDeclaration,
+	d: ConstantDeclarator,
+): ConstSymbol | null {
+	const p = ctx.procedure;
+	if (!p || !ctx.procedureScope) return null;
+	const symbol: ConstSymbol = {
+		kind: 'const',
+		id: ctx.ids.take(),
+		name: d.name.name,
+		module: ctx.module.name,
+		procedure: p.name,
+		isPublic: false,
+		type: d.asClause ? ctx.types.named(d.asClause.type, ctx.module, d.asClause.fixedLength) : null,
+		value: d.value,
+		declaration: s,
+		nameRef: d.name,
+	};
+	if (!ctx.procedureScope.declare(symbol)) {
+		ctx.report('duplicate-declaration', d.name.span, d.name.name);
+		return null;
+	}
+	p.consts.push(symbol);
+	return symbol;
+}
+
+/** Collects labels and `Dim`/`Static` locals of a body before it is bound. */
+export function collectLocals(ctx: BindContext, body: readonly Statement[]): void {
+	const p = ctx.procedure;
+	if (!p) return;
+	forEachStatement(body, (s) => {
+		if (s.kind === 'Label') {
+			const key = s.label.name.toLowerCase();
+			if (p.labels.has(key)) ctx.report('duplicate-declaration', s.label.span, s.label.name);
+			else p.labels.set(key, s);
+			if (s.label.isLineNumber) p.facts.hasLineNumbers = true;
+		} else if (s.kind === 'VariableDeclaration') {
+			for (const d of s.declarators)
+				declareLocal(
+					ctx,
+					d.name,
+					d,
+					d.asClause,
+					d.dimensions?.bounds ?? null,
+					s.keyword === 'Static',
+				);
+		}
+	});
+}
