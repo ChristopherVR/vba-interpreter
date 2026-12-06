@@ -9,7 +9,8 @@ import type { VbaEnv } from '../env';
 import { VbaRuntimeError } from '../errors';
 import type { VbaObject } from '../host';
 import { hostClass } from '../host-class';
-import { counted, countsReferences, escape } from '../lifetime';
+import { countingObject } from '../counting-store';
+import { escape } from '../lifetime';
 import type { VbaSession } from '../session';
 import { arrayOf } from '../array';
 import { EMPTY, given, vArr, vBool, vLng, type Value } from '../value';
@@ -105,16 +106,7 @@ const makeDictionary = hostClass<DictionaryStore>({
 /** The object behind a new dictionary, for hosts that build their own. */
 export function dictionaryObject(env: VbaEnv): VbaObject {
 	const store = new DictionaryStore(env);
-	const o = makeDictionary(store);
-	return counted(
-		countsReferences(
-			Object.assign(o, {
-				retain: () => store.retain(),
-				release: () => store.release(),
-				escape: () => store.escape(),
-			}),
-		),
-	);
+	return countingObject(makeDictionary(store), store);
 }
 
 /** `CreateObject("Scripting.Dictionary")`. */

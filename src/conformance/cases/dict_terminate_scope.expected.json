@@ -1,0 +1,27 @@
+{
+    "output":  [
+                   "  terminate a",
+                   "  terminate b",
+                   "replaced",
+                   "leaving LocalDictionary",
+                   "  terminate local1",
+                   "  terminate local2",
+                   "back from LocalDictionary",
+                   "returning f",
+                   "returned 2 f1",
+                   "  terminate f1",
+                   "  terminate fkey",
+                   "released",
+                   "dictionary held by a collection",
+                   "  terminate in dictionary in collection",
+                   "collection released",
+                   "returning temp",
+                   "2",
+                   "  terminate temp1",
+                   "  terminate tempkey",
+                   "end of Main"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

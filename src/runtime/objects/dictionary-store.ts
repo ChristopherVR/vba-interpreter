@@ -1,16 +1,10 @@
 // The state of one Scripting.Dictionary: its entries in insertion order (a linked list, so For
 // Each can run while the program adds and removes), filed by key identity (dictionary-keys.ts).
-//
-// It counts the references it holds (lifetime.ts): keys and items that are objects are retained
-// while the dictionary is alive and released when the program removes them, and when the last
-// reference to the dictionary itself goes, it releases everything it holds, so Class_Terminate
-// runs when it does in Office (conformance case dict_terminate). A dictionary that comes back to
-// life within the same statement (a function's result on its way to a variable) takes its
-// references back before any Terminate runs.
+// It is a CountingStore: it counts the references its keys and items hold.
 import { copyValue } from '../copy';
+import { CountingStore } from '../counting-store';
 import { chargeWork, type VbaEnv } from '../env';
 import { VbaRuntimeError } from '../errors';
-import { release, retain, type Counted } from '../lifetime';
 import { EMPTY, type Value } from '../value';
 import {
 	EMPTY_SLOT,
@@ -38,7 +32,7 @@ const notFound = (): never => {
 	throw new VbaRuntimeError(32811);
 };
 
-export class DictionaryStore implements Counted {
+export class DictionaryStore extends CountingStore {
 	/** The CompareMode: 0 binary, 1 text, 2 database, higher numbers text (a locale id). */
 	mode = 0;
 	count = 0;
@@ -48,13 +42,11 @@ export class DictionaryStore implements Counted {
 	private readonly slots = new Map<unknown, Entry>();
 	/** Number keys that take part in the Single comparison, by their Single value. */
 	private readonly singles = new Map<number, Entry[]>();
-	private refs = 0;
-	private escaped = false;
-	/** True while nothing references the dictionary: it holds no references then. */
-	private dropped = false;
 	private readonly objectIds = new WeakMap<object, number>();
 
-	constructor(readonly env: VbaEnv) {}
+	constructor(readonly env: VbaEnv) {
+		super();
+	}
 
 	private info(key: Value): KeyInfo {
 		return keyInfo(key, this.mode, this.env);
@@ -85,14 +77,6 @@ export class DictionaryStore implements Counted {
 				if ((e.info.num?.kind === 'single') !== (num.kind === 'single')) consider(e);
 		}
 		return best;
-	}
-
-	private hold(v: Value): void {
-		if (!this.dropped) retain(v);
-	}
-
-	private letGo(v: Value): void {
-		if (!this.dropped) release(v);
 	}
 
 	/** Files a new entry at the end. */
@@ -256,31 +240,10 @@ export class DictionaryStore implements Counted {
 		}
 	}
 
-	retain(): void {
-		this.refs++;
-		if (this.dropped) this.takeBack();
-	}
-
-	release(): void {
-		if (this.refs > 0) this.refs--;
-		if (this.refs > 0 || this.escaped || this.dropped) return;
-		this.dropped = true;
+	protected *held(): Iterable<Value> {
 		for (const e of this.entries()) {
-			release(e.key);
-			release(e.item);
-		}
-	}
-
-	escape(): void {
-		this.escaped = true;
-		if (this.dropped) this.takeBack();
-	}
-
-	private takeBack(): void {
-		this.dropped = false;
-		for (const e of this.entries()) {
-			retain(e.key);
-			retain(e.item);
+			yield e.key;
+			yield e.item;
 		}
 	}
 }

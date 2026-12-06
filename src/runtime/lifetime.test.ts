@@ -1,12 +1,20 @@
 // Reference counting shared by the executors: counting arrays and Collections retain what they
-// store and release what they drop; the termination queue hands each statement what it dropped.
+// store and release what they drop, and everything when they go; the termination queue hands each statement what it dropped.
 import { describe, expect, it } from 'vitest';
 import { VbaArray } from './array';
 import { collectionObject } from './collection';
 import { ErrObject } from './err-object';
 import { VbaAbort, VbaRuntimeError } from './errors';
-import { TerminationQueue, collectTerminations, counted, type Counted } from './lifetime';
-import { VT } from './value';
+import {
+	TerminationQueue,
+	collectTerminations,
+	counted,
+	escape,
+	release,
+	retain,
+	type Counted,
+} from './lifetime';
+import { VT, vObj } from './value';
 import type { Value } from './value';
 
 function tracked(): { value: Value; counts: { refs: number; escaped: boolean } } {
@@ -50,6 +58,24 @@ describe('lifetime', () => {
 		expect(x.counts.refs).toBe(1);
 		void c.call('Remove', [{ vt: 3, v: 1 }]);
 		expect(x.counts.refs).toBe(0);
+	});
+
+	it('releases the items of a dropped Collection, and takes them back if it lives on', () => {
+		const o = collectionObject();
+		const c = vObj(o);
+		const [x, y] = [tracked(), tracked()];
+		retain(c);
+		void o.call('Add', [x.value]);
+		void o.call('Add', [y.value]);
+		expect([x.counts.refs, y.counts.refs]).toEqual([1, 1]);
+		release(c);
+		expect([x.counts.refs, y.counts.refs]).toEqual([0, 0]);
+		// A function result on its way to a variable: the Collection lives on.
+		retain(c);
+		expect([x.counts.refs, y.counts.refs]).toEqual([1, 1]);
+		escape(c);
+		release(c);
+		expect(x.counts.refs).toBe(1);
 	});
 
 	it('collects what a frame and its callees queued since the frame began', () => {

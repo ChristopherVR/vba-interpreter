@@ -82,6 +82,7 @@ export * from './host';
 export * from './host-class';
 export * from './collection';
 export * from './lifetime';
+export * from './counting-store';
 export * from './for-each';
 export * from './let-member';
 export * from './type-is';
