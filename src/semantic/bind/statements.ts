@@ -89,7 +89,18 @@ const HANDLERS: Table = {
 		b.block(s.body);
 		ctx.withStack.pop();
 	},
-	Exit: () => undefined,
+	Exit: (b, s) => {
+		const p = b.expr.ctx.procedure;
+		if (!p || s.target === 'Do' || s.target === 'For') return;
+		const kind = p.declaration.procedureKind;
+		const fits =
+			s.target === 'Sub'
+				? kind === 'Sub'
+				: s.target === 'Function'
+					? kind === 'Function'
+					: kind.startsWith('Property');
+		if (!fits) b.expr.ctx.report('exit-not-allowed', s.span, s.target);
+	},
 	GoTo: (b, s) => {
 		const f = b.facts();
 		if (f) {

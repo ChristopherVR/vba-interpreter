@@ -6,7 +6,6 @@ import type {
 	ForStatement,
 	IfStatement,
 	SelectCaseStatement,
-
 } from '../../lang/index';
 import { EMPTY, eq, ge, gt, le, lt, ne, type CompareMode, type Value } from '../../runtime/index';
 import type { MaybePromise } from '../async';
@@ -20,24 +19,42 @@ import type { Instr } from './types';
 import { isTypedOperand } from './typing';
 import { condition, isTrue } from './truth';
 
-
 /** Emits `if not cond goto target`. */
-function jumpUnless(b: CodeBuilder, cond: (f: Frame) => MaybePromise<boolean>, target: Target): void {
+function jumpUnless(
+	b: CodeBuilder,
+	cond: (f: Frame) => MaybePromise<boolean>,
+	target: Target,
+): void {
 	b.emit((f) => {
 		const r = cond(f);
-		return r instanceof Promise ? r.then((ok) => (ok ? undefined : target.pc)) : r ? undefined : target.pc;
+		return r instanceof Promise
+			? r.then((ok) => (ok ? undefined : target.pc))
+			: r
+				? undefined
+				: target.pc;
 	});
 }
 
 function jumpIf(b: CodeBuilder, cond: (f: Frame) => MaybePromise<boolean>, target: Target): void {
 	b.emit((f) => {
 		const r = cond(f);
-		return r instanceof Promise ? r.then((ok) => (ok ? target.pc : undefined)) : r ? target.pc : undefined;
+		return r instanceof Promise
+			? r.then((ok) => (ok ? target.pc : undefined))
+			: r
+				? target.pc
+				: undefined;
 	});
 }
 
 type Compare = typeof eq;
-const COMPARE: Record<string, Compare> = { '=': eq, '<>': ne, '<': lt, '>': gt, '<=': le, '>=': ge };
+const COMPARE: Record<string, Compare> = {
+	'=': eq,
+	'<>': ne,
+	'<': lt,
+	'>': gt,
+	'<=': le,
+	'>=': ge,
+};
 
 export const CONTROL: Pick<
 	StatementHandlers,
@@ -168,7 +185,9 @@ export const CONTROL: Pick<
 	},
 };
 
-function anyOf(tests: ((f: Frame) => MaybePromise<boolean>)[]): (f: Frame) => MaybePromise<boolean> {
+function anyOf(
+	tests: ((f: Frame) => MaybePromise<boolean>)[],
+): (f: Frame) => MaybePromise<boolean> {
 	return (f) => {
 		for (let i = 0; i < tests.length; i++) {
 			const r = (tests[i] as (f: Frame) => MaybePromise<boolean>)(f);
@@ -212,4 +231,3 @@ function caseTest(
 		}
 	}
 }
-

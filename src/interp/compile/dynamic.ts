@@ -75,11 +75,26 @@ export class DynamicNames {
 		const host = this.ctx.services.host;
 		if (stage === 0 && n.document && f.me) {
 			const r = this.tryOn(f.me, n, f, access, refs, named, value, () => (n.document = false));
-			if (r !== MISS) return r instanceof Promise ? r.then((v) => (v === MISS ? this.attempt(n, f, access, refs, named, value, 1) : v)) : r;
+			if (r !== MISS)
+				return r instanceof Promise
+					? r.then((v) => (v === MISS ? this.attempt(n, f, access, refs, named, value, 1) : v))
+					: r;
 		}
 		if (stage <= 1 && n.global && host.globalObject) {
-			const r = this.tryOn(host.globalObject, n, f, access, refs, named, value, () => (n.global = false));
-			if (r !== MISS) return r instanceof Promise ? r.then((v) => (v === MISS ? this.local(n, f, access, refs, value) : v)) : r;
+			const r = this.tryOn(
+				host.globalObject,
+				n,
+				f,
+				access,
+				refs,
+				named,
+				value,
+				() => (n.global = false),
+			);
+			if (r !== MISS)
+				return r instanceof Promise
+					? r.then((v) => (v === MISS ? this.local(n, f, access, refs, value) : v))
+					: r;
 		}
 		return this.local(n, f, access, refs, value);
 	}
@@ -122,16 +137,30 @@ export class DynamicNames {
 		if (access === 'let' || access === 'set') {
 			if (refs.length > 0) {
 				const target = cell.get();
-				return then(indexValue(target, refs.map((r) => r?.get() ?? { vt: 0 }), refs, f, access, value), (v) => v);
+				return then(
+					indexValue(
+						target,
+						refs.map((r) => r?.get() ?? { vt: 0 }),
+						refs,
+						f,
+						access,
+						value,
+					),
+					(v) => v,
+				);
 			}
 			cell.set(value ?? { vt: 0 });
 			return { vt: 0 };
 		}
 		const v = cell.get();
 		if (refs.length === 0) return v;
-		return indexValue(v, refs.map((r) => r?.get() ?? { vt: 0 }), refs, f);
+		return indexValue(
+			v,
+			refs.map((r) => r?.get() ?? { vt: 0 }),
+			refs,
+			f,
+		);
 	}
 }
 
 const MISS = Object.freeze({ vt: -1 }) as unknown as Value;
-

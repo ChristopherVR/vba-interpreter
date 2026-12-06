@@ -159,7 +159,11 @@ export class InterpreterCore implements Services {
 			throw e;
 		}
 		const statics = code.statics.length > 0 ? this.statics(p, code, instance) : [];
-		const me = instance ?? (p.module.kind === 'document' ? (this.host.documentObjects.get(p.module.name.toLowerCase()) ?? null) : null);
+		const me =
+			instance ??
+			(p.module.kind === 'document'
+				? (this.host.documentObjects.get(p.module.name.toLowerCase()) ?? null)
+				: null);
 		const f = new Frame(code, run, slots, me, instance, statics);
 		instance?.retain();
 		const leave = (): Value => {
@@ -188,7 +192,11 @@ export class InterpreterCore implements Services {
 		return leave();
 	}
 
-	private statics(p: BoundProcedure, code: CompiledProcedure, instance: ClassInstance | null): Ref[] {
+	private statics(
+		p: BoundProcedure,
+		code: CompiledProcedure,
+		instance: ClassInstance | null,
+	): Ref[] {
 		const store = instance ? instance.statics : this.moduleState(p.module).statics;
 		let s = store.get(p);
 		if (!s) {
@@ -265,7 +273,10 @@ export class InterpreterCore implements Services {
 		if (cls && cls.kind === 'class') return this.instantiate(cls, run);
 		if ((type.className ?? '').toLowerCase().replace(/^vba\./, '') === 'collection')
 			return vObj(collectionObject(this.session));
-		throw new VbaRuntimeError(429, `ActiveX component can't create object (${type.className ?? 'Object'})`);
+		throw new VbaRuntimeError(
+			429,
+			`ActiveX component can't create object (${type.className ?? 'Object'})`,
+		);
 	}
 
 	private instantiate(m: BoundModule, run: RunContext): MaybeValue {
@@ -310,4 +321,3 @@ function instanceOf(v: Value): ClassInstance | null {
 	const o = v.v;
 	return o instanceof ClassInstance ? o : o instanceof InterfaceView ? o.instance : null;
 }
-

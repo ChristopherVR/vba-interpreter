@@ -33,21 +33,53 @@ export class InterfaceView implements VbaObject, Counted {
 	}
 
 	get(name: string, args: readonly Value[], named?: NamedArgs): MaybeValue {
-		return this.instance.dispatch(this.member(name), 'get', args.map((a) => new TempCell(a)), named, undefined, this.activeRun(), true);
+		return this.instance.dispatch(
+			this.member(name),
+			'get',
+			args.map((a) => new TempCell(a)),
+			named,
+			undefined,
+			this.activeRun(),
+			true,
+		);
 	}
 
 	let(name: string, args: readonly Value[], value: Value): MaybePromise<void> {
-		const r = this.instance.dispatch(this.member(name), 'let', args.map((a) => new TempCell(a)), undefined, value, this.activeRun(), true);
+		const r = this.instance.dispatch(
+			this.member(name),
+			'let',
+			args.map((a) => new TempCell(a)),
+			undefined,
+			value,
+			this.activeRun(),
+			true,
+		);
 		return then(r, () => undefined);
 	}
 
 	set(name: string, args: readonly Value[], value: VObj): MaybePromise<void> {
-		const r = this.instance.dispatch(this.member(name), 'set', args.map((a) => new TempCell(a)), undefined, value, this.activeRun(), true);
+		const r = this.instance.dispatch(
+			this.member(name),
+			'set',
+			args.map((a) => new TempCell(a)),
+			undefined,
+			value,
+			this.activeRun(),
+			true,
+		);
 		return then(r, () => undefined);
 	}
 
 	call(name: string, args: readonly Value[], named?: NamedArgs): MaybeValue {
-		return this.instance.dispatch(this.member(name), 'call', args.map((a) => new TempCell(a)), named, undefined, this.activeRun(), true);
+		return this.instance.dispatch(
+			this.member(name),
+			'call',
+			args.map((a) => new TempCell(a)),
+			named,
+			undefined,
+			this.activeRun(),
+			true,
+		);
 	}
 
 	retain(): void {

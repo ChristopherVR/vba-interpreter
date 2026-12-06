@@ -1,11 +1,6 @@
 // Names and member accesses as values ([MS-VBAL] 5.6.10, 5.6.12): each `Binding` kind compiles to
 // one closure. Calls of procedures and library functions without parentheses go to `invoke`.
-import type {
-	DictionaryAccess,
-	Expression,
-	MemberAccess,
-	NameExpression,
-} from '../../lang/index';
+import type { DictionaryAccess, Expression, MemberAccess, NameExpression } from '../../lang/index';
 import {
 	NOTHING,
 	VbaRuntimeError,
@@ -37,7 +32,12 @@ export function libraryConstantValue(entry: LibraryConstant): Value {
 }
 
 /** The value of a bound name-like node; `access` is `call` when it stands alone as a statement. */
-export function bindingValue(x: Compiler, node: Expression, b: Binding | undefined, access: Access): Eval {
+export function bindingValue(
+	x: Compiler,
+	node: Expression,
+	b: Binding | undefined,
+	access: Access,
+): Eval {
 	const services = x.ctx.services;
 	switch (b?.kind) {
 		case 'variable':
@@ -64,7 +64,14 @@ export function bindingValue(x: Compiler, node: Expression, b: Binding | undefin
 		case 'procedure':
 			// A property used as a qualifier (`Items.Add x`) carries no invocation of its own.
 			if (!x.ctx.invocation(node))
-				return procedureCall(x, node, b.group, { params: [], rest: [] }, access === 'call' ? 'get' : access, undefined);
+				return procedureCall(
+					x,
+					node,
+					b.group,
+					{ params: [], rest: [] },
+					access === 'call' ? 'get' : access,
+					undefined,
+				);
 			return x.invoke(node, node, [], access);
 		case 'libraryFunction':
 		case 'declare':
@@ -104,7 +111,10 @@ export function bindingValue(x: Compiler, node: Expression, b: Binding | undefin
 				return memberValue(x, node, access);
 			return fail(51);
 		case 'unresolved':
-			return fail(b.number, b.number === 35 ? `Sub, Function or variable not defined: ${b.name}` : undefined);
+			return fail(
+				b.number,
+				b.number === 35 ? `Sub, Function or variable not defined: ${b.name}` : undefined,
+			);
 		case 'module':
 		case 'enum':
 			return fail(424);
@@ -138,7 +148,8 @@ export function memberValue(x: Compiler, e: MemberAccess | DictionaryAccess, acc
 				const key = vStr(e.kind === 'DictionaryAccess' ? e.key.name : b.name);
 				return (f) => {
 					const o = object(f);
-					const read = (v: Value) => member(objectOf(v), '', 'get', [new TempCell(key)], undefined, f.run);
+					const read = (v: Value) =>
+						member(objectOf(v), '', 'get', [new TempCell(key)], undefined, f.run);
 					return o instanceof Promise ? o.then(read) : read(o);
 				};
 			}
@@ -146,7 +157,8 @@ export function memberValue(x: Compiler, e: MemberAccess | DictionaryAccess, acc
 			const how = access === 'call' ? 'call' : 'get';
 			return (f: Frame) => {
 				const o = object(f);
-				if (o instanceof Promise) return o.then((v) => member(objectOf(v), name, how, [], undefined, f.run));
+				if (o instanceof Promise)
+					return o.then((v) => member(objectOf(v), name, how, [], undefined, f.run));
 				return member(objectOf(o), name, how, [], undefined, f.run);
 			};
 		}

@@ -63,7 +63,8 @@ function variableStore(
 	if (kind === 'let' && sym.type.kind === 'object')
 		return (f) => {
 			const v = value(f);
-			const put = (val: Value) => member(objectOf(ref(f).get()), '', 'let', [], undefined, f.run, val);
+			const put = (val: Value) =>
+				member(objectOf(ref(f).get()), '', 'let', [], undefined, f.run, val);
 			return v instanceof Promise ? v.then(put) : put(v);
 		};
 	return (f) => {
@@ -79,7 +80,12 @@ function variableStore(
 }
 
 /** Compiles `target = value` (kind `let`) or `Set target = value` (kind `set`). */
-export function assignment(x: Compiler, target: Expression, kind: 'let' | 'set', source: Expression): Eval {
+export function assignment(
+	x: Compiler,
+	target: Expression,
+	kind: 'let' | 'set',
+	source: Expression,
+): Eval {
 	return assignTo(x, target, kind, rhs(x, source, kind));
 }
 
@@ -148,7 +154,8 @@ function memberStore(
 		case 'errMember':
 		case 'debugMember': {
 			const object = x.qualifier(target);
-			const dictionary = target.kind === 'DictionaryAccess' || (b.kind === 'member' && b.dictionary);
+			const dictionary =
+				target.kind === 'DictionaryAccess' || (b.kind === 'member' && b.dictionary);
 			const name = dictionary ? '' : b.name;
 			const key = target.kind === 'DictionaryAccess' ? target.key.name : b.name;
 			return (f: Frame) => {

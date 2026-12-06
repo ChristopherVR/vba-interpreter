@@ -39,20 +39,25 @@ export function forEachInit(c: StatementCompilerLike, s: ForEachStatement, id: n
 	c.at(s);
 	c.b.emit((f) => {
 		const v = group(f);
-			const begin = (g: Value) => {
-				const st = start(g);
-				f.loops[id] = st;
-				if (st.array && st.array.rank === 0) {
-					st.broken = true;
-					throw new VbaRuntimeError(92);
-				}
-				return undefined;
-			};
+		const begin = (g: Value) => {
+			const st = start(g);
+			f.loops[id] = st;
+			if (st.array && st.array.rank === 0) {
+				st.broken = true;
+				throw new VbaRuntimeError(92);
+			}
+			return undefined;
+		};
 		return v instanceof Promise ? v.then(begin) : begin(v);
 	});
 }
 
-export function forEachNext(c: StatementCompilerLike, s: ForEachStatement, id: number, exit: Target): void {
+export function forEachNext(
+	c: StatementCompilerLike,
+	s: ForEachStatement,
+	id: number,
+	exit: Target,
+): void {
 	const current = (f: Frame) => (f.loops[id] as EachState).current;
 	const asObject = assignTo(c.x, s.element, 'set', current);
 	const asValue = assignTo(c.x, s.element, 'let', current);
@@ -62,12 +67,12 @@ export function forEachNext(c: StatementCompilerLike, s: ForEachStatement, id: n
 		return r instanceof Promise ? r.then(() => undefined) : undefined;
 	};
 	c.b.emit((f) => {
-			const st = f.loops[id] as EachState | undefined;
-			if (!st || st.broken) {
-				if (!st || st.i > 0) return exit.pc;
-				st.i = 1;
-				return undefined;
-			}
+		const st = f.loops[id] as EachState | undefined;
+		if (!st || st.broken) {
+			if (!st || st.i > 0) return exit.pc;
+			st.i = 1;
+			return undefined;
+		}
 		if (st.array) {
 			const data = st.array.data;
 			if (st.i >= data.length) return exit.pc;

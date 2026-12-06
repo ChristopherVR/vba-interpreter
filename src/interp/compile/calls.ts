@@ -51,8 +51,7 @@ export function invocationValue(
 			return indexed(x, base, args, access, value);
 		}
 		case 'declare':
-			return () =>
-				notSupported(`Calling the DLL procedure ${inv.symbol.name} (Declare)`);
+			return () => notSupported(`Calling the DLL procedure ${inv.symbol.name} (Declare)`);
 		case 'library': {
 			const sized = typedLength(x, inv.entry.name, inv.site);
 			if (sized) return () => sized;
@@ -101,8 +100,10 @@ export function procedureCall(
 		const v = value(f);
 		const go = (rhs: Value) => {
 			const a = argsOf(f);
-			const withValue = (r: { refs: (import('../../runtime/index').Ref | null)[]; rest: Value[] }) =>
-				run(f, [...r.refs, new TempCell(rhs)], r.rest);
+			const withValue = (r: {
+				refs: (import('../../runtime/index').Ref | null)[];
+				rest: Value[];
+			}) => run(f, [...r.refs, new TempCell(rhs)], r.rest);
 			return a instanceof Promise ? a.then(withValue) : withValue(a);
 		};
 		return v instanceof Promise ? v.then(go) : go(v);

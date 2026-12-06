@@ -30,7 +30,11 @@ const exports = runtime as unknown as Record<string, unknown>;
 const optional = (v: Value | undefined): Value | undefined => (v && given(v) ? v : undefined);
 
 /** `LBound`/`UBound`: the bound of dimension `dim` (1 by default) of an array value. */
-function bound(which: 'lbound' | 'ubound', args: readonly (Value | undefined)[], s: VbaSession): Value {
+function bound(
+	which: 'lbound' | 'ubound',
+	args: readonly (Value | undefined)[],
+	s: VbaSession,
+): Value {
 	const a = args[0];
 	if (!a || a.vt !== 8192) throw new VbaRuntimeError(13);
 	const d = optional(args[1]);

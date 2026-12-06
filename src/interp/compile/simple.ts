@@ -236,7 +236,9 @@ function padStatement(
 				}
 				const n = toStr(scalar(cur), f.session).length;
 				const s = toStr(v, f.session);
-				cell.set(vStr(side === 'left' ? fixLen(s, n) : s.length >= n ? s.slice(0, n) : s.padStart(n, ' ')));
+				cell.set(
+					vStr(side === 'left' ? fixLen(s, n) : s.length >= n ? s.slice(0, n) : s.padStart(n, ' ')),
+				);
 				return undefined;
 			};
 			return r instanceof Promise ? r.then(put) : put(r);
@@ -245,4 +247,3 @@ function padStatement(
 		return v instanceof Promise ? v.then(apply) : apply(v);
 	});
 }
-

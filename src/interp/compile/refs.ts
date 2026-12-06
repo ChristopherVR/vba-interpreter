@@ -26,7 +26,12 @@ export function referenceOf(x: Compiler, e: Expression): RefEval {
 	const b = x.ctx.binding(e);
 	switch (e.kind) {
 		case 'Name':
-			if (b?.kind === 'variable' || b?.kind === 'param' || b?.kind === 'implicit' || b?.kind === 'result')
+			if (
+				b?.kind === 'variable' ||
+				b?.kind === 'param' ||
+				b?.kind === 'implicit' ||
+				b?.kind === 'result'
+			)
 				return variableRef(x.ctx, b.symbol);
 			if (b?.kind === 'dynamic' && b.fallback) {
 				const n = x.dynamics.of(b.name, b.document, b.fallback);

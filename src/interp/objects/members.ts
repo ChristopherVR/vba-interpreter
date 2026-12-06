@@ -49,7 +49,8 @@ export function member(
 	if (o instanceof ClassInstance) return o.dispatch(name, access, args, named, value, run);
 	if (o instanceof InterfaceView)
 		return o.instance.dispatch(o.member(name), access, args, named, value, run, true);
-	if (name.toLowerCase() === '_newenum' && o.enumerate && args.length === 0) return vObj(enumerator(o));
+	if (name.toLowerCase() === '_newenum' && o.enumerate && args.length === 0)
+		return vObj(enumerator(o));
 	const list = values(args);
 	switch (access) {
 		case 'get':

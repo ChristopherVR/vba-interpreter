@@ -54,5 +54,7 @@ export class ErrorHandlerState {
 }
 
 /** The instruction Resume Next continues at after an error in instruction `pc`. */
-export const nextOf = (code: readonly { readonly skip?: { readonly pc: number } }[], pc: number): number =>
-	code[pc]?.skip?.pc ?? pc + 1;
+export const nextOf = (
+	code: readonly { readonly skip?: { readonly pc: number } }[],
+	pc: number,
+): number => code[pc]?.skip?.pc ?? pc + 1;

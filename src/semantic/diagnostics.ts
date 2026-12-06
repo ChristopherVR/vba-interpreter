@@ -18,7 +18,8 @@ export type SemanticDiagnosticCode =
 	| 'expected-array'
 	| 'invalid-qualifier'
 	| 'constant-expression-required'
-	| 'declare-not-supported';
+	| 'declare-not-supported'
+	| 'exit-not-allowed';
 
 /** The message VBA's editor shows for each code. */
 export const SEMANTIC_MESSAGES: Readonly<Record<SemanticDiagnosticCode, string>> = {
@@ -38,6 +39,7 @@ export const SEMANTIC_MESSAGES: Readonly<Record<SemanticDiagnosticCode, string>>
 	'invalid-qualifier': 'Invalid qualifier',
 	'constant-expression-required': 'Constant expression required',
 	'declare-not-supported': 'Declare statements are not supported in this environment',
+	'exit-not-allowed': 'Exit {target} not allowed in {others}',
 };
 
 /** The runtime error an executor raises if it reaches code with this compile error. */
@@ -67,7 +69,7 @@ export class DiagnosticSink {
 
 	add(module: string, code: SemanticDiagnosticCode, span: Span, detail?: string): void {
 		if (this.items.length >= this.max) return;
-		const message = SEMANTIC_MESSAGES[code] + (detail ? `: ${detail}` : '');
+		const message = messageOf(code, detail);
 		const severity = code === 'declare-not-supported' ? 'warning' : 'error';
 		this.items.push({ module, code, message, severity, span });
 	}
@@ -76,4 +78,18 @@ export class DiagnosticSink {
 		if (this.items.length >= this.max) return;
 		this.items.push({ ...diagnostic, module });
 	}
+}
+
+const EXIT_OTHERS: Readonly<Record<string, string>> = {
+	Sub: 'Function or Property',
+	Function: 'Sub or Property',
+	Property: 'Function or Sub',
+};
+
+/** The editor's message: the code's text, with its detail appended or filled in. */
+function messageOf(code: SemanticDiagnosticCode, detail: string | undefined): string {
+	const text = SEMANTIC_MESSAGES[code];
+	if (code === 'exit-not-allowed' && detail)
+		return text.replace('{target}', detail).replace('{others}', EXIT_OTHERS[detail] ?? 'this procedure');
+	return text + (detail ? `: ${detail}` : '');
 }

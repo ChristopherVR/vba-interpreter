@@ -33,6 +33,7 @@ async function finishAll<T>(
 	pending: Promise<T>,
 ): Promise<T[]> {
 	out.push(await pending);
-	for (let i = at + 1; i < thunks.length; i++) out.push(await (thunks[i] as () => MaybePromise<T>)());
+	for (let i = at + 1; i < thunks.length; i++)
+		out.push(await (thunks[i] as () => MaybePromise<T>)());
 	return out;
 }

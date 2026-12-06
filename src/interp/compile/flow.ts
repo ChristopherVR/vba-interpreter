@@ -119,7 +119,9 @@ export const FLOW: Pick<
 		const t = s.action === 'label' && s.label ? c.b.label(s.label.name) : null;
 		const kind = s.action;
 		c.b.emit((f) => {
-			const pc = f.handler.resume(kind, t ? t.pc : -1, f.session.err, (at) => nextOf(f.code.code, at));
+			const pc = f.handler.resume(kind, t ? t.pc : -1, f.session.err, (at) =>
+				nextOf(f.code.code, at),
+			);
 			f.erl = 0;
 			return pc;
 		});

@@ -27,8 +27,11 @@ export function compileProcedure(ctx: CompileContext): CompiledProcedure {
 	if (!p) throw new Error('compileProcedure needs a procedure');
 	const base = ctx.module.options.base;
 	const builder = new StatementCompiler(new ExpressionCompiler(ctx)).body(p.declaration.body);
-	const make = (v: { type: import('../../semantic/index').StaticType; bounds: readonly import('../../lang/index').ArrayBound[] | null; isNew: boolean }) =>
-		ctx.cells.make(v.type, { bounds: v.bounds, isNew: v.isNew, base });
+	const make = (v: {
+		type: import('../../semantic/index').StaticType;
+		bounds: readonly import('../../lang/index').ArrayBound[] | null;
+		isNew: boolean;
+	}) => ctx.cells.make(v.type, { bounds: v.bounds, isNew: v.isNew, base });
 	return {
 		bound: p,
 		code: builder.code,

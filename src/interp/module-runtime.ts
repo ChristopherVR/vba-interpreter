@@ -39,14 +39,19 @@ export class ModuleRuntime {
 	}
 
 	compile(p: BoundProcedure): CompiledProcedure {
-		return compileProcedure(new CompileContext(this.services, this.module, p, this.consts, this.cells));
+		return compileProcedure(
+			new CompileContext(this.services, this.module, p, this.consts, this.cells),
+		);
 	}
 
 	/** A fresh variable of the module (or of an instance, for a class), with its events connected. */
 	variable(v: VariableSymbol, owner: ClassInstance | null): Ref {
 		if (v.withEvents) {
 			const handlers = this.module.eventHandlers.get(v.name.toLowerCase()) ?? new Map();
-			return new WithEventsCell(this.services.castObject(v.type), handlerSink(this.services, handlers, owner));
+			return new WithEventsCell(
+				this.services.castObject(v.type),
+				handlerSink(this.services, handlers, owner),
+			);
 		}
 		return this.factory(v)();
 	}

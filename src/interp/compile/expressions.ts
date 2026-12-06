@@ -173,14 +173,20 @@ export class ExpressionCompiler implements RefCompiler {
 		return k === 'variable' || k === 'param' || k === 'implicit' || k === 'result';
 	}
 
-	invoke(node: Expression | Statement, target: Expression, args: readonly Argument[], access: Access): Eval {
+	invoke(
+		node: Expression | Statement,
+		target: Expression,
+		args: readonly Argument[],
+		access: Access,
+	): Eval {
 		return invocationValue(this, node, target, args, access);
 	}
 
 	/** A name or member standing alone as a statement (`DoIt`, `obj.Refresh`). */
 	statement(e: Expression): Eval {
 		if (e.kind === 'Name') return nameValue(this, e, 'call');
-		if (e.kind === 'MemberAccess' || e.kind === 'DictionaryAccess') return memberValue(this, e, 'call');
+		if (e.kind === 'MemberAccess' || e.kind === 'DictionaryAccess')
+			return memberValue(this, e, 'call');
 		return this.value(e);
 	}
 

@@ -87,7 +87,10 @@ export function libraryArgs(
 	const parts: Part<Value | undefined>[] = site.params.map((a) =>
 		a && a.expression ? x.value(a.expression) : () => undefined,
 	);
-	const all: Part<Value | undefined>[] = [...parts, ...site.rest.map((e) => (e ? x.value(e) : () => MISSING))];
+	const all: Part<Value | undefined>[] = [
+		...parts,
+		...site.rest.map((e) => (e ? x.value(e) : () => MISSING)),
+	];
 	const n = parts.length;
 	return (f) => {
 		const r = collect(all, f);
@@ -105,7 +108,10 @@ export interface LateArgs {
 }
 
 /** Arguments of a late-bound member: variables by reference, the rest as temporaries. */
-export function lateArgs(x: Compiler, args: readonly Argument[]): (f: Frame) => MaybePromise<LateArgs> {
+export function lateArgs(
+	x: Compiler,
+	args: readonly Argument[],
+): (f: Frame) => MaybePromise<LateArgs> {
 	const positional = args.filter((a) => !a.name);
 	const named = args.filter((a) => a.name);
 	const parts: Part<Ref | null>[] = positional.map((a) => {
@@ -119,7 +125,9 @@ export function lateArgs(x: Compiler, args: readonly Argument[]): (f: Frame) => 
 		if (parts.length === 0) return () => ({ refs: [], named: undefined });
 		return (f) => {
 			const r = collect(parts, f);
-			return r instanceof Promise ? r.then((refs) => ({ refs, named: undefined })) : { refs: r, named: undefined };
+			return r instanceof Promise
+				? r.then((refs) => ({ refs, named: undefined }))
+				: { refs: r, named: undefined };
 		};
 	}
 	const all: Part<Ref | null | Value>[] = [...parts, ...values];

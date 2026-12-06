@@ -16,7 +16,8 @@ export class ConstEvaluator {
 	value(e: Expression): Value {
 		const known = this.memo.get(e);
 		if (known) return known;
-		if (this.active.has(e)) throw new VbaRuntimeError(5, 'Circular reference in a constant expression');
+		if (this.active.has(e))
+			throw new VbaRuntimeError(5, 'Circular reference in a constant expression');
 		this.active.add(e);
 		try {
 			const v = this.evaluate(e);

@@ -52,11 +52,17 @@ export class ClassInstance implements VbaObject, Counted {
 	}
 
 	let(name: string, args: readonly Value[], value: Value): MaybePromise<void> {
-		return then(this.dispatch(name, 'let', temps(args), undefined, value, this.services.activeRun()), () => undefined);
+		return then(
+			this.dispatch(name, 'let', temps(args), undefined, value, this.services.activeRun()),
+			() => undefined,
+		);
 	}
 
 	set(name: string, args: readonly Value[], value: VObj): MaybePromise<void> {
-		return then(this.dispatch(name, 'set', temps(args), undefined, value, this.services.activeRun()), () => undefined);
+		return then(
+			this.dispatch(name, 'set', temps(args), undefined, value, this.services.activeRun()),
+			() => undefined,
+		);
 	}
 
 	call(name: string, args: readonly Value[], named?: NamedArgs): MaybeValue {
@@ -111,11 +117,12 @@ export class ClassInstance implements VbaObject, Counted {
 		run: RunContext,
 		internal = false,
 	): MaybeValue {
-		const group = name === '' ? this.module.defaultMember : this.module.members.get(name.toLowerCase());
-		if (!group)
-			throw new VbaRuntimeError(438);
+		const group =
+			name === '' ? this.module.defaultMember : this.module.members.get(name.toLowerCase());
+		if (!group) throw new VbaRuntimeError(438);
 		if (!(group instanceof PropertyGroup)) {
-			if (group.kind !== 'variable' || (!group.isPublic && !internal)) throw new VbaRuntimeError(438);
+			if (group.kind !== 'variable' || (!group.isPublic && !internal))
+				throw new VbaRuntimeError(438);
 			return this.field(group.slot, access, args, value, run);
 		}
 		const proc = pick(group, access);

@@ -11,13 +11,7 @@ import type {
 } from '../exec/contract';
 import { DEFAULT_EXEC_LIMITS } from '../exec/contract';
 import { listProcedures } from '../lang/index';
-import {
-	VbaAbort,
-	createSession,
-	toVbaError,
-	type Ref,
-	type Value,
-} from '../runtime/index';
+import { VbaAbort, createSession, toVbaError, type Ref, type Value } from '../runtime/index';
 import { bindProgram, type BoundProcedure, type BoundProgram } from '../semantic/index';
 import { InterpreterCore } from './core';
 import { collectGarbage } from './executor';
@@ -85,7 +79,11 @@ export class Interpreter implements VbaProgram {
 			const proc = found ? (found.method ?? found.get) : null;
 			if (!proc || proc.module.perInstance)
 				return failed(35, `Sub or Function not defined: ${name}`);
-			return this.execute(proc, args.map((v) => new TempCell(v)), proc.kind !== 'Sub');
+			return this.execute(
+				proc,
+				args.map((v) => new TempCell(v)),
+				proc.kind !== 'Sub',
+			);
 		});
 	}
 
@@ -106,7 +104,9 @@ export class Interpreter implements VbaProgram {
 	}
 
 	private serial(work: () => VbaRunResult | Promise<VbaRunResult>): Promise<VbaRunResult> {
-		const next = this.queue.then(() => (this.disposed ? failed(51, 'The program was disposed') : work()));
+		const next = this.queue.then(() =>
+			this.disposed ? failed(51, 'The program was disposed') : work(),
+		);
 		this.queue = next.catch(() => undefined);
 		return next;
 	}
@@ -125,7 +125,11 @@ export class Interpreter implements VbaProgram {
 		};
 	}
 
-	private async execute(proc: BoundProcedure, args: Ref[], isFunction: boolean): Promise<VbaRunResult> {
+	private async execute(
+		proc: BoundProcedure,
+		args: Ref[],
+		isFunction: boolean,
+	): Promise<VbaRunResult> {
 		const blocked = this.compileError();
 		if (blocked) return blocked;
 		const run = this.core.newRun(this.signal);
@@ -150,7 +154,8 @@ export class Interpreter implements VbaProgram {
 				this.core.resetModules();
 				return { ok: true, aborted: 'end', steps };
 			}
-			if (e.reason === 'internal') return { ok: false, error: { number: 51, description: e.message }, steps };
+			if (e.reason === 'internal')
+				return { ok: false, error: { number: 51, description: e.message }, steps };
 			const aborted = e.reason;
 			return { ok: false, aborted, error: { number: 51, description: e.message }, steps };
 		}
@@ -163,7 +168,8 @@ export class Interpreter implements VbaProgram {
 			source: err.source || this.core.session.projectName,
 			...(origin ? { module: origin.module, line: origin.line } : {}),
 		};
-		if (run.guard.depthExceeded && err.number === 28) return { ok: false, aborted: 'limit', error, steps };
+		if (run.guard.depthExceeded && err.number === 28)
+			return { ok: false, aborted: 'limit', error, steps };
 		return { ok: false, error, steps };
 	}
 }
@@ -176,4 +182,3 @@ function failed(number: number, description: string): VbaRunResult {
 export function createInterpreter(options: VbaProgramOptions): VbaProgram {
 	return new Interpreter(options);
 }
-

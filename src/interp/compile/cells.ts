@@ -81,14 +81,12 @@ export class CellFactories {
 				const fixed = bounds.length > 0;
 				if (options.isNew && element.kind === 'object') {
 					const create = this.creator(element);
-					return () =>
-						new ArrayCell(new AutoNewArray(vt, bounds, { fixed, env }, create), env);
+					return () => new ArrayCell(new AutoNewArray(vt, bounds, { fixed, env }, create), env);
 				}
 				return () => new ArrayCell(newArray(vt, bounds, fixed, env, init), env);
 			}
 		}
 	}
-
 
 	/** Creates a new object of `type` (for As New), synchronously. */
 	creator(type: StaticType): () => Value {

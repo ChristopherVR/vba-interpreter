@@ -21,7 +21,11 @@ import {
 const RAISE_PARAMS = ['number', 'source', 'description', 'helpfile', 'helpcontext'];
 
 /** Positional and named arguments placed on a parameter list (named by lower-case name). */
-function placed(params: readonly string[], args: readonly Value[], named?: NamedArgs): (Value | undefined)[] {
+function placed(
+	params: readonly string[],
+	args: readonly Value[],
+	named?: NamedArgs,
+): (Value | undefined)[] {
 	const out: (Value | undefined)[] = params.map((_, i) => args[i]);
 	if (named)
 		for (const [n, v] of named) {

@@ -34,7 +34,6 @@ function recover(f: Frame, e: unknown, pc: number): number {
 	}
 }
 
-
 /**
  * Runs Class_Terminate of the objects whose last reference went during the statement that just
  * ended in a frame at call depth `depth` (or in its callees).

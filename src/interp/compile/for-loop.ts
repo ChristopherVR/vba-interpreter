@@ -2,15 +2,7 @@
 // once; the counter is stored through its declared type each round. Integer and Long counters with
 // integral steps take a fast path that falls back to the runtime's operators on overflow.
 import type { ForStatement } from '../../lang/index';
-import {
-	add,
-	cmp,
-	toDbl,
-	vInt,
-	vLng,
-	type Value,
-	type VbaSession,
-} from '../../runtime/index';
+import { add, cmp, toDbl, vInt, vLng, type Value, type VbaSession } from '../../runtime/index';
 import { isVariant } from '../../semantic/index';
 import type { MaybePromise } from '../async';
 import type { Frame } from '../frame';
@@ -50,7 +42,11 @@ class ForState {
 
 const ONE: Eval = () => vInt(1);
 
-function readBack(counter: Eval, f: Frame, then: (v: Value) => number | undefined): MaybePromise<number | undefined> {
+function readBack(
+	counter: Eval,
+	f: Frame,
+	then: (v: Value) => number | undefined,
+): MaybePromise<number | undefined> {
 	const v = counter(f);
 	return v instanceof Promise ? v.then(then) : then(v);
 }
@@ -67,7 +63,9 @@ export function forInit(c: StatementCompilerLike, s: ForStatement, id: number, e
 			f.loops[id] = st;
 			const check = (v: Value) => (st.done(v, f.session) ? exit.pc : undefined);
 			const r = store(f);
-			return r instanceof Promise ? r.then(() => readBack(counter, f, check)) : readBack(counter, f, check);
+			return r instanceof Promise
+				? r.then(() => readBack(counter, f, check))
+				: readBack(counter, f, check);
 		};
 		return list instanceof Promise ? list.then(begin) : begin(list);
 	});
@@ -79,14 +77,17 @@ export function forNext(c: StatementCompilerLike, s: ForStatement, id: number, b
 	const store = assignTo(c.x, s.counter, 'let', (f) => (f.loops[id] as ForState).value);
 	const b = c.x.ctx.binding(s.counter);
 	const local =
-		s.counter.kind === 'Name' && (b?.kind === 'variable' || b?.kind === 'implicit' || b?.kind === 'param')
+		s.counter.kind === 'Name' &&
+		(b?.kind === 'variable' || b?.kind === 'implicit' || b?.kind === 'param')
 			? variableRef(c.x.ctx, b.symbol)
 			: null;
 	const slow = (f: Frame, st: ForState, cur: Value): MaybePromise<number | undefined> => {
 		st.value = add(cur, st.step, strict, f.session);
 		const check = (v: Value) => (st.done(v, f.session) ? undefined : body.pc);
 		const r = store(f);
-		return r instanceof Promise ? r.then(() => readBack(counter, f, check)) : readBack(counter, f, check);
+		return r instanceof Promise
+			? r.then(() => readBack(counter, f, check))
+			: readBack(counter, f, check);
 	};
 	c.b.emit((f) => {
 		const st = f.loops[id] as ForState;

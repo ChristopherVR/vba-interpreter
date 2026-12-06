@@ -85,7 +85,7 @@ describe('bindProgram', () => {
 		const p = bindProgram([
 			std(
 				'M',
-				'Option Explicit\r\nSub A(ByRef n As Long)\r\nEnd Sub\r\nSub B()\r\nDim i As Integer, i As Long\r\ny = 1\r\nNope 1\r\nA i\r\nGoTo Missing\r\nA\r\nEnd Sub\r\n',
+				'Option Explicit\r\nSub A(ByRef n As Long)\r\nEnd Sub\r\nSub B()\r\nDim i As Integer, i As Long\r\ny = 1\r\nNope 1\r\nA i\r\nGoTo Missing\r\nA\r\nExit Function\r\nEnd Sub\r\nProperty Get P()\r\nExit Sub\r\nExit Property\r\nEnd Property\r\n',
 			),
 		]);
 		expect(errors(p)).toEqual([
@@ -95,6 +95,8 @@ describe('bindProgram', () => {
 			'ByRef argument type mismatch: i',
 			'Label not defined: Missing',
 			'Argument not optional: n',
+			'Exit Function not allowed in Sub or Property',
+			'Exit Sub not allowed in Function or Property',
 		]);
 		expect(p.module('M')?.hasErrors).toBe(true);
 	});
