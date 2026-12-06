@@ -28,9 +28,8 @@ export class ConditionalParser extends ParserPart {
 		if (!p.atLineEnd()) return this.#singleLineIf(start, condition);
 		return this.#withSingleLineIfReset(() => {
 			const blocks = this.parser.blocks;
-			const branches: IfBranch[] = [
-				{ kind: 'IfBranch', span: p.spanFrom(start), condition, body: blocks.parse('if') },
-			];
+			const body = blocks.parse('if');
+			const branches: IfBranch[] = [{ kind: 'IfBranch', span: p.spanFrom(start), condition, body }];
 			let elseBody: Statement[] | null = null;
 			for (const loop = p.loop(); loop.continues();) {
 				const terminator = terminatorAt(p);

@@ -62,9 +62,14 @@ export class ExpressionParser extends ParserPart {
 			const type = this.typeRef();
 			return { kind: 'TypeOf', span: p.spanFrom(start), expression, type };
 		}
-		if (p.eatWord('new')) return { kind: 'New', span: p.spanFrom(start), type: this.typeRef() };
-		if (p.eatWord('addressof'))
-			return { kind: 'AddressOf', span: p.spanFrom(start), procedure: this.postfix() };
+		if (p.eatWord('new')) {
+			const type = this.typeRef();
+			return { kind: 'New', span: p.spanFrom(start), type };
+		}
+		if (p.eatWord('addressof')) {
+			const procedure = this.postfix();
+			return { kind: 'AddressOf', span: p.spanFrom(start), procedure };
+		}
 		return this.postfix();
 	}
 

@@ -125,7 +125,9 @@ anything (`#Else If x Then`) is a branch that is never compiled and is not the `
 ## The tree
 
 Every node has `kind` (its discriminant) and `span`. A span is `{ start, end }`, each a
-`{ offset, line, column }` with a 0-based UTF-16 offset and a 1-based line and column. Names are
+`{ offset, line, column }` with a 0-based UTF-16 offset and a 1-based line and column. A node's
+span covers the spans of its children, and a statement's span runs from its first token to its
+last (`spans.test.ts` checks both over the corpus and every statement kind). Names are
 `NameRef { name, suffix, bracketed }`: `name` is as written, without brackets or the type suffix
 (`$ % & ^ ! # @`). Compare names case-insensitively. Types are
 `TypeRef { name, parts, builtin }`, where `builtin` is set for a single reserved type name such

@@ -139,12 +139,8 @@ export class FileStatementParser extends ParserPart {
 				p.expectWord('input', 'Input');
 				const fileNumber = this.#fileNumber();
 				p.expectPunct(',');
-				return {
-					kind: 'LineInput',
-					span: p.spanFrom(start),
-					fileNumber,
-					target: this.parser.expressions.postfix(),
-				};
+				const target = this.parser.expressions.postfix();
+				return { kind: 'LineInput', span: p.spanFrom(start), fileNumber, target };
 			}
 			case 'get':
 			case 'put': {
@@ -166,7 +162,8 @@ export class FileStatementParser extends ParserPart {
 				p.advance();
 				const fileNumber = this.#fileNumber();
 				p.expectPunct(',');
-				return { kind: 'Seek', span: p.spanFrom(start), fileNumber, position: this.#expression() };
+				const position = this.#expression();
+				return { kind: 'Seek', span: p.spanFrom(start), fileNumber, position };
 			}
 			case 'lock':
 			case 'unlock': {
@@ -190,7 +187,8 @@ export class FileStatementParser extends ParserPart {
 				p.advance();
 				const fileNumber = this.#fileNumber();
 				p.expectPunct(',');
-				return { kind: 'Width', span: p.spanFrom(start), fileNumber, width: this.#expression() };
+				const width = this.#expression();
+				return { kind: 'Width', span: p.spanFrom(start), fileNumber, width };
 			}
 		}
 		return this.parser.blocks.skipInvalid('Syntax error', 'unexpected');
@@ -202,12 +200,7 @@ export class FileStatementParser extends ParserPart {
 		const start = p.advance();
 		p.advance();
 		p.advance();
-		return {
-			kind: 'Print',
-			span: p.spanFrom(start),
-			channel: 'debug',
-			fileNumber: null,
-			items: this.#outputList(),
-		};
+		const items = this.#outputList();
+		return { kind: 'Print', span: p.spanFrom(start), channel: 'debug', fileNumber: null, items };
 	}
 }

@@ -7,6 +7,7 @@ import type {
 	WhileStatement,
 	WithStatement,
 } from '../ast/statements';
+import type { Span } from '../span';
 import type { Token, WordToken } from '../tokens';
 import { ParserPart } from './part';
 import { terminatorAt } from './terminators';
@@ -14,6 +15,8 @@ import { terminatorAt } from './terminators';
 interface NextClause {
 	readonly counter: Expression | null;
 	readonly shared: boolean;
+	/** The loop's span: from `For` to its `Next [counter]`, without the comma of `Next j, i`. */
+	readonly span: Span;
 }
 
 /** A comparable key for a loop variable (`i`, `Me.i`, `obj.Count`), or null when it has none. */
@@ -46,7 +49,7 @@ export class LoopParser extends ParserPart {
 			const next = this.#next(start, element);
 			return {
 				kind: 'ForEach',
-				span: p.spanFrom(start),
+				span: next.span,
 				element,
 				collection,
 				body,
@@ -64,7 +67,7 @@ export class LoopParser extends ParserPart {
 		const next = this.#next(start, counter);
 		return {
 			kind: 'For',
-			span: p.spanFrom(start),
+			span: next.span,
 			counter,
 			start: from,
 			end: to,
@@ -84,15 +87,16 @@ export class LoopParser extends ParserPart {
 		const p = this.p;
 		if (terminatorAt(p) !== 'next') {
 			p.error('block-mismatch', 'For without Next', start.span);
-			return { counter: null, shared: false };
+			return { counter: null, shared: false, span: p.spanFrom(start) };
 		}
 		const shared = (p.advance() as WordToken).synthetic === true;
-		if (p.atStatementEnd()) return { counter: null, shared };
+		if (p.atStatementEnd()) return { counter: null, shared, span: p.spanFrom(start) };
 		const counter = this.parser.expressions.postfix();
 		const expected = variableKey(loopCounter);
 		const actual = variableKey(counter);
 		if (expected !== null && actual !== null && expected !== actual)
 			p.error('block-mismatch', 'Invalid Next control variable reference', counter.span);
+		const span = p.spanFrom(start);
 		const comma = p.token;
 		if (comma.kind === 'punct' && comma.value === ',') {
 			p.advance();
@@ -112,7 +116,7 @@ export class LoopParser extends ParserPart {
 				synthetic: true,
 			});
 		}
-		return { counter, shared };
+		return { counter, shared, span };
 	}
 
 	#condition(position: 'pre' | 'post'): LoopCondition | null {
