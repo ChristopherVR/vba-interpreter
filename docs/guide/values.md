@@ -67,6 +67,12 @@ The calling convention, the same for every function in the runtime:
 The same rules seen from VBA, and what the module prints (the corpus cases `op_*` and `coerce_*`
 check these rules against Excel):
 
+::: tip Run the examples
+Each VBA module on this page has a **Run Main** button: it runs the module in your browser, in a
+Worker, with the same engine as the [playground](../playground). The documentation tests run
+the same modules through the same engine, so what it prints is the output shown next to the code.
+:::
+
 <div class="pair">
 
 <<< @/examples/vba/coercion.bas [coercion.bas]
