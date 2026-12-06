@@ -1,0 +1,146 @@
+# Writing a host object model
+
+A macro is only as useful as the objects it can reach. In Office those are `Application`,
+`Range`, `Document` and so on; here, the host application supplies them through one interface,
+`VbaObject`, from `vba-interpreter/runtime`. The interpreter's own class instances and
+`Collection` implement the same interface, so `Is`, `TypeName`, `For Each` and events treat
+every object alike.
+
+## The protocol
+
+| Member                     | Called for                                                                                       |
+| -------------------------- | ------------------------------------------------------------------------------------------------ |
+| `typeName()`               | `TypeName(obj)`, and the prefix of document-module handlers (`Workbook` in `Workbook_Open`).     |
+| `get(name, args, named?)`  | Reading a property or calling a function for its value: `obj.Name`, `obj.Item(1)`, `obj(1)`.     |
+| `let(name, args, value)`   | `obj.Name(args) = value`.                                                                        |
+| `set(name, args, value)`   | `Set obj.Name(args) = otherObject`.                                                              |
+| `call(name, args, named?)` | A method called as a statement (`obj.Save`), or a function whose result is discarded.            |
+| `enumerate?()`             | `For Each x In obj`; absent means error 438.                                                     |
+| `connect?(sink)`           | Subscribes a `WithEvents` variable to the object's events; returns the unsubscribe function.     |
+| `identity?()`              | What `Is` compares, when several wrappers stand for one underlying object.                       |
+| `async?`                   | True when members may answer with a Promise (see [Asynchronous members](#asynchronous-members)). |
+
+Names arrive as the macro wrote them: compare them case-insensitively. `name` is `""` for the
+default member. Arguments are runtime `Value`s ([Values](./values)); named arguments
+(`Find(What:="x")`) arrive in `named`, by lower-case name. An unknown member should raise error
+438 (`noMember(name)` does), and a wrong kind of access error 383, 394 or 450, as Office does.
+
+Here is the whole protocol written by hand:
+
+::: code-group
+<<< @/examples/host-raw.ts [host-raw.ts]
+<<< @/examples/host-raw.output.txt [output]
+:::
+
+## The hostClass helper
+
+Writing `switch` statements gets old quickly. `hostClass(definition)` takes a table of members
+and returns a factory `(state) => VbaObject`:
+
+- each member may have `get`, `let`, `set` and `call` (a member with only `get` also answers
+  calls, as a Function called as a statement does);
+- `params` lists the parameter names in order, so named arguments are placed for you (error 448
+  for an unknown name, 446 when the member takes none);
+- `defaultMember` names the member `obj(1)` and `obj = x` go to;
+- `enumerate`, `identity` and `connect` work as in the protocol, with the state passed in;
+- unknown members raise 438, and a member read that has only `let` raises 394 (and the other way
+  round, 383).
+
+The `state` is yours: a model object, a row in a store, a handle into another thread.
+
+## Default members
+
+VBA reads and writes an object's default member when an object stands where a value is expected:
+`x = Range("A1")` reads `Value`, `Range("A1") = 5` writes it, and `Worksheets("Data")` is
+`Worksheets.Item("Data")`. The interpreter asks for the default member with the name `""`, which
+`hostClass` maps to `defaultMember`.
+
+One case needs care. A member without parameters that returns a collection can be called with
+arguments: `Worksheets("Data")` arrives as `get('Worksheets', ["Data"])` on the global object, in
+one call. Office's object models apply such extra arguments to the result's default member, and
+yours should too (the worked example below shows how).
+
+## Enumeration
+
+`enumerate()` returns an iterable (or async iterable) of values for `For Each`. Return a fresh
+iterator per call; the loop takes the items one by one.
+
+## Globals, the global object and document objects
+
+There are three ways to put host objects in reach of the code:
+
+- **`globals`**: objects by name, like `Application` or `ThisWorkbook`. The names become known
+  to the binder, so `Application.Name` binds to a host global, not an undeclared variable.
+- **`globalObject`**: one object whose members resolve as unqualified names. Excel's `Range`,
+  `Cells`, `ActiveSheet` and `Worksheets` work that way. Names declared in the project and VBA's
+  own library come first; any other undeclared name is looked up on this object when the code
+  runs (and error 438 there reads as an undeclared variable).
+- **`documentObjects`**: the host object each document module extends. Inside `ThisWorkbook` or
+  `Sheet1`, `Me` is that object, its members resolve unqualified before the global object's, and
+  the module's public procedures are reachable from elsewhere as `Sheet1.Foo`. Its `typeName()`
+  is the prefix of the module's event handlers.
+
+## A worked example: a small spreadsheet
+
+The object model below has a workbook of sheets, `Range` and `Cells` with `Value` as the default
+member, a `Worksheets` collection that `For Each` can walk, sheet identity for `Is`, and a
+document module per sheet.
+
+::: code-group
+<<< @/examples/lib/spreadsheet.ts [lib/spreadsheet.ts]
+:::
+
+And a macro that uses it, plus a `Worksheet_Change` event fired by the host when the user edits
+a cell:
+
+::: code-group
+<<< @/examples/spreadsheet.ts [spreadsheet.ts]
+<<< @/examples/spreadsheet.output.txt [output]
+:::
+
+Things to notice:
+
+- `Cells(i, 1) = i * i` writes through the default member, and `total + Cells(i, 1)` reads it.
+- `ws Is ActiveSheet` is true for the active sheet although the two wrappers are different
+  JavaScript objects, because `identity` returns the sheet.
+- The host fires `Worksheet_Change` after its own change, outside any run. Firing an event while
+  a macro runs queues it after that run.
+
+## Events
+
+An object that raises events implements `connect(sink)`. When the macro stores the object in a
+`WithEvents` variable, the interpreter connects a sink; replacing the object disconnects it. To
+raise an event, the host calls `sink.fire(source, event, args)` for every sink, which
+`EventHub` does for you. Arguments are references (`tempRef(value)`), so the handler's
+`Cancel = True` is visible to the host after `raise` resolves.
+
+::: code-group
+<<< @/examples/host-events.ts [host-events.ts]
+<<< @/examples/host-events.output.txt [output]
+:::
+
+## Asynchronous members
+
+Any member may answer with a Promise: an object model behind a Worker boundary, a dialog, a
+database lookup. Mark such an object `async: true`. The interpreter awaits the answer and
+carries on; the runtime's synchronous paths (an operator reading a default member, a conversion)
+refuse an async object before calling it, so a member's side effects never run twice or half
+way.
+
+::: code-group
+<<< @/examples/host-async.ts [host-async.ts]
+<<< @/examples/host-async.output.txt [output]
+:::
+
+What it costs: a procedure that never meets a Promise runs on a synchronous fast path and
+allocates none. The first Promise moves the rest of that activation, and its callers, onto an
+asynchronous path. The repository's benchmark (`bun run bench`) measures the difference: a call
+to an asynchronous member costs several times a synchronous one, so keep hot members
+synchronous where you can, and make only the slow ones asynchronous. Every wait on a host
+Promise is also bounded by the run's time limit and its abort signal.
+
+## Returning objects to the host
+
+A Function may return an object, including an instance of a class module. It arrives as a
+`VbaObject` and the host can call its members through the same protocol (`get`, `let`, `call`),
+which is how a host calls back into VBA classes.

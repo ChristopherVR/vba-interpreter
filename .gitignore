@@ -2,3 +2,8 @@ node_modules/
 dist/
 coverage/
 *.tgz
+# Documentation site: generated pages, build output and cache.
+docs/api/
+docs/_generated/
+docs/.vitepress/dist/
+docs/.vitepress/cache/

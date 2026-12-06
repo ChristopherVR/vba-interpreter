@@ -1,0 +1,5 @@
+false {"number":11,"description":"Division by zero","source":"VBAProject","module":"Module1","line":3}
+true {"vt":8,"v":"1000 Safe: Custom failure"}
+{"number":35,"description":"Sub or Function not defined: Missing"}
+error Broken 2 Block If without End If
+{"number":0,"description":"Compile error: Block If without End If","module":"Broken","line":2}

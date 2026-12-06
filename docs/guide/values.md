@@ -1,0 +1,112 @@
+# Values and the runtime
+
+`vba-interpreter/runtime` is VBA's run-time library as plain TypeScript: the value model,
+conversions, operators, the error model, the standard library and the host object protocol. Both
+executors call it (the interpreter, and generated code from a compiler), and a host may call it
+directly, for example to build arguments for `run` or to read a result.
+
+## The value model
+
+Every value is a small immutable object tagged with its `VarType` number in `vt`:
+
+| `vt` | Type              | `v` holds                                                           | Build with               |
+| ---- | ----------------- | ------------------------------------------------------------------- | ------------------------ |
+| 0    | Empty             | (nothing)                                                           | `EMPTY`                  |
+| 1    | Null              | (nothing)                                                           | `NULL`                   |
+| 2, 3 | Integer, Long     | a JS number                                                         | `vInt`, `vLng`           |
+| 4, 5 | Single, Double    | a JS number (Single rounded to single precision)                    | `vSng`, `vDbl`           |
+| 6    | Currency          | a `bigint` count of ten-thousandths                                 | `vCur`                   |
+| 7    | Date              | an OLE Automation date serial                                       | `vDate`                  |
+| 8    | String            | a JS string (UTF-16, like VBA's BSTR)                               | `vStr`                   |
+| 9    | Object            | a `VbaObject`, or `null` for `Nothing`                              | `vObj`, `NOTHING`        |
+| 10   | Error             | an error number (`CVErr`); `MISSING` for omitted optional arguments | `vErr`                   |
+| 11   | Boolean           | a JS boolean                                                        | `vBool`, `TRUE`, `FALSE` |
+| 14   | Decimal           | a `bigint` mantissa `v` and a scale `s`                             | `vDec`                   |
+| 17   | Byte              | a JS number                                                         | `vByte`                  |
+| 20   | LongLong          | a `bigint`                                                          | `vLLng`                  |
+| 36   | User-defined type | a `Udt` record                                                      | `vUdt`                   |
+| 8192 | Array             | a `VbaArray`                                                        | `vArr`                   |
+
+`VT` names the numbers. `fromJs(value)` converts a plain JavaScript number, string, boolean,
+bigint, `Date`, `null` or `undefined` to the matching Variant, and `toStr`, `toDbl`, `toLng`,
+`toBool` and friends convert back with VBA's rules. Currency and Decimal arithmetic is exact.
+
+## Coercion and operators
+
+Operators are functions: `add`, `sub`, `mul`, `div`, `idiv`, `mod`, `pow`, `neg`, `cat`, the
+comparisons `eq`, `ne`, `lt`, `le`, `gt`, `ge`, the logical `and`, `or`, `xor`, `eqv`, `imp`,
+`not`, and `like`. They follow [MS-VBAL]'s rules for operand types: `"1" + 2` adds and `"1" + "2"`
+concatenates, Integer arithmetic overflows into error 6, `Null` propagates, `Empty` reads as 0 or
+`""`.
+
+The calling convention, the same for every function in the runtime:
+
+- `env` (regional settings, limits, clock) is the **last** argument and optional; a session is
+  an environment. Without it, en-US and the default limits apply.
+- Arithmetic and logical operators take `strict` before `env`: true when no operand was declared
+  Variant, which changes overflow and result types as VBA's static typing does.
+- Comparisons take `compare` (`BINARY_COMPARE` or `TEXT_COMPARE`, the module's `Option Compare`)
+  and `typed`.
+- A function that reads or changes session state (`Rnd`, `Now`, `MsgBox`, `Environ`) takes the
+  session **first**.
+- The `$` forms of string functions end in `S` (`left` and `leftS`): they return a String and
+  raise error 94 for Null.
+
+::: code-group
+<<< @/examples/values.ts [values.ts]
+<<< @/examples/values.output.txt [output]
+:::
+
+The same rules seen from VBA, and what the module prints (the corpus cases `op_*` and `coerce_*`
+check these rules against Excel):
+
+::: code-group
+<<< @/examples/vba/coercion.bas [coercion.bas]
+<<< @/examples/vba/coercion.output.txt [output]
+:::
+
+## The copy-on-assign rule
+
+Arrays and user-defined types are values in VBA: assigning one copies it. Objects are references:
+`Set` shares them. In the runtime, every store (a variable cell, an array element, a record
+field, `Collection.Add`) copies an array or record for you, so an executor never calls
+`copyValue` itself, and a host that stores a value it received can keep it without aliasing the
+macro's variable.
+
+::: code-group
+<<< @/examples/vba/copy-on-assign.bas [copy-on-assign.bas]
+<<< @/examples/vba/copy-on-assign.output.txt [output]
+:::
+
+ByRef parameters are references (`Ref`: `get` and `set`) to the caller's variable. A property, an
+expression or a parenthesised argument passed ByRef is a temporary copy, so writes do not reach
+it, as in VBA.
+
+## Err and On Error
+
+Errors are thrown as `VbaRuntimeError` (number, description, source, help file and context),
+which `On Error` handlers trap, or `VbaAbort` (a limit, a cancel, `End`), which they never trap.
+The `Err` object of a run is an `ErrObject` on the session; `On Error GoTo`, `Resume`, `Resume
+Next`, `Err.Raise`, `Err.Clear`, `Erl` and `Error(n)` behave as in VBA, including clearing `Err`
+when a procedure with a handler exits.
+
+::: code-group
+<<< @/examples/vba/on-error.bas [on-error.bas]
+<<< @/examples/vba/on-error.output.txt [output]
+:::
+
+`errorMessage(n)` gives the standard message for a number, `vbaNumberOf(hresult)` maps an
+automation error to its VBA number, and `toVbaError(e)` turns anything a host threw into the
+error a macro sees.
+
+## Using the runtime directly
+
+Nothing in the runtime evaluates code or keeps hidden state: everything a program shares lives in
+the session you create with `createSession`. That makes it usable without the interpreter:
+
+- formatting and converting values exactly as VBA does (`format`, `formatNumber`, `cDate`,
+  `dateAdd`, `strConv`, financial functions);
+- building arguments for `run` and reading results;
+- implementing another executor, which is what a compiler to JavaScript does.
+
+The [API reference](/api/runtime/) lists every function with its VBA name.

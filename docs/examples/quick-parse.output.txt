@@ -1,0 +1,4 @@
+diagnostics: 0
+Public Sub Auto_Open (macro, runs without a click: auto-macro)
+Private Sub Helper
+Public Function Twice

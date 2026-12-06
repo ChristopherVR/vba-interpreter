@@ -65,12 +65,15 @@
 	},
 	"scripts": {
 		"build": "node scripts/clean.mjs && tsdown --config-loader native",
-		"typecheck": "tsc -p tsconfig.json --noEmit",
+		"typecheck": "tsc -p tsconfig.json --noEmit && tsc -p docs/examples/tsconfig.json --noEmit",
 		"check:layers": "node scripts/check-layers.mjs",
 		"test": "vitest run",
 		"test:package": "node scripts/package-smoke.mjs",
 		"bench": "bun bench/interp.bench.ts",
-		"fmt": "oxfmt src scripts",
+		"fmt": "oxfmt src scripts docs/examples docs/guide docs/.vitepress/config.mts",
+		"docs:dev": "node scripts/docs.mjs dev",
+		"docs:build": "node scripts/docs.mjs build",
+		"docs:preview": "node scripts/docs.mjs preview",
 		"prepack": "bun run build",
 		"release:check": "node scripts/release.mjs --check",
 		"release:publish": "node scripts/release.mjs"

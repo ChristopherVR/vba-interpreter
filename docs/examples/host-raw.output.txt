@@ -1,0 +1,2 @@
+[" 68            20 ","Thermometer  212 ","0 degrees (2 args)"]
+{"number":438,"description":"Object doesn't support this property or method (Humidity)","source":"VBAProject","module":"Module1","line":7}

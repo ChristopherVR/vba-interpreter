@@ -1,0 +1,99 @@
+---
+outline: [2, 3]
+---
+
+<script setup>
+import { data } from './library.data';
+</script>
+
+# Compatibility
+
+The aim is to behave as VBA 7 in Microsoft 365 does, for everything that can run without the
+operating system. This page says what is supported, what is known to differ, and what is refused.
+
+## Conformance status
+
+<!--@include: ../_generated/corpus-status.md-->
+
+The [conformance corpus](./conformance) is a set of macros whose output was captured from Excel
+through its documented COM automation; each case must match exactly. The runtime is checked
+separately against about 3,450 values captured from Excel (conversions, `Format`, dates, string
+and financial functions).
+
+## The language
+
+Supported, following [MS-VBAL]:
+
+- **Modules**: standard, class, document and form modules; `Option Explicit`, `Option Base`,
+  `Option Compare Binary|Text`, `Option Private Module`; module attributes (`VB_Name`,
+  `VB_PredeclaredId`, `VB_UserMemId` for default members and `For Each`).
+- **Declarations**: `Dim`, `Static`, `Private`, `Public`, `Global`, `Const`, `Type`, `Enum`,
+  `Def*`, fixed-length strings, fixed and dynamic arrays of up to 60 dimensions, `As New`,
+  `WithEvents`, `Event`, `Implements`.
+- **Procedures**: `Sub`, `Function`, `Property Get/Let/Set`, `Static` procedures, `Optional`
+  parameters with defaults, `ParamArray`, `ByRef` and `ByVal` with VBA's aliasing rules, named
+  arguments, `Friend`.
+- **Statements**: `If`, `Select Case`, `For`, `For Each`, `Do ... Loop`, `While ... Wend`,
+  `With`, `Exit`, `GoTo`, `GoSub ... Return`, `On ... GoTo/GoSub`, line numbers and labels,
+  `ReDim [Preserve]`, `Erase`, `LSet`, `RSet`, `Mid` assignment, `Let`, `Set`, `Call`,
+  `RaiseEvent`, `End`, `Stop`, `Debug.Print`, `Debug.Assert`.
+- **Error handling**: `On Error GoTo`, `On Error Resume Next`, `On Error GoTo 0/-1`, `Resume`,
+  `Resume Next`, `Resume label`, `Err` with all its members, `Erl`, `Error`, `CVErr`.
+- **Types**: Byte, Integer, Long, LongLong, Single, Double, Currency, Decimal, Date, String,
+  Boolean, Variant, Object, Error, user-defined types and arrays, with exact Currency and
+  Decimal arithmetic.
+- **Classes**: instances, `Class_Initialize`, `Class_Terminate`, default members, `For Each`
+  over an instance, `Implements` with interface views, events between classes, predeclared
+  instances, `Is` and `TypeOf ... Is`.
+- **Conditional compilation**: `#Const`, `#If`, `#ElseIf`, `#Else`, `#End If`.
+
+## Known gaps
+
+Behaviour that differs from Excel today. The list is generated from the interpreter's corpus
+test, which expects exactly these cases to fail; when a gap closes, the case starts passing and
+the test asks for its removal.
+
+<!--@include: ../_generated/known-gaps.md-->
+
+Also not covered:
+
+- UserForms are not drawn; form modules run as code, and showing a form is the host's job.
+- p-code and the performance cache in Office files are never read: only source runs.
+- There is no debugger: `Stop` halts the run, and `Debug.Assert` reports to the debug sink.
+- `DoEvents` yields to the host's event loop and returns 0.
+- Date literals and conversions were observed on one machine configuration (en-US, a
+  `yyyy-MM-dd` short date); other regional settings are supported through `VbaLocale` but less
+  tested.
+- Visio's Macros dialog rules have not been observed; `listProcedures` uses the generic rules for
+  it.
+
+## What is refused
+
+Anything that would leave the sandbox raises an honest run-time error instead of pretending to
+work: `Declare`d DLL calls (445), `CreateObject` and `GetObject` (429), `Shell`, `SendKeys` and
+`AppActivate` (445), every file statement and function (445), the registry settings functions
+(445), and `MsgBox` or `InputBox` when the host gave no UI (445). The table and an example are on
+the [security page](./security#what-is-refused).
+
+## Library functions
+
+Every function of VBA's library the binder knows, read from the source
+(`LIBRARY_FUNCTIONS` in `vba-interpreter/semantic`). Optional parameters are in brackets.
+
+<table>
+	<thead>
+		<tr><th>Function</th><th>Parameters</th><th>Returns</th><th>Notes</th></tr>
+	</thead>
+	<tbody>
+		<tr v-for="f in data.functions" :key="f.name">
+			<td><code>{{ f.name }}</code></td>
+			<td>{{ f.params }}</td>
+			<td>{{ f.returns }}</td>
+			<td>{{ f.notes }}</td>
+		</tr>
+	</tbody>
+</table>
+
+## Library constants
+
+{{ data.constants.length }} constants: <code v-for="c in data.constants" :key="c" style="margin-right: 0.4em">{{ c }}</code>

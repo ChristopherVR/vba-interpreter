@@ -1,0 +1,2 @@
+{"type":"print","line":"in the worker"}
+{"type":"done","ok":false,"error":"51: Step limit exceeded (10000 statements)","aborted":"limit"}
