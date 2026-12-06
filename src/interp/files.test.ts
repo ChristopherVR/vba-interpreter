@@ -191,4 +191,21 @@ describe('file statements', () => {
 		await p.run('Main');
 		expect(lines).toEqual([' 61 ', ' 67 ']);
 	});
+
+	it('resolves a run whose write-back at the end fails, never rejecting', async () => {
+		const full = () => new MemoryFileSystem({ maxTotalBytes: 10 });
+		const leftOpen = [
+			'Sub Main()',
+			'  Open "a.txt" For Output As #1',
+			'  Print #1, String(100, "x")',
+			'  Open "b.txt" For Output As #2',
+			'  Print #2, String(100, "x")',
+		];
+		const completes = program([...leftOpen, 'End Sub'].join('\n'), full()).p;
+		expect(await completes.run('Main')).toMatchObject({ status: 'runtime', error: { number: 61 } });
+		const fails = program([...leftOpen, '  Err.Raise 5', 'End Sub'].join('\n'), full()).p;
+		expect(await fails.run('Main')).toMatchObject({ status: 'runtime', error: { number: 5 } });
+		const ended = program([...leftOpen, '  End', 'End Sub'].join('\n'), full()).p;
+		expect(await ended.run('Main')).toMatchObject({ status: 'end' });
+	});
 });

@@ -14,15 +14,22 @@ import { collectGarbage } from './executor';
 import { escape } from './objects/lifetime';
 import type { RunContext } from './run-context';
 
-/** Runs or awaits file work whose failure no longer changes the result (the run already failed). */
-function settled(work: MaybePromise<void> | (() => MaybePromise<void>)): MaybePromise<void> {
+/**
+ * Runs file work whose failure no longer changes the result (the run already failed). It takes a
+ * function, so a synchronous throw is caught here too: a run's Promise never rejects.
+ */
+function settled(work: () => MaybePromise<void>): MaybePromise<void> {
 	try {
-		const r = typeof work === 'function' ? work() : work;
+		const r = work();
 		return r instanceof Promise ? r.catch(() => undefined) : undefined;
 	} catch {
 		return undefined;
 	}
 }
+
+/** Waits for the closing an End started, or writes back the files still open. */
+const closingWork = (closing: MaybePromise<void> | null, flush: () => MaybePromise<void>) =>
+	closing === null ? flush : () => closing;
 
 const isValue = (v: unknown): v is Value =>
 	typeof v === 'object' && v !== null && 'vt' in v && (v as { vt: unknown }).vt === 9;
@@ -76,7 +83,7 @@ export class RunScheduler {
 			return completed(isFunction ? value : undefined, run.guard.executed);
 		} catch (e) {
 			const result = this.outcome(e, run);
-			await settled(this.closing ?? this.core.session.files.flush());
+			await settled(closingWork(this.closing, () => this.core.session.files.flush()));
 			this.closing = null;
 			return result;
 		} finally {
@@ -126,6 +133,14 @@ export class RunScheduler {
 				);
 			return this.close(run, value);
 		};
+		// A synchronous throw from the end of the run (a write-back) fails it like any other error.
+		const end = (value: T): MaybePromise<T> => {
+			try {
+				return done(value);
+			} catch (e) {
+				return this.fail(run, e, halted);
+			}
+		};
 		let r: MaybePromise<T>;
 		try {
 			run.guard.checkCancel();
@@ -134,12 +149,8 @@ export class RunScheduler {
 		} catch (e) {
 			return this.fail(run, e, halted);
 		}
-		if (r instanceof Promise) return r.then(done, (e: unknown) => this.fail(run, e, halted));
-		try {
-			return done(r);
-		} catch (e) {
-			return this.fail(run, e, halted);
-		}
+		if (r instanceof Promise) return r.then(end, (e: unknown) => this.fail(run, e, halted));
+		return end(r);
 	}
 
 	private close<T>(run: RunContext, value: T): T {
@@ -150,7 +161,7 @@ export class RunScheduler {
 
 	private fail<T>(run: RunContext, e: unknown, halted: T): T {
 		const result = this.outcome(e, run);
-		void settled(this.closing ?? (() => this.core.session.files.flush()));
+		void settled(closingWork(this.closing, () => this.core.session.files.flush()));
 		this.closing = null;
 		this.close(run, undefined);
 		if (result.ok) return halted;
