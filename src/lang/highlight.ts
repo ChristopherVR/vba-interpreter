@@ -1,8 +1,7 @@
-import { DiagnosticBag } from './diagnostics';
 import { parseHeader } from './header';
 import { EXPRESSION_NAMES, TYPE_KEYWORDS } from './keywords';
-import { lex } from './lexer/lexer';
-import { VbaLangLimitError, type VbaLangLimits, resolveLimits } from './limits';
+import type { LexicalOptions } from './options';
+import { SourceUnit } from './source-unit';
 import type { Span } from './span';
 
 export type HighlightKind =
@@ -25,10 +24,8 @@ export interface HighlightToken {
 	readonly span: Span;
 }
 
-export interface HighlightOptions {
-	readonly limits?: Partial<VbaLangLimits>;
-	readonly currentYear?: number;
-}
+/** The lexical options: limits and how date literals are read. */
+export type HighlightOptions = LexicalOptions;
 
 const OPERATORS = new Set([
 	'=',
@@ -56,17 +53,9 @@ export function tokenizeForHighlight(
 	source: string,
 	options: HighlightOptions = {},
 ): HighlightToken[] {
-	const limits = resolveLimits(options.limits);
-	if (source.length > limits.maxSourceLength)
-		throw new VbaLangLimitError('maxSourceLength', source.length, limits.maxSourceLength);
-	const diagnostics = new DiagnosticBag(1);
-	const { header, end } = parseHeader(source, diagnostics);
-	const { tokens, trivia } = lex(source, {
-		start: end,
-		limits,
-		diagnostics,
-		currentYear: options.currentYear ?? new Date().getFullYear(),
-	});
+	const unit = new SourceUnit(source, options, 1);
+	const { header, end } = parseHeader(source, unit.diagnostics, unit.options.limits);
+	const { tokens, trivia } = unit.lex(end);
 	const result: HighlightToken[] = [];
 	if (header) result.push({ kind: 'header', span: header.span });
 	for (const token of tokens) {

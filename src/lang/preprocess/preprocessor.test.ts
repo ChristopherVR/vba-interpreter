@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { parseOk } from './__fixtures__/helpers';
-import type { ModuleMember } from './ast/declarations';
-import { parseModule } from './parse';
+import { parseOk } from '../__fixtures__/helpers';
+import type { ModuleMember } from '../ast/declarations';
+import { parseModule } from '../parse';
 
 const names = (members: readonly ModuleMember[]) =>
 	members.flatMap((m) =>
@@ -93,5 +93,61 @@ Dim d
 		expect(messages('#If 1 / 0 Then\n#End If')).toEqual(['Division by zero']);
 		expect(messages('#If Foo() Then\n#End If')).toEqual(['Constant expression required']);
 		expect(messages('#If x\n#End If')).toEqual(['Expected: Then']);
+	});
+});
+
+describe('conditional compilation as the VBA editor reads it (Office probes)', () => {
+	/** The value the last active assignment gives x, and the messages. */
+	const run = (lines: string) => {
+		const { module, diagnostics } = parseModule(`Sub T()\nx = "none"\n${lines}\nEnd Sub`);
+		const member = module.members[0];
+		const last = member?.kind === 'ProcedureDeclaration' ? member.body.at(-1) : undefined;
+		const value =
+			last?.kind === 'Assignment' && 'value' in last.value ? last.value.value : undefined;
+		return { value, messages: diagnostics.map((d) => d.message) };
+	};
+	const branch = (condition: string) => run(`#If ${condition} Then\nx = 1\n#Else\nx = 0\n#End If`);
+
+	it('reads #Else followed by anything as a branch that is never compiled', () => {
+		expect(run('#If False Then\nx = 1\n#Else If True Then\nx = 2\n#End If')).toEqual({
+			value: 'none',
+			messages: [],
+		});
+		expect(
+			run('#If False Then\nx = 1\n#Else Foo\nx = 2\n#ElseIf True Then\nx = 3\n#End If'),
+		).toEqual({
+			value: 3,
+			messages: [],
+		});
+		expect(run('#If False Then\nx = 1\n#Else If True Then\nx = 2\n#Else\nx = 3\n#End If')).toEqual({
+			value: 3,
+			messages: [],
+		});
+	});
+	it('reports #Else followed by anything after a taken branch as a Syntax error', () => {
+		expect(run('#If True Then\nx = 1\n#Else If True Then\nx = 2\n#End If').messages).toEqual([
+			'Syntax error',
+		]);
+		expect(
+			run('#If False Then\nx = 1\n#ElseIf True Then\nx = 2\n#Else Foo\nx = 3\n#End If').messages,
+		).toEqual(['Syntax error']);
+	});
+	it('reads #EndIf as #End If', () => {
+		expect(run('#If False Then\nx = 1\n#EndIf')).toEqual({ value: 'none', messages: [] });
+	});
+	it('rounds CInt, CLng and CByte half to even', () => {
+		expect(branch('CInt(2.5) = 2 And CLng(3.5) = 4 And CByte(0.5) = 0').value).toBe(1);
+		expect(run('#Const A = 2.5\n#If CInt(A) = 2 Then\nx = 1\n#End If').value).toBe(1);
+	});
+	it('compares an undefined constant with a string as text, and typed values as numbers', () => {
+		expect(branch('Undefined = ""')).toEqual({ value: 0, messages: [] });
+		expect(branch('Undefined = 0')).toEqual({ value: 1, messages: [] });
+		expect(branch('Undefined = "0"')).toEqual({ value: 1, messages: [] });
+		expect(branch('Undefined > "/"')).toEqual({ value: 1, messages: [] });
+		expect(branch('Len(Undefined) = 1')).toEqual({ value: 1, messages: [] });
+		expect(branch('"1" = 1')).toEqual({ value: 1, messages: [] });
+		expect(run('#Const A = "5"\n#If A + 1 = 6 Then\nx = 1\n#End If').value).toBe(1);
+		expect(branch('"" = 0').messages).toEqual(['Type mismatch']);
+		expect(branch('"abc" = 0').messages).toEqual(['Type mismatch']);
 	});
 });

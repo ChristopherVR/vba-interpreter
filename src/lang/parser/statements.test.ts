@@ -59,7 +59,7 @@ describe('assignment and calls', () => {
 			args: ['"x"', 'vbOKOnly', '"t"'],
 			explicit: false,
 		});
-		expect(call('Foo , 2,')).toEqual({ callee: 'Foo', args: ['_', '2', '_'], explicit: false });
+		expect(call('Foo , 2')).toEqual({ callee: 'Foo', args: ['_', '2'], explicit: false });
 		expect(call('obj.Method .Name')).toEqual({
 			callee: 'obj.Method',
 			args: ['.Name'],

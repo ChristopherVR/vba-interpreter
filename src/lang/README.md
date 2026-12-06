@@ -19,26 +19,65 @@ const macros = listProcedures(module, { host: 'excel' }).filter((p) => p.isMacro
 
 ## API
 
-| Export                                         | What it does                                                                                                                |
-| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `parseModule(source, options?)`                | Parses a module (exported `.bas`/`.cls`/`.frm` text or a decompressed module stream) and returns `{ module, diagnostics }`. |
-| `parseExpression(source, options?)`            | Parses a single expression (Immediate window, watches) and returns `{ expression, diagnostics }`.                           |
-| `tokenize(source, options?)`                   | Returns the raw tokens, trivia and lexical diagnostics, without the header or conditional compilation.                      |
-| `tokenizeForHighlight(source, options?)`       | Returns `{ kind, span }` tokens for colouring, in source order. It tolerates every error.                                   |
-| `listProcedures(source \| module, options?)`   | Lists each procedure's name, kind, scope, spans, parameters, `isMacro` and `autoExec`.                                      |
-| `forEachChild(node, visit)`                    | Visits the direct child nodes of any node, for walking the tree without recursion.                                          |
-| `dateSerial(parts)`                            | Converts date parts to an OLE Automation date serial.                                                                       |
-| `DEFAULT_CONDITIONAL_CONSTANTS`                | `VBA6`, `VBA7`, `Win32`, `Win64` (-1) and `Win16`, `Mac` (0), the values on 64-bit Office for Windows.                      |
-| `DEFAULT_VBA_LANG_LIMITS`, `VbaLangLimitError` | The bounds (below) and the error thrown when a hard bound is exceeded.                                                      |
+| Export                                             | What it does                                                                                                                |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `parseModule(source, options?)`                    | Parses a module (exported `.bas`/`.cls`/`.frm` text or a decompressed module stream) and returns `{ module, diagnostics }`. |
+| `parseExpression(source, options?)`                | Parses a single expression (Immediate window, watches) and returns `{ expression, diagnostics }`.                           |
+| `tokenize(source, options?)`                       | Returns the raw tokens, trivia and lexical diagnostics, without the header or conditional compilation.                      |
+| `tokenizeForHighlight(source, options?)`           | Returns `{ kind, span }` tokens for colouring, in source order. It tolerates every error.                                   |
+| `listProcedures(source \| module, options?)`       | Lists each procedure's name, kind, scope, spans, parameters, `isMacro`, `macroName` and `autoExec`.                         |
+| `forEachChild(node, visit)`                        | Visits the direct child nodes of any node, for walking the tree without recursion.                                          |
+| `dateSerial(parts)`                                | Converts date parts to an OLE Automation date serial.                                                                       |
+| `DEFAULT_CONDITIONAL_CONSTANTS`                    | `VBA6`, `VBA7`, `Win32`, `Win64` (-1) and `Win16`, `Mac` (0), the values on 64-bit Office for Windows.                      |
+| `DEFAULT_TWO_DIGIT_YEAR_MAX`, `DEFAULT_DATE_ORDER` | The defaults of the date literal options (below).                                                                           |
+| `DEFAULT_VBA_LANG_LIMITS`, `VbaLangLimitError`     | The bounds (below) and the error thrown when a hard bound is exceeded.                                                      |
 
-`ParseOptions` has four fields:
+Every entry point takes `LexicalOptions`:
+
+- `limits` overrides individual bounds.
+- `currentYear` is the year of a date literal that omits one (`#1/2#`). The front end reads the
+  system clock only when it is not given, in `resolveLexicalOptions`; pass it for reproducible
+  results.
+- `twoDigitYearMax` (default `DEFAULT_TWO_DIGIT_YEAR_MAX`, 2049) is the last year a one- or
+  two-digit year can mean: with 2049, `#1/2/49#` is 2049 and `#1/2/50#` is 1950, as the VBA
+  editor read them.
+- `dateOrder` (default `DEFAULT_DATE_ORDER`: `mdy`, `ymd`, `dmy`) is the order in which a date
+  of three numbers is tried; the first reading that names a real date wins. The default is what
+  the VBA editor did on a machine whose short date is `yyyy-MM-dd`; another locale may try its
+  own order second.
+
+`ParseOptions` adds two fields:
 
 - `constants` is merged over the defaults. Names are case-insensitive and `true` is -1.
-- `limits` overrides individual bounds.
 - `moduleKind` (`standard`, `class`, `document` or `form`) comes from the project's `dir` stream
   when the caller knows it. Without it the kind is inferred: a `Begin {clsid}` form header makes
   a `form`, `VB_Base` a `document`, and `VERSION ... CLASS` or class attributes a `class`.
-- `currentYear` gives the year for date literals that omit one.
+
+## Literals
+
+The tables in `__fixtures__/office-literals.json` and `__fixtures__/office-dates.json` were read
+from the VBA editor through Office's object model, and the tests check every row.
+
+- Number literals ([MS-VBAL] 3.3.2): a whole number without a suffix is an Integer below 32768,
+  a Long below 2^31 and a Double above (`2147483648` is a Double). `&H` and `&O` literals without
+  a suffix are an Integer up to 16 bits and a Long up to 32 bits, read as two's complement
+  (`&HFFFF` is -1), and a Syntax error past 32 bits; `&177777` is octal. They take only `%`, `&`
+  and `^`. A literal that does not fit its type, or a suffix its form cannot take (`1.5%`, `1$`,
+  `&HFF#`), is reported as `Syntax error` (code `overflow` or `invalid-number`). `1.e5` is the
+  Double 100000.
+- A Currency literal carries its exact value in `exact` (`{ mantissa, scale: 4 }`, the mantissa
+  in decimal text, rounded half to even), since a Double cannot hold every Currency.
+- A Single literal's `value` is already rounded to single precision.
+- Date literals ([MS-VBAL] 3.3.3) accept the forms in the table: numbers separated by `/`, `-`,
+  `,` or spaces, English month names, and times with `:` or `.` and an optional AM/PM (which
+  applies to hours 0 to 12, so `#0:00 PM#` is noon). Two numbers are a month and day of the
+  current year when that is a real date, else a month and year (`#2/30#` is 2030-02-01). A closed
+  `#...#` that is not a valid date is a `Syntax error` (`#2/29/2001#`).
+- `#` starts a file number only where VBA takes one: after `Print`, `Write`, `Input`, `Line
+  Input`, `Get`, `Put`, `Seek`, `Close`, `Lock`, `Unlock` and `Width` at the start of a statement
+  (also written `Print#1`), after `As` in `Open`, after a comma in `Close`, and as the second
+  argument of `Input(n, #f)` and `InputB`. Elsewhere it starts a date literal: `Debug.Print
+  #1/2/2003#` prints a date.
 
 ## Error handling and bounds
 
@@ -54,7 +93,7 @@ All source is untrusted input, so `VbaLangLimits` bounds the work:
 | ---------------------- | ------- | ----------------------------------------------------------------------------- |
 | `maxSourceLength`      | 4 Mi    | `VbaLangLimitError`                                                           |
 | `maxTokens`            | 1 M     | `VbaLangLimitError`                                                           |
-| `maxNestingDepth`      | 256     | `too-complex` diagnostic, and the statement is skipped                        |
+| `maxNestingDepth`      | 256     | `too-complex` diagnostic, and the statement (or header block) is skipped      |
 | `maxLineContinuations` | 24      | `too-many-line-continuations` diagnostic (VBA's own limit); parsing continues |
 | `maxDiagnostics`       | 1000    | Later diagnostics are counted in one final `too-many-diagnostics` entry       |
 
@@ -62,7 +101,11 @@ The nesting depth counts each block, parenthesis, unary operator, operator in a 
 `.member` or `(args)` link. That bounds the parser's stack and also the depth of every tree it
 returns, so an executor can walk the tree recursively. Every scan is linear. Date literals,
 `[foreign names]` and number literals have bounded look-ahead, so a line full of unclosed `#`, `[`
-or `"` characters is not scanned repeatedly. `bounds.test.ts` holds the generated hostile inputs.
+or `"` characters is not scanned repeatedly. Header `Begin` blocks nest up to `maxNestingDepth`.
+Every parse loop goes through one guard (`ParseLoop`) that requires each iteration to consume a
+token, and every recovery skips at least one token, so no input can stall the parser;
+`parser/progress.test.ts` checks on random input that the guard is never needed.
+`bounds.test.ts` holds the generated hostile inputs.
 
 ## Conditional compilation
 
@@ -70,9 +113,14 @@ or `"` characters is not scanned repeatedly. `bounds.test.ts` holds the generate
 ([MS-VBAL] 3.4). Tokens in inactive branches are dropped, and their source ranges are listed in
 `module.inactiveRanges`. Each directive is kept in `module.directives` with its parsed expression
 and value. Inactive branches are not parsed and their diagnostics are not reported, so Mac-only
-code does not have to be valid on Windows. Conditions may use literals, constants (an undefined
-constant is Empty, so 0), every operator and `Abs Sgn Int Fix Len CBool CInt CLng CByte CDbl CSng
-CStr`. As in VBA, `True` is -1 and `Not 1` is -2, which is true.
+code does not have to be valid on Windows. Conditions may use literals, constants, every operator
+and `Abs Sgn Int Fix Len CBool CInt CLng CByte CDbl CSng CStr`. As in VBA, `True` is -1 and `Not 1`
+is -2, which is true, and `CInt`, `CLng` and `CByte` round half to even. A constant is a Variant
+(an undefined one holds 0), so it compares with a string as text (`Undefined = ""` is false,
+`Undefined = "0"` true), while a typed string and a number compare as numbers or fail with Type
+mismatch (`"abc" = 0`). `#EndIf` is read as `#End If`. As the VBA editor does, `#Else` followed by
+anything (`#Else If x Then`) is a branch that is never compiled and is not the `#Else`: a later
+`#ElseIf` or `#Else` still applies, and when an earlier branch was taken it is a Syntax error.
 
 ## The tree
 
@@ -165,22 +213,22 @@ A statement's `fileNumber` is the expression without its `#`.
 
 ### Expressions
 
-| Kind                                                              | Fields                                                                                                                                                                                       |
-| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NumberLiteral`                                                   | `value`, `literalType` (Integer, Long, LongLong, Single, Double or Currency, per [MS-VBAL] 3.3.2), `radix`, `suffix`, `text`, and `bigValue` (exact decimal text for a LongLong beyond 2^53) |
-| `StringLiteral`                                                   | `value`, with doubled quotes already undone                                                                                                                                                  |
-| `DateLiteral`                                                     | `value` (OLE serial), `parts { year, month, day, hour, minute, second, hasDate, hasTime }`                                                                                                   |
-| `BooleanLiteral`, `NothingLiteral`, `EmptyLiteral`, `NullLiteral` | (`value` on booleans)                                                                                                                                                                        |
-| `Name`, `Me`                                                      | `name`                                                                                                                                                                                       |
-| `MemberAccess`, `DictionaryAccess`                                | `object` (null inside `With`: `.x`, `!x`), `member` / `key`                                                                                                                                  |
-| `CallOrIndex`                                                     | `target`, `args`: a call, an index or a default member, which the executor resolves                                                                                                          |
-| `Argument`                                                        | `value` (null when omitted, `f(1, , 3)`), `name` (`name:=`), `byVal`                                                                                                                         |
-| `Paren`                                                           | `expression`                                                                                                                                                                                 |
-| `Unary`                                                           | `operator: - \| + \| Not`, `operand`                                                                                                                                                         |
-| `Binary`                                                          | `operator`, `left`, `right`                                                                                                                                                                  |
-| `TypeOf`, `New`, `AddressOf`                                      | `expression` and `type` / `type` / `procedure`                                                                                                                                               |
-| `FileNumber`                                                      | `expression` (`#1` inside `Input(5, #1)`)                                                                                                                                                    |
-| `InvalidExpression`                                               | (none)                                                                                                                                                                                       |
+| Kind                                                              | Fields                                                                                                                                                                                                                                        |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NumberLiteral`                                                   | `value`, `literalType` (Integer, Long, LongLong, Single, Double or Currency, per [MS-VBAL] 3.3.2), `radix`, `suffix`, `text`, `bigValue` (exact decimal text for a LongLong beyond 2^53) and `exact` (a Currency's exact value, see Literals) |
+| `StringLiteral`                                                   | `value`, with doubled quotes already undone                                                                                                                                                                                                   |
+| `DateLiteral`                                                     | `value` (OLE serial), `parts { year, month, day, hour, minute, second, hasDate, hasTime }`                                                                                                                                                    |
+| `BooleanLiteral`, `NothingLiteral`, `EmptyLiteral`, `NullLiteral` | (`value` on booleans)                                                                                                                                                                                                                         |
+| `Name`, `Me`                                                      | `name`                                                                                                                                                                                                                                        |
+| `MemberAccess`, `DictionaryAccess`                                | `object` (null inside `With`: `.x`, `!x`), `member` / `key`                                                                                                                                                                                   |
+| `CallOrIndex`                                                     | `target`, `args`: a call, an index or a default member, which the executor resolves                                                                                                                                                           |
+| `Argument`                                                        | `value` (null when omitted, `f(1, , 3)`), `name` (`name:=`), `byVal`                                                                                                                                                                          |
+| `Paren`                                                           | `expression`                                                                                                                                                                                                                                  |
+| `Unary`                                                           | `operator: - \| + \| Not`, `operand`                                                                                                                                                                                                          |
+| `Binary`                                                          | `operator`, `left`, `right`                                                                                                                                                                                                                   |
+| `TypeOf`, `New`, `AddressOf`                                      | `expression` and `type` / `type` / `procedure`                                                                                                                                                                                                |
+| `FileNumber`                                                      | `expression` (`#1` inside `Input(5, #1)`)                                                                                                                                                                                                     |
+| `InvalidExpression`                                               | (none)                                                                                                                                                                                                                                        |
 
 Operator precedence follows [MS-VBAL] 5.6.9, from tightest to loosest:
 
@@ -203,10 +251,14 @@ Every binary operator is left-associative, `^` included, so `-2 ^ 2` is -4 and `
 
 ## Macros and code that runs without a click
 
-`listProcedures` sets `isMacro` for a Sub that is not Private and has no parameters. The Sub must
-be in a standard module that does not use `Option Private Module`, or in a document module
-(`ThisWorkbook`, `Sheet1`, `ThisDocument`); PowerPoint has no document modules. Functions, class
-modules and form modules have no macros. Pass `host` to apply a product's rule.
+`listProcedures` sets `isMacro` for a Sub that is not Private and can be called without
+arguments: every parameter is `Optional` and none is a `ParamArray`. The Sub must be in a standard
+module that does not use `Option Private Module`, or in a document module (`ThisWorkbook`,
+`Sheet1`, `ThisDocument`); PowerPoint has no document modules. Functions, Properties, class
+modules and form modules have no macros. `macroName` is the name the Macros dialog shows: Excel
+qualifies document-module macros (`ThisWorkbook.Foo`, `Sheet1.Foo`), Word does not. Pass `host`
+to apply a product's rules; `__fixtures__/office-macros.json` holds the dialogs of Excel, Word and
+PowerPoint the tests check against (Visio has not been observed and uses the generic rules).
 
 `autoExec` marks procedures that run without the user starting them, so the trust bar can warn
 about them:
@@ -217,7 +269,15 @@ about them:
 - `document-event`: `Workbook_*`, `Worksheet_*`, `Chart_*`, `Document_*` and `Presentation_*`
   Subs in a document module;
 - `withevents-handler`: a Sub named `<variable>_<event>`, where `<variable>` is a `WithEvents`
-  variable of the same class, document or form module (`App_WorkbookOpen`).
+  variable of the same class, document or form module (`App_WorkbookOpen`); the longest declared
+  variable wins, so `my_app_NewWorkbook` belongs to `my_app`;
+- `control-event`: in a document module, a handler of an ActiveX control for an event that can
+  fire as the document opens or draws (`Change`, `GotFocus`, `Layout`, `Painted`, `Resize`, as in
+  `TextBox1_Change` or `InkPicture1_Painted`). Form modules are left out: their controls run only
+  once code shows the form.
+
+`autoExec.runs` is false when the host is known not to run the procedure: Excel ignores `Auto_Open`
+and the other `Auto_` macros in a document module. It is true otherwise.
 
 Detection depends on the module kind. Pass `moduleKind` from the project's `dir` stream when
 module streams lack the attributes the kind is inferred from. Ribbon `onLoad` callbacks and form
@@ -226,12 +286,12 @@ control `OnAction` macros are named outside the code, so the host must flag them
 ## Not covered
 
 - p-code and the performance cache: only source text is read.
-- Semantic checks: name resolution, `Option Explicit` violations, type checking and duplicate
-  declarations. These belong to the executors.
+- Semantic checks: name resolution, `Option Explicit` violations, type checking, duplicate
+  declarations, `Exit Function` inside a Sub, undefined labels and Property parameter shapes.
+  These belong to the semantic layer of the executors.
 - The VBA editor's normalisation (re-casing and inserting spaces).
 - The 1023-character line limit and the 64 KB procedure limit are not enforced.
 - Mac and DBCS-specific lexing beyond Unicode letters and spaces in names.
-- Date literal ordering follows [MS-VBAL] 3.3.3 as far as the public text allows. Ambiguous forms
-  read month/day/year first and fall back to day/month/year. These rules have not been checked
-  against the VBA editor yet, because Office's VBA project access is turned off on the reference
-  machine.
+- Date literals were checked on one machine (short date `yyyy-MM-dd`, English month names);
+  other locales may order or name fields differently, which `dateOrder` covers only in part.
+- `x = a&1` (a type suffix glued to a number) is a Syntax error in VBA but parses here as `a & 1`.

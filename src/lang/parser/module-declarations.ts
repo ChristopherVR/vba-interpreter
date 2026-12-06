@@ -12,119 +12,8 @@ import type {
 	TypeMember,
 } from '../ast/declarations';
 import type { Token } from '../tokens';
-import { eatEnd, terminatorAt } from './blocks';
-import type { ParserState } from './cursor';
-import { parseExpression, parseTypeRef } from './expressions';
-import { parseAsClause, parseBounds, parseNameRef, parseParameters } from './declarations';
-
-/** Skips separators and reports what is left on a member line of a `Type` or `Enum`. */
-function endMemberLine(p: ParserState): void {
-	if (!p.atStatementEnd()) {
-		p.expected('end of statement');
-		p.skipToStatementEnd();
-	}
-	p.skipSeparators();
-}
-
-export function parseType(p: ParserState, start: Token, scope: Scope | null): TypeDeclaration {
-	p.advance();
-	const name = parseNameRef(p);
-	const members: TypeMember[] = [];
-	endMemberLine(p);
-	while (!eatEnd(p, 'endtype')) {
-		if (p.token.kind === 'eof' || terminatorAt(p) === 'procedure') {
-			p.error('block-mismatch', 'Expected: End Type', start.span);
-			break;
-		}
-		const begin = p.token;
-		const memberName = parseNameRef(p);
-		let dimensions = null;
-		if (p.isPunct('(')) {
-			const open = p.advance();
-			const bounds = parseBounds(p);
-			dimensions = { kind: 'ArrayDimensions' as const, span: p.spanFrom(open), bounds };
-		}
-		const asClause = parseAsClause(p);
-		if (!asClause) p.expected('As');
-		members.push({
-			kind: 'TypeMember',
-			span: p.spanFrom(begin),
-			name: memberName,
-			dimensions,
-			asClause,
-		});
-		endMemberLine(p);
-	}
-	return { kind: 'TypeDeclaration', span: p.spanFrom(start), scope, name, members };
-}
-
-export function parseEnum(p: ParserState, start: Token, scope: Scope | null): EnumDeclaration {
-	p.advance();
-	const name = parseNameRef(p);
-	const members: EnumMember[] = [];
-	endMemberLine(p);
-	while (!eatEnd(p, 'endenum')) {
-		if (p.token.kind === 'eof' || terminatorAt(p) === 'procedure') {
-			p.error('block-mismatch', 'Expected: End Enum', start.span);
-			break;
-		}
-		const begin = p.token;
-		const memberName = parseNameRef(p);
-		const value = p.eatPunct('=') ? parseExpression(p) : null;
-		members.push({ kind: 'EnumMember', span: p.spanFrom(begin), name: memberName, value });
-		endMemberLine(p);
-	}
-	return { kind: 'EnumDeclaration', span: p.spanFrom(start), scope, name, members };
-}
-
-function parseStringToken(p: ParserState, what: string): string {
-	const token = p.token;
-	if (token.kind === 'string') {
-		p.advance();
-		return token.value;
-	}
-	p.expected(what);
-	return '';
-}
-
-export function parseDeclare(p: ParserState, start: Token, scope: Scope | null): DeclareStatement {
-	p.advance();
-	const ptrSafe = p.eatWord('ptrsafe') !== null;
-	const procedureKind = p.eatWord('sub') ? 'Sub' : p.eatWord('function') ? 'Function' : null;
-	if (!procedureKind) p.expected('Sub or Function');
-	const name = parseNameRef(p);
-	const cdecl = p.eatWord('cdecl') !== null;
-	p.expectWord('lib', 'Lib');
-	const lib = parseStringToken(p, 'string constant');
-	const alias = p.eatWord('alias') ? parseStringToken(p, 'string constant') : null;
-	const parameters = parseParameters(p);
-	const returnType = parseAsClause(p);
-	return {
-		kind: 'DeclareStatement',
-		span: p.spanFrom(start),
-		scope,
-		ptrSafe,
-		cdecl,
-		procedureKind: procedureKind ?? 'Sub',
-		name,
-		lib,
-		alias,
-		parameters,
-		returnType,
-	};
-}
-
-export function parseEvent(p: ParserState, start: Token, scope: Scope | null): EventDeclaration {
-	p.advance();
-	const name = parseNameRef(p);
-	const parameters = parseParameters(p);
-	return { kind: 'EventDeclaration', span: p.spanFrom(start), scope, name, parameters };
-}
-
-export function parseImplements(p: ParserState): ImplementsStatement {
-	const start = p.advance();
-	return { kind: 'ImplementsStatement', span: p.spanFrom(start), type: parseTypeRef(p) };
-}
+import { ParserPart } from './part';
+import { terminatorAt } from './terminators';
 
 const DEF_TYPES: Readonly<Record<string, DefTypeStatement['type']>> = {
 	defbool: 'Boolean',
@@ -143,59 +32,184 @@ const DEF_TYPES: Readonly<Record<string, DefTypeStatement['type']>> = {
 	defdec: 'Decimal',
 };
 
+/** Whether `lower` is a `DefType` keyword (`DefInt`, `DefStr`, ...). */
 export function isDefType(lower: string): boolean {
 	return lower in DEF_TYPES;
 }
 
-export function parseDefType(p: ParserState): DefTypeStatement {
-	const start = p.advance();
-	const type = DEF_TYPES[start.kind === 'word' ? start.lower : ''] ?? 'Variant';
-	const ranges: LetterRange[] = [];
-	const letter = (): string => {
-		const token = p.token;
-		if (token.kind === 'word' && token.name.length === 1 && /[A-Za-z]/.test(token.name)) {
-			p.advance();
-			return token.name.toUpperCase();
+/** Module-level declarations: `Type`, `Enum`, `Declare`, `Event`, `Implements`, `DefType`, `Option`. */
+export class ModuleDeclarationParser extends ParserPart {
+	typeDeclaration(start: Token, scope: Scope | null): TypeDeclaration {
+		const p = this.p;
+		const declarations = this.parser.declarations;
+		const name = this.#header();
+		const members: TypeMember[] = [];
+		for (const loop = p.loop(); loop.continues();) {
+			if (this.#atEnd('endtype', start, 'Expected: End Type')) break;
+			const begin = p.token;
+			const memberName = declarations.nameRef();
+			let dimensions = null;
+			if (p.isPunct('(')) {
+				const open = p.advance();
+				const bounds = declarations.bounds();
+				dimensions = { kind: 'ArrayDimensions' as const, span: p.spanFrom(open), bounds };
+			}
+			const asClause = declarations.asClause();
+			if (!asClause) p.expected('As');
+			const span = p.spanFrom(begin);
+			members.push({ kind: 'TypeMember', span, name: memberName, dimensions, asClause });
+			this.#endMemberLine();
 		}
-		p.expected('letter');
-		return 'A';
-	};
-	do {
-		const begin = p.token;
-		const from = letter();
-		const to = p.eatPunct('-') ? letter() : from;
-		ranges.push({ kind: 'LetterRange', span: p.spanFrom(begin), from, to });
-	} while (p.eatPunct(','));
-	return { kind: 'DefTypeStatement', span: p.spanFrom(start), type, ranges };
-}
+		return { kind: 'TypeDeclaration', span: p.spanFrom(start), scope, name, members };
+	}
 
-export function parseOption(p: ParserState): OptionStatement {
-	const start = p.advance();
-	if (p.eatWord('explicit')) return { kind: 'OptionExplicit', span: p.spanFrom(start) };
-	if (p.eatWord('base')) {
-		const token = p.token;
-		if (token.kind === 'number' && (token.value === 0 || token.value === 1) && token.integral) {
-			p.advance();
-			return { kind: 'OptionBase', span: p.spanFrom(start), base: token.value };
+	enumDeclaration(start: Token, scope: Scope | null): EnumDeclaration {
+		const p = this.p;
+		const name = this.#header();
+		const members: EnumMember[] = [];
+		for (const loop = p.loop(); loop.continues();) {
+			if (this.#atEnd('endenum', start, 'Expected: End Enum')) break;
+			const begin = p.token;
+			const memberName = this.parser.declarations.nameRef();
+			const value = p.eatPunct('=') ? this.parser.expressions.parse() : null;
+			members.push({ kind: 'EnumMember', span: p.spanFrom(begin), name: memberName, value });
+			this.#endMemberLine();
 		}
-		p.expected('0 or 1');
-		return { kind: 'OptionBase', span: p.spanFrom(start), base: 0 };
+		return { kind: 'EnumDeclaration', span: p.spanFrom(start), scope, name, members };
 	}
-	if (p.eatWord('compare')) {
-		const mode = p.eatWord('binary')
-			? 'Binary'
-			: p.eatWord('text')
-				? 'Text'
-				: p.eatWord('database')
-					? 'Database'
-					: null;
-		if (!mode) p.expected('Binary or Text');
-		return { kind: 'OptionCompare', span: p.spanFrom(start), mode: mode ?? 'Binary' };
+
+	/** The `Type` or `Enum` keyword and name, and the rest of that line. */
+	#header() {
+		this.p.advance();
+		const name = this.parser.declarations.nameRef();
+		this.#endMemberLine();
+		return name;
 	}
-	if (p.eatWord('private')) {
-		p.expectWord('module', 'Module');
-		return { kind: 'OptionPrivateModule', span: p.spanFrom(start) };
+
+	/** Consumes the `End Type`/`End Enum`, or reports a block that runs into a procedure or the end. */
+	#atEnd(terminator: 'endtype' | 'endenum', start: Token, message: string): boolean {
+		const p = this.p;
+		if (this.parser.blocks.eatEnd(terminator)) return true;
+		if (p.token.kind !== 'eof' && terminatorAt(p) !== 'procedure') return false;
+		p.error('block-mismatch', message, start.span);
+		return true;
 	}
-	p.expected('Base or Compare or Explicit or Private');
-	return { kind: 'OptionExplicit', span: p.spanFrom(start) };
+
+	/** Reports what is left on a member line of a `Type` or `Enum` and skips the separators. */
+	#endMemberLine(): void {
+		const p = this.p;
+		if (!p.atStatementEnd()) {
+			p.expected('end of statement');
+			p.skipToStatementEnd();
+		}
+		p.skipSeparators();
+	}
+
+	#stringConstant(what: string): string {
+		const p = this.p;
+		const token = p.token;
+		if (token.kind === 'string') {
+			p.advance();
+			return token.value;
+		}
+		p.expected(what);
+		return '';
+	}
+
+	declare(start: Token, scope: Scope | null): DeclareStatement {
+		const p = this.p;
+		const declarations = this.parser.declarations;
+		p.advance();
+		const ptrSafe = p.eatWord('ptrsafe') !== null;
+		const procedureKind = p.eatWord('sub') ? 'Sub' : p.eatWord('function') ? 'Function' : null;
+		if (!procedureKind) p.expected('Sub or Function');
+		const name = declarations.nameRef();
+		const cdecl = p.eatWord('cdecl') !== null;
+		p.expectWord('lib', 'Lib');
+		const lib = this.#stringConstant('string constant');
+		const alias = p.eatWord('alias') ? this.#stringConstant('string constant') : null;
+		const parameters = declarations.parameters();
+		const returnType = declarations.asClause();
+		return {
+			kind: 'DeclareStatement',
+			span: p.spanFrom(start),
+			scope,
+			ptrSafe,
+			cdecl,
+			procedureKind: procedureKind ?? 'Sub',
+			name,
+			lib,
+			alias,
+			parameters,
+			returnType,
+		};
+	}
+
+	event(start: Token, scope: Scope | null): EventDeclaration {
+		const p = this.p;
+		p.advance();
+		const name = this.parser.declarations.nameRef();
+		const parameters = this.parser.declarations.parameters();
+		return { kind: 'EventDeclaration', span: p.spanFrom(start), scope, name, parameters };
+	}
+
+	implementsStatement(): ImplementsStatement {
+		const p = this.p;
+		const start = p.advance();
+		const type = this.parser.expressions.typeRef();
+		return { kind: 'ImplementsStatement', span: p.spanFrom(start), type };
+	}
+
+	defType(): DefTypeStatement {
+		const p = this.p;
+		const start = p.advance();
+		const type = DEF_TYPES[start.kind === 'word' ? start.lower : ''] ?? 'Variant';
+		const ranges: LetterRange[] = [];
+		const letter = (): string => {
+			const token = p.token;
+			if (token.kind === 'word' && token.name.length === 1 && /[A-Za-z]/.test(token.name)) {
+				p.advance();
+				return token.name.toUpperCase();
+			}
+			p.expected('letter');
+			return 'A';
+		};
+		do {
+			const begin = p.token;
+			const from = letter();
+			const to = p.eatPunct('-') ? letter() : from;
+			ranges.push({ kind: 'LetterRange', span: p.spanFrom(begin), from, to });
+		} while (p.eatPunct(','));
+		return { kind: 'DefTypeStatement', span: p.spanFrom(start), type, ranges };
+	}
+
+	option(): OptionStatement {
+		const p = this.p;
+		const start = p.advance();
+		if (p.eatWord('explicit')) return { kind: 'OptionExplicit', span: p.spanFrom(start) };
+		if (p.eatWord('base')) {
+			const token = p.token;
+			const base = token.kind === 'number' && token.integral ? token.value : -1;
+			if (base === 0 || base === 1) p.advance();
+			else p.expected('0 or 1');
+			return { kind: 'OptionBase', span: p.spanFrom(start), base: base === 1 ? 1 : 0 };
+		}
+		if (p.eatWord('compare')) {
+			const mode = p.eatWord('binary')
+				? 'Binary'
+				: p.eatWord('text')
+					? 'Text'
+					: p.eatWord('database')
+						? 'Database'
+						: null;
+			if (!mode) p.expected('Binary or Text');
+			return { kind: 'OptionCompare', span: p.spanFrom(start), mode: mode ?? 'Binary' };
+		}
+		if (p.eatWord('private')) {
+			p.expectWord('module', 'Module');
+			return { kind: 'OptionPrivateModule', span: p.spanFrom(start) };
+		}
+		p.expected('Base or Compare or Explicit or Private');
+		return { kind: 'OptionExplicit', span: p.spanFrom(start) };
+	}
 }

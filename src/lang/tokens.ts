@@ -31,6 +31,15 @@ export type Punctuator =
 	| '^'
 	| '&';
 
+/**
+ * An exact decimal value, `mantissa` x 10^-`scale`. The mantissa is an integer in decimal text
+ * (a string keeps the tree JSON-serialisable); `BigInt(mantissa)` gives it exactly.
+ */
+export interface ExactDecimal {
+	readonly mantissa: string;
+	readonly scale: number;
+}
+
 /** The parts of a date literal, before conversion to a serial. */
 export interface DateParts {
 	readonly year: number;
@@ -67,7 +76,10 @@ export interface WordToken extends TokenBase {
 	readonly bracketed: boolean;
 	/** The reserved word it is (lower-cased), unless bracketed or suffixed. */
 	readonly keyword: string | null;
-	/** Set on the `Next` the parser makes from the comma of `Next i, j`. */
+	/**
+	 * Set on the `Next` the parser reads in place of the comma of `Next i, j`. It is never in the
+	 * token list: the parser's cursor holds it for one read.
+	 */
 	readonly synthetic?: true;
 }
 
@@ -76,6 +88,8 @@ export interface NumberToken extends TokenBase {
 	readonly value: number;
 	/** The exact value of a LongLong literal outside the safe integer range, in decimal. */
 	readonly bigValue: string | null;
+	/** The exact value of a Currency literal: ten-thousandths, `scale` 4. Null for other types. */
+	readonly exact: ExactDecimal | null;
 	readonly literalType: NumberLiteralType;
 	readonly radix: 8 | 10 | 16;
 	readonly suffix: TypeSuffix | null;
@@ -105,10 +119,10 @@ export interface NewlineToken extends TokenBase {
 	readonly kind: 'newline';
 }
 
-/** `#If`, `#ElseIf`, `#Else`, `#End`, `#Const` at the start of a logical line. */
+/** `#If`, `#ElseIf`, `#Else`, `#End` (of `#End If`), `#EndIf`, `#Const` at the start of a line. */
 export interface DirectiveToken extends TokenBase {
 	readonly kind: 'directive';
-	readonly directive: 'if' | 'elseif' | 'else' | 'end' | 'const';
+	readonly directive: 'if' | 'elseif' | 'else' | 'end' | 'endif' | 'const';
 }
 
 export interface InvalidToken extends TokenBase {

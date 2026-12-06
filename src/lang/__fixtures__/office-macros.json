@@ -1,0 +1,63 @@
+{
+	"about": "What the Macros dialog (Alt+F8) of each host lists for one project, read from the dialog of Excel, Word and PowerPoint (Microsoft 365) after adding these modules through the VBA project object model. `listed` is the dialog's list in its order.",
+	"common": {
+		"Std1": {
+			"kind": "standard",
+			"source": "Public Sub PubNoArgs()\nEnd Sub\nSub DefaultNoArgs()\nEnd Sub\nPrivate Sub PrivNoArgs()\nEnd Sub\nSub WithArg(a)\nEnd Sub\nSub WithOptional(Optional a)\nEnd Sub\nSub WithParamArray(ParamArray a())\nEnd Sub\nFunction FnNoArgs()\nEnd Function\nStatic Sub StaticSub()\nEnd Sub\nProperty Get PropGet()\nEnd Property\n"
+		},
+		"PrivMod": {
+			"kind": "standard",
+			"source": "Option Private Module\nSub InPrivateModule()\nEnd Sub\n"
+		},
+		"Cls1": { "kind": "class", "source": "Public Sub InClass()\nEnd Sub\n" },
+		"Form1": { "kind": "form", "source": "Public Sub InForm()\nEnd Sub\n" }
+	},
+	"hosts": {
+		"excel": {
+			"modules": {
+				"Std1": { "append": "Sub Auto_Open()\nEnd Sub\nSub Under_Score()\nEnd Sub\n" },
+				"ThisWorkbook": {
+					"kind": "document",
+					"source": "Public Sub InThisWorkbook()\nEnd Sub\nSub DocDefault()\nEnd Sub\nPrivate Sub DocPrivate()\nEnd Sub\nSub DocWithArg(a)\nEnd Sub\nPrivate Sub Workbook_Open()\nEnd Sub\n"
+				},
+				"Sheet1": { "kind": "document", "source": "Sub InSheet()\nEnd Sub\n" }
+			},
+			"listed": [
+				"Auto_Open",
+				"DefaultNoArgs",
+				"PubNoArgs",
+				"Sheet1.InSheet",
+				"StaticSub",
+				"ThisWorkbook.DocDefault",
+				"ThisWorkbook.InThisWorkbook",
+				"Under_Score",
+				"WithOptional"
+			]
+		},
+		"word": {
+			"modules": {
+				"Std1": { "append": "Sub AutoOpen()\nEnd Sub\n" },
+				"ThisDocument": {
+					"kind": "document",
+					"source": "Public Sub InThisDocument()\nEnd Sub\nSub DocDefault()\nEnd Sub\nPrivate Sub DocPrivate()\nEnd Sub\nSub DocWithArg(a)\nEnd Sub\nPrivate Sub Document_Open()\nEnd Sub\nSub DocOptional(Optional a)\nEnd Sub\n"
+				}
+			},
+			"listed": [
+				"AutoOpen",
+				"DefaultNoArgs",
+				"DocDefault",
+				"DocOptional",
+				"InThisDocument",
+				"PubNoArgs",
+				"StaticSub",
+				"WithOptional"
+			]
+		},
+		"powerpoint": {
+			"modules": {
+				"Std1": { "append": "Sub Auto_Open()\nEnd Sub\n" }
+			},
+			"listed": ["Auto_Open", "DefaultNoArgs", "PubNoArgs", "StaticSub", "WithOptional"]
+		}
+	}
+}

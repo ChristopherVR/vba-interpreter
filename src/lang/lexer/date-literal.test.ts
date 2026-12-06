@@ -1,64 +1,65 @@
 import { describe, expect, it } from 'vitest';
-import { dateSerial, parseDateText } from './date-literal';
+import { officeTable } from '../__fixtures__/helpers';
+import { resolveLexicalOptions } from '../options';
+import type { DateParts } from '../tokens';
+import { dateSerial } from './calendar';
+import { DateLiteralReader } from './date-literal';
 
-const ymd = (text: string) => {
-	const parts = parseDateText(text, 2026);
-	return parts && [parts.year, parts.month, parts.day, parts.hour, parts.minute, parts.second];
-};
+interface DateCase {
+	readonly literal: string;
+	readonly date?: string;
+	readonly serial?: number;
+	readonly error?: string;
+}
+const office = officeTable<{ currentYear: number; cases: DateCase[] }>('office-dates');
+
+const reader = new DateLiteralReader(
+	resolveLexicalOptions({ currentYear: office.currentYear }).dates,
+);
+const pad = (value: number, width = 2) => String(value).padStart(width, '0');
+const formatted = (parts: DateParts) =>
+	`${pad(parts.year, 4)}-${pad(parts.month)}-${pad(parts.day)} ${pad(parts.hour)}:${pad(parts.minute)}:${pad(parts.second)}`;
 
 describe('date literals ([MS-VBAL] 3.3.3)', () => {
-	it('reads month/day/year, falling back to day/month/year', () => {
-		expect(ymd('1/2/2003')).toEqual([2003, 1, 2, 0, 0, 0]);
-		expect(ymd('13/2/2003')).toEqual([2003, 2, 13, 0, 0, 0]);
-		expect(ymd('2003-01-02')).toEqual([2003, 1, 2, 0, 0, 0]);
-		expect(ymd('2003/12/31')).toEqual([2003, 12, 31, 0, 0, 0]);
+	it('reads every form as the VBA editor does (office-dates.json)', () => {
+		for (const item of office.cases) {
+			const parts = reader.read(item.literal);
+			if (item.error) expect(parts, item.literal).toBeNull();
+			else {
+				expect(parts && formatted(parts), item.literal).toBe(item.date);
+				if (item.serial !== undefined && parts)
+					expect(dateSerial(parts), item.literal).toBeCloseTo(item.serial, 9);
+			}
+		}
 	});
-	it('reads month names, abbreviated or full', () => {
-		expect(ymd('January 2, 2003')).toEqual([2003, 1, 2, 0, 0, 0]);
-		expect(ymd('2-Jan-2003')).toEqual([2003, 1, 2, 0, 0, 0]);
-		expect(ymd('Sept 9 1999')).toEqual([1999, 9, 9, 0, 0, 0]);
-		expect(ymd('Dec 2003')).toEqual([2003, 12, 1, 0, 0, 0]);
+	it('takes the two-digit year window and the current year as options, never from a clock', () => {
+		const at = (literal: string, twoDigitYearMax: number, currentYear = 2000) =>
+			new DateLiteralReader(resolveLexicalOptions({ currentYear, twoDigitYearMax }).dates).read(
+				literal,
+			)?.year;
+		expect(at('1/2/29', 2029)).toBe(2029);
+		expect(at('1/2/30', 2029)).toBe(1930);
+		expect(at('1/2/49', 2049)).toBe(2049);
+		expect(at('1/2', 2049, 1999)).toBe(1999);
+		expect(resolveLexicalOptions({ twoDigitYearMax: 50 }).dates.twoDigitYearMax).toBe(2049);
 	});
-	it('fills the year or day when omitted', () => {
-		expect(ymd('3/4')).toEqual([2026, 3, 4, 0, 0, 0]);
-		expect(ymd('3/2003')).toEqual([2003, 3, 1, 0, 0, 0]);
-	});
-	it('maps two-digit years to 1930-2029', () => {
-		expect(ymd('1/1/29')?.[0]).toBe(2029);
-		expect(ymd('1/1/30')?.[0]).toBe(1930);
-	});
-	it('reads times with and without AM/PM, alone or after a date', () => {
-		expect(ymd('10:30')).toEqual([1899, 12, 30, 10, 30, 0]);
-		expect(ymd('10:30:15 PM')).toEqual([1899, 12, 30, 22, 30, 15]);
-		expect(ymd('12 AM')).toEqual([1899, 12, 30, 0, 0, 0]);
-		expect(ymd('3p')).toEqual([1899, 12, 30, 15, 0, 0]);
-		expect(ymd('1/2/2003 10:30 PM')).toEqual([2003, 1, 2, 22, 30, 0]);
-		expect(ymd('10.30.05')).toEqual([1899, 12, 30, 10, 30, 5]);
+	it('tries the configured field orders in turn', () => {
+		const dmyFirst = new DateLiteralReader(
+			resolveLexicalOptions({ currentYear: 2026, dateOrder: ['dmy', 'mdy'] }).dates,
+		);
+		expect(dmyFirst.read('1/2/2003')).toMatchObject({ year: 2003, month: 2, day: 1 });
+		expect(reader.read('13/1/02')).toMatchObject({ year: 2013, month: 1, day: 2 });
+		const noYmd = new DateLiteralReader(
+			resolveLexicalOptions({ currentYear: 2026, dateOrder: ['mdy', 'dmy'] }).dates,
+		);
+		expect(noYmd.read('13/1/02')).toMatchObject({ year: 2002, month: 1, day: 13 });
 	});
 	it('refuses what is not a date', () => {
-		for (const text of [
-			'',
-			'1',
-			'2/30/2003',
-			'13/13/2003',
-			'25:00',
-			'1/2/3/4',
-			'hello',
-			'1, ',
-			'"a',
-			'1/2/2003 13:00 PM',
-		])
-			expect(parseDateText(text, 2026), text).toBeNull();
+		for (const text of ['', '1', '1/2/3/4', 'hello', '1, ', '"a', 'x'.repeat(100)])
+			expect(reader.read(text), text).toBeNull();
 	});
-	it('converts to the OLE Automation serial, counting time back before 1899-12-30', () => {
-		const at = (text: string) => {
-			const parts = parseDateText(text, 2026);
-			return parts && dateSerial(parts);
-		};
-		expect(at('12/30/1899')).toBe(0);
-		expect(at('1/1/1900')).toBe(2);
-		expect(at('1/2/2003')).toBe(37623);
-		expect(at('1/2/2003 6:00 PM')).toBe(37623.75);
-		expect(at('12/29/1899 6:00')).toBe(-1.25);
+	it('counts the time back before 1899-12-30', () => {
+		const parts = reader.read('12/29/1899 6:00');
+		expect(parts && dateSerial(parts)).toBe(-1.25);
 	});
 });
