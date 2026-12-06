@@ -77,8 +77,12 @@ export interface VbaProgramOptions {
 	readonly signal?: AbortSignal;
 }
 
-/** A compile error or warning, with the module it was found in. */
-export interface VbaProgramDiagnostic extends VbaDiagnostic {
+/**
+ * A compile error or warning, with the module it was found in. `code` is a parser code
+ * (`VbaDiagnostic['code']`) or a binder code (`SemanticDiagnosticCode` of vba-interpreter/semantic).
+ */
+export interface VbaProgramDiagnostic extends Omit<VbaDiagnostic, 'code'> {
+	readonly code: string;
 	readonly module: string;
 }
 

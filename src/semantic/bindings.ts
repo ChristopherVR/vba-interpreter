@@ -107,7 +107,8 @@ export interface BoundArgument {
  */
 export interface CallSite {
 	readonly params: readonly (BoundArgument | null)[];
-	readonly rest: readonly Expression[];
+	/** The ParamArray tail; null where an argument was omitted (`F(1, , 3)`: Missing). */
+	readonly rest: readonly (Expression | null)[];
 }
 
 /**

@@ -1,0 +1,73 @@
+// What the compiler produces: closures over a `Frame` for expressions, references and statements,
+// and the instruction list of a procedure. No source text is generated or evaluated.
+import type { Ref, Value } from '../../runtime/index';
+import type { BoundProcedure } from '../../semantic/index';
+import type { MaybePromise, MaybeValue } from '../async';
+import type { Frame } from '../frame';
+
+/** Evaluates an expression. */
+export type Eval = (f: Frame) => MaybeValue;
+/** Evaluates a reference to storage (a variable, element or field). */
+export type RefEval = (f: Frame) => MaybePromise<Ref>;
+/** Runs one instruction: undefined continues with the next, a number jumps to that instruction. */
+export type Step = (f: Frame) => MaybePromise<number | undefined>;
+
+export interface Instr {
+	readonly run: Step;
+	/** The 1-based source line of the statement, for error reports. */
+	readonly line: number;
+}
+
+/** Builds the storage of a local, Static local or result when a frame starts. */
+export type CellFactory = () => Ref;
+
+export interface CompiledProcedure {
+	readonly bound: BoundProcedure;
+	readonly code: readonly Instr[];
+	/** Locals in slot order (after the parameters and the result slot). */
+	readonly locals: readonly CellFactory[];
+	readonly statics: readonly CellFactory[];
+	readonly result: CellFactory | null;
+	/** Per parameter: the storage of a ByVal (or temporary) argument, typed as declared. */
+	readonly params: readonly ParamPlan[];
+}
+
+export interface ParamPlan {
+	/** Shares the caller's reference (ByRef given a variable). */
+	readonly byRef: boolean;
+	readonly optional: boolean;
+	readonly paramArray: boolean;
+	/** A cell of the declared type holding `value`. */
+	readonly cell: CellFactory;
+	/** The value of an omitted Optional parameter (its default, Missing or the type's default). */
+	readonly omitted: Value | null;
+}
+
+/** How a member is used: read, called as a statement, or assigned with Let or Set. */
+export type Access = 'get' | 'call' | 'let' | 'set';
+
+/**
+ * The expression compiler as the satellite modules (names, calls, references, stores) see it, so
+ * they reach each other through it rather than importing each other.
+ */
+export interface Compiler {
+	readonly ctx: import('./context').CompileContext;
+	value(e: import('../../lang/index').Expression): Eval;
+	scalar(e: import('../../lang/index').Expression): Eval;
+	ref(e: import('../../lang/index').Expression): RefEval;
+	/** A plain variable or parameter: passed by reference to late-bound members. */
+	isVariable(e: import('../../lang/index').Expression): boolean;
+	/** A call or index (`node` carries the invocation). */
+	invoke(
+		node: import('../../lang/index').Expression | import('../../lang/index').Statement,
+		target: import('../../lang/index').Expression,
+		args: readonly import('../../lang/index').Argument[],
+		access: Access,
+	): Eval;
+	/** The object of a member access: its qualifier, or the subject of the enclosing With. */
+	qualifier(
+		e: import('../../lang/index').MemberAccess | import('../../lang/index').DictionaryAccess,
+	): Eval;
+	/** The run-time resolution of an undeclared name (see `dynamic.ts`). */
+	readonly dynamics: import('./dynamic').DynamicNames;
+}

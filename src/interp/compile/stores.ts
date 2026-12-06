@@ -1,0 +1,170 @@
+// Assignments ([MS-VBAL] 5.4.3.8 Let, 5.4.3.9 Set): to a variable, element or field; to a Property
+// Let/Set of the project; to a member or default member of a run-time object; to a name resolved
+// at run time. Let assigns the simple value of the right-hand side (an object's default member),
+// Set requires an object.
+import type { Expression } from '../../lang/index';
+import { EMPTY, VbaRuntimeError, vStr, type Ref, type Value } from '../../runtime/index';
+import type { VariableSymbol, ParamSymbol } from '../../semantic/index';
+import type { MaybeValue } from '../async';
+import type { Frame } from '../frame';
+import { member, objectOf } from '../objects/members';
+import { scalarOf } from '../ops';
+import { TempCell } from '../storage';
+import { invocationValue } from './calls';
+import type { Compiler, Eval, RefEval } from './types';
+import { variableRef } from './variables';
+
+/** The right-hand side as Let or Set sees it. */
+export function rhs(x: Compiler, e: Expression, kind: 'let' | 'set'): Eval {
+	const v = x.value(e);
+	if (kind === 'let')
+		return (f) => {
+			const r = v(f);
+			if (r instanceof Promise) return r.then((y) => (y.vt === 9 ? scalarOf(y) : y));
+			return r.vt === 9 ? scalarOf(r) : r;
+		};
+	return (f) => {
+		const r = v(f);
+		if (r instanceof Promise) return r.then(requireObject);
+		return requireObject(r);
+	};
+}
+
+function requireObject(v: Value): Value {
+	if (v.vt !== 9) throw new VbaRuntimeError(424);
+	return v;
+}
+
+/** Stores into a reference once the value is known. */
+function storeRef(ref: RefEval, value: Eval): Eval {
+	return (f) => {
+		const v = value(f);
+		const put = (val: Value): MaybeValue => {
+			const r = ref(f);
+			if (r instanceof Promise)
+				return r.then((cell) => {
+					cell.set(val);
+					return EMPTY;
+				});
+			r.set(val);
+			return EMPTY;
+		};
+		return v instanceof Promise ? v.then(put) : put(v);
+	};
+}
+
+function variableStore(
+	x: Compiler,
+	sym: VariableSymbol | ParamSymbol,
+	kind: 'let' | 'set',
+	value: Eval,
+): Eval {
+	const ref = variableRef(x.ctx, sym);
+	if (kind === 'let' && sym.type.kind === 'object')
+		return (f) => {
+			const v = value(f);
+			const put = (val: Value) => member(objectOf(ref(f).get()), '', 'let', [], undefined, f.run, val);
+			return v instanceof Promise ? v.then(put) : put(v);
+		};
+	return (f) => {
+		const v = value(f);
+		if (v instanceof Promise)
+			return v.then((val) => {
+				ref(f).set(val);
+				return EMPTY;
+			});
+		ref(f).set(v);
+		return EMPTY;
+	};
+}
+
+/** Compiles `target = value` (kind `let`) or `Set target = value` (kind `set`). */
+export function assignment(x: Compiler, target: Expression, kind: 'let' | 'set', source: Expression): Eval {
+	return assignTo(x, target, kind, rhs(x, source, kind));
+}
+
+/** Compiles a store of an already prepared value (a For counter, a For Each element). */
+export function assignTo(x: Compiler, target: Expression, kind: 'let' | 'set', value: Eval): Eval {
+	const b = x.ctx.binding(target);
+	switch (target.kind) {
+		case 'Name':
+			switch (b?.kind) {
+				case 'variable':
+				case 'param':
+				case 'implicit':
+				case 'result':
+					return variableStore(x, b.symbol, kind, value);
+				case 'procedure':
+					return invocationValue(x, target, target, [], kind, value);
+				case 'dynamic': {
+					const n = x.dynamics.of(b.name, b.document, b.fallback);
+					return (f) => {
+						const v = value(f);
+						if (v instanceof Promise)
+							return v.then((val) => x.dynamics.access(n, f, kind, [], undefined, val));
+						return x.dynamics.access(n, f, kind, [], undefined, v);
+					};
+				}
+				case 'unresolved':
+					return () => {
+						throw new VbaRuntimeError(b.number);
+					};
+				default:
+					return () => {
+						throw new VbaRuntimeError(5, 'Invalid assignment target');
+					};
+			}
+		case 'CallOrIndex': {
+			const inv = x.ctx.invocation(target);
+			if (inv?.kind === 'library' || inv?.kind === 'declare')
+				return () => {
+					throw new VbaRuntimeError(5, 'Function call on left-hand side of assignment');
+				};
+			return invocationValue(x, target, target.target, target.args, kind, value);
+		}
+		case 'MemberAccess':
+		case 'DictionaryAccess':
+			return memberStore(x, target, kind, value);
+		default:
+			return storeRef(x.ref(target), value);
+	}
+}
+
+function memberStore(
+	x: Compiler,
+	target: import('../../lang/index').MemberAccess | import('../../lang/index').DictionaryAccess,
+	kind: 'let' | 'set',
+	value: Eval,
+): Eval {
+	const b = x.ctx.binding(target);
+	switch (b?.kind) {
+		case 'variable':
+			return variableStore(x, b.symbol, kind, value);
+		case 'udtField':
+			return storeRef(x.ref(target), value);
+		case 'procedure':
+			return invocationValue(x, target, target, [], kind, value);
+		case 'member':
+		case 'errMember':
+		case 'debugMember': {
+			const object = x.qualifier(target);
+			const dictionary = target.kind === 'DictionaryAccess' || (b.kind === 'member' && b.dictionary);
+			const name = dictionary ? '' : b.name;
+			const key = target.kind === 'DictionaryAccess' ? target.key.name : b.name;
+			return (f: Frame) => {
+				const o = object(f);
+				const put = (ov: Value): MaybeValue => {
+					const v = value(f);
+					const refs: Ref[] = dictionary ? [new TempCell(vStr(key))] : [];
+					const go = (val: Value) => member(objectOf(ov), name, kind, refs, undefined, f.run, val);
+					return v instanceof Promise ? v.then(go) : go(v);
+				};
+				return o instanceof Promise ? o.then(put) : put(o);
+			};
+		}
+		default:
+			return () => {
+				throw new VbaRuntimeError(b?.kind === 'unresolved' ? b.number : 5);
+			};
+	}
+}

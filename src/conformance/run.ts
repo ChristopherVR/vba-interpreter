@@ -70,7 +70,7 @@ export function loadConformanceCases(
 		const source = read(join(dir, `${name}.bas`));
 		const modules: VbaSourceModule[] = [
 			{ name: 'Harness', kind: 'standard', source: harness },
-			{ name: 'HarnessSink', kind: 'standard', source: SINK_SOURCE },
+			{ name: 'HarnessOutput', kind: 'standard', source: SINK_SOURCE },
 			{ name: 'Conformance', kind: 'standard', source },
 		];
 		for (const f of files) {

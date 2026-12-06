@@ -1,0 +1,156 @@
+// Names and member accesses as values ([MS-VBAL] 5.6.10, 5.6.12): each `Binding` kind compiles to
+// one closure. Calls of procedures and library functions without parentheses go to `invoke`.
+import type {
+	DictionaryAccess,
+	Expression,
+	MemberAccess,
+	NameExpression,
+} from '../../lang/index';
+import {
+	NOTHING,
+	VbaRuntimeError,
+	letAs,
+	vDbl,
+	vLng,
+	vObj,
+	vStr,
+	type Value,
+} from '../../runtime/index';
+import type { Binding, LibraryConstant } from '../../semantic/index';
+import type { Frame } from '../frame';
+import { member, objectOf } from '../objects/members';
+import { TempCell } from '../storage';
+import type { Access, Compiler, Eval } from './types';
+import { variableRef } from './variables';
+
+const fail =
+	(n: number, what?: string): Eval =>
+	() => {
+		throw new VbaRuntimeError(n, what);
+	};
+
+export function libraryConstantValue(entry: LibraryConstant): Value {
+	if (typeof entry.value === 'string') return vStr(entry.value);
+	if (entry.type.kind === 'scalar') return letAs(entry.type.vt, vDbl(entry.value));
+	return vLng(entry.value);
+}
+
+/** The value of a bound name-like node; `access` is `call` when it stands alone as a statement. */
+export function bindingValue(x: Compiler, node: Expression, b: Binding | undefined, access: Access): Eval {
+	const services = x.ctx.services;
+	switch (b?.kind) {
+		case 'variable':
+		case 'param':
+		case 'implicit':
+		case 'result': {
+			const ref = variableRef(x.ctx, b.symbol);
+			return (f) => ref(f).get();
+		}
+		case 'const': {
+			const symbol = b.symbol;
+			let v: Value | undefined;
+			return () => (v ??= services.constValue(symbol));
+		}
+		case 'enumMember': {
+			const symbol = b.symbol;
+			let v: Value | undefined;
+			return () => (v ??= services.enumValue(symbol));
+		}
+		case 'libraryConstant': {
+			const v = libraryConstantValue(b.entry);
+			return () => v;
+		}
+		case 'procedure':
+		case 'libraryFunction':
+		case 'declare':
+			return x.invoke(node, node, [], access);
+		case 'libraryObject': {
+			if (b.entry.name === 'VBA') return fail(424);
+			const o = b.entry.name === 'Err' ? services.err : services.debug;
+			const v = vObj(o);
+			return () => v;
+		}
+		case 'hostGlobal': {
+			const o = services.host.globals[b.name.toLowerCase()];
+			if (!o) return fail(424);
+			const v = vObj(o);
+			return () => v;
+		}
+		case 'documentObject': {
+			const o = services.host.documentObjects.get(b.module.name.toLowerCase());
+			return o ? () => vObj(o) : fail(424);
+		}
+		case 'class': {
+			const m = b.module;
+			if (!m.predeclared) return fail(424);
+			return (f) => services.defaultInstance(m, f.run);
+		}
+		case 'me':
+			return (f) => (f.me ? vObj(f.me) : NOTHING);
+		case 'dynamic': {
+			const n = x.dynamics.of(b.name, b.document, b.fallback);
+			return (f) => x.dynamics.access(n, f, access, [], undefined);
+		}
+		case 'member':
+		case 'errMember':
+		case 'debugMember':
+		case 'udtField':
+			if (node.kind === 'MemberAccess' || node.kind === 'DictionaryAccess')
+				return memberValue(x, node, access);
+			return fail(51);
+		case 'unresolved':
+			return fail(b.number, b.number === 35 ? `Sub, Function or variable not defined: ${b.name}` : undefined);
+		case 'module':
+		case 'enum':
+			return fail(424);
+		default:
+			return fail(51, 'Internal error: an unbound name');
+	}
+}
+
+export function nameValue(x: Compiler, e: NameExpression, access: Access): Eval {
+	return bindingValue(x, e, x.ctx.binding(e), access);
+}
+
+/** `object.member`, `.member` in a With block, `object!key`. */
+export function memberValue(x: Compiler, e: MemberAccess | DictionaryAccess, access: Access): Eval {
+	const b = x.ctx.binding(e);
+	switch (b?.kind) {
+		case 'udtField': {
+			const object = x.qualifier(e);
+			const i = b.index;
+			return (f) => {
+				const u = object(f);
+				if (u instanceof Promise) return u.then((y) => udtField(y, i));
+				return udtField(u, i);
+			};
+		}
+		case 'member':
+		case 'errMember':
+		case 'debugMember': {
+			const object = x.qualifier(e);
+			if (e.kind === 'DictionaryAccess' || (b.kind === 'member' && b.dictionary)) {
+				const key = vStr(e.kind === 'DictionaryAccess' ? e.key.name : b.name);
+				return (f) => {
+					const o = object(f);
+					const read = (v: Value) => member(objectOf(v), '', 'get', [new TempCell(key)], undefined, f.run);
+					return o instanceof Promise ? o.then(read) : read(o);
+				};
+			}
+			const name = b.name;
+			const how = access === 'call' ? 'call' : 'get';
+			return (f: Frame) => {
+				const o = object(f);
+				if (o instanceof Promise) return o.then((v) => member(objectOf(v), name, how, [], undefined, f.run));
+				return member(objectOf(o), name, how, [], undefined, f.run);
+			};
+		}
+		default:
+			return bindingValue(x, e, b, access);
+	}
+}
+
+function udtField(v: Value, i: number): Value {
+	if (v.vt !== 36) throw new VbaRuntimeError(13);
+	return v.v.values[i] as Value;
+}

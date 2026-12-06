@@ -1,0 +1,87 @@
+// References for ByRef arguments ([MS-VBAL] 5.3.1.11): a variable, an array element or a UDT field
+// the callee writes through; anything else is a temporary holding the value.
+import type { Expression } from '../../lang/index';
+import { VbaRuntimeError, type Ref, type Value } from '../../runtime/index';
+import type { MaybePromise } from '../async';
+import type { Frame } from '../frame';
+import { indexOf } from '../objects/members';
+import { scalarOf } from '../ops';
+import { ElementRef, FieldRef } from '../storage';
+import { collect } from './args';
+import type { Compiler, RefEval } from './types';
+import { temp, variableRef } from './variables';
+
+/** Satisfied by `ExpressionCompiler`; named here so the expression module can import this one. */
+export type RefCompiler = Compiler;
+
+function valueTemp(x: Compiler, e: Expression): RefEval {
+	const v = x.value(e);
+	return (f) => {
+		const r = v(f);
+		return r instanceof Promise ? r.then(temp) : temp(r);
+	};
+}
+
+export function referenceOf(x: Compiler, e: Expression): RefEval {
+	const b = x.ctx.binding(e);
+	switch (e.kind) {
+		case 'Name':
+			if (b?.kind === 'variable' || b?.kind === 'param' || b?.kind === 'implicit' || b?.kind === 'result')
+				return variableRef(x.ctx, b.symbol);
+			if (b?.kind === 'dynamic' && b.fallback) {
+				const n = x.dynamics.of(b.name, b.document, b.fallback);
+				const v = x.value(e);
+				return (f) => {
+					const r = v(f);
+					const pick = (value: Value): Ref => (n.isLocal && n.local ? n.local(f) : temp(value));
+					return r instanceof Promise ? r.then(pick) : pick(r);
+				};
+			}
+			return valueTemp(x, e);
+		case 'CallOrIndex': {
+			const inv = x.ctx.invocation(e);
+			if (inv?.kind !== 'index' && inv?.kind !== 'dynamic') return valueTemp(x, e);
+			const base = x.ref(e.target);
+			const parts = e.args.map((a) => (a.value ? x.value(a.value) : () => ({ vt: 0 }) as Value));
+			const whole = x.value(e);
+			return (f) => {
+				const r = base(f);
+				const go = (ref: Ref): MaybePromise<Ref> => {
+					const v = ref.get();
+					if (v.vt !== 8192) {
+						const w = whole(f);
+						return w instanceof Promise ? w.then(temp) : temp(w);
+					}
+					const list = collect(parts, f);
+					const at = (vals: Value[]): MaybePromise<Ref> => {
+						const idx: number[] = [];
+						for (const a of vals) {
+							const s = scalarOf(a);
+							if (s instanceof Promise) return s.then(() => at(vals));
+							idx.push(indexOf(s, f.session));
+						}
+						v.v.offset(idx);
+						return new ElementRef(v.v, idx);
+					};
+					return list instanceof Promise ? list.then(at) : at(list);
+				};
+				return r instanceof Promise ? r.then(go) : go(r);
+			};
+		}
+		case 'MemberAccess': {
+			if (b?.kind !== 'udtField') return valueTemp(x, e);
+			const object = x.qualifier(e);
+			const i = b.index;
+			return (f: Frame) => {
+				const o = object(f);
+				const field = (v: Value): Ref => {
+					if (v.vt !== 36) throw new VbaRuntimeError(13);
+					return new FieldRef(v.v, i);
+				};
+				return o instanceof Promise ? o.then(field) : field(o);
+			};
+		}
+		default:
+			return valueTemp(x, e);
+	}
+}

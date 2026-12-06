@@ -95,7 +95,7 @@ export function matchArgs(
 	const slots: (BoundArgument | null)[] = (paramArray >= 0 ? list.slice(0, -1) : list).map(
 		() => null,
 	);
-	const rest: Expression[] = [];
+	const rest: (Expression | null)[] = [];
 	let position = 0;
 	for (const a of args) {
 		if (a.name) {
@@ -108,8 +108,7 @@ export function matchArgs(
 			continue;
 		}
 		if (paramArray >= 0 && position >= paramArray) {
-			if (a.value) rest.push(a.value);
-			else ctx.report('argument-not-optional', a.span);
+			rest.push(a.value);
 			position++;
 			continue;
 		}
@@ -192,7 +191,7 @@ function matchLibrary(
 	const n = entry.params.length;
 	const fixed = entry.paramArray ? n - 1 : n;
 	const slots: (BoundArgument | null)[] = entry.params.slice(0, fixed).map(() => null);
-	const rest: Expression[] = [];
+	const rest: (Expression | null)[] = [];
 	const positional = args.filter((a) => !a.name);
 	const shift = entry.leadingOptional && positional.length <= entry.required ? 1 : 0;
 	let position = shift;
@@ -231,7 +230,7 @@ const arg = (binder: ExpressionBinder, e: Expression | null): BoundArgument | nu
 
 /** Binds the arguments already matched into a site (their expressions were bound by `bound`). */
 function bindSite(binder: ExpressionBinder, site: CallSite, args: readonly Argument[]): void {
-	for (const e of site.rest) if (!binder.ctx.table.types.has(e)) binder.value(e);
+	for (const e of site.rest) if (e && !binder.ctx.table.types.has(e)) binder.value(e);
 	void args;
 }
 

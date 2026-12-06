@@ -1,0 +1,214 @@
+// Compiles expressions ([MS-VBAL] 5.6) into closures over a `Frame`: one handler per expression
+// kind in a dispatch table. Names, member accesses and calls delegate to `names.ts` and
+// `calls.ts`; every closure stays synchronous until a host answers with a Promise.
+import type {
+	Argument,
+	DictionaryAccess,
+	Expression,
+	MemberAccess,
+	NumberLiteral,
+	Statement,
+} from '../../lang/index';
+import {
+	EMPTY,
+	NOTHING,
+	NULL,
+	VbaRuntimeError,
+	curFromNumber,
+	notSupported,
+	vBool,
+	vCur,
+	vDate,
+	vDbl,
+	vInt,
+	vLLng,
+	vLng,
+	vSng,
+	vStr,
+	type Value,
+} from '../../runtime/index';
+import { isVariant, type StaticType } from '../../semantic/index';
+import type { MaybeValue } from '../async';
+import { binaryOperator, scalarOf, unaryOperator } from '../ops';
+import { typeOfTest } from '../objects/type-of';
+import { invocationValue } from './calls';
+import type { CompileContext } from './context';
+import { memberValue, nameValue } from './names';
+import { referenceOf, type RefCompiler } from './refs';
+import { DynamicNames } from './dynamic';
+import type { Access, Eval, RefEval } from './types';
+
+type Handler<K extends Expression['kind']> = (
+	x: ExpressionCompiler,
+	e: Extract<Expression, { kind: K }>,
+) => Eval;
+type Table = { readonly [K in Expression['kind']]: Handler<K> };
+
+const constant =
+	(v: Value): Eval =>
+	() =>
+		v;
+
+function numberValue(e: NumberLiteral): Value {
+	switch (e.literalType) {
+		case 'Integer':
+			return vInt(e.value);
+		case 'Long':
+			return vLng(e.value);
+		case 'LongLong':
+			return vLLng(BigInt(e.bigValue ?? Math.trunc(e.value)));
+		case 'Single':
+			return vSng(e.value);
+		case 'Currency':
+			return vCur(curFromNumber(e.value));
+		default:
+			return vDbl(e.value);
+	}
+}
+
+/** The simple value of an operand: an object's default member (`Is` keeps the object). */
+function operand(ev: Eval): Eval {
+	return (f) => {
+		const v = ev(f);
+		if (v instanceof Promise) return v.then((x) => (x.vt === 9 ? scalarOf(x) : x));
+		return v.vt === 9 ? scalarOf(v) : v;
+	};
+}
+
+const HANDLERS: Table = {
+	NumberLiteral: (_x, e) => constant(numberValue(e)),
+	StringLiteral: (_x, e) => constant(vStr(e.value)),
+	DateLiteral: (_x, e) => constant(vDate(e.value)),
+	BooleanLiteral: (_x, e) => constant(vBool(e.value)),
+	NothingLiteral: () => constant(NOTHING),
+	EmptyLiteral: () => constant(EMPTY),
+	NullLiteral: () => constant(NULL),
+	Name: (x, e) => nameValue(x, e, 'get'),
+	Me: () => (f) => (f.me ? { vt: 9, v: f.me } : NOTHING),
+	MemberAccess: (x, e) => memberValue(x, e, 'get'),
+	DictionaryAccess: (x, e) => memberValue(x, e, 'get'),
+	CallOrIndex: (x, e) => invocationValue(x, e, e.target, e.args, 'get'),
+	Paren: (x, e) => x.value(e.expression),
+	Unary: (x, e) => {
+		const strict = !isVariant(x.ctx.typeOf(e.operand));
+		const op = unaryOperator(e.operator, strict);
+		const a = operand(x.value(e.operand));
+		return (f) => {
+			const v = a(f);
+			return v instanceof Promise ? v.then((y) => op(y, f.session)) : op(v, f.session);
+		};
+	},
+	Binary: (x, e) => {
+		const lt = x.ctx.typeOf(e.left);
+		const rt = x.ctx.typeOf(e.right);
+		const op = binaryOperator(e.operator, {
+			strict: !isVariant(lt) && !isVariant(rt),
+			compareText: x.ctx.compareText,
+			typed: !isVariant(lt) || !isVariant(rt),
+		});
+		const raw = e.operator === 'Is';
+		const l = raw ? x.value(e.left) : operand(x.value(e.left));
+		const r = raw ? x.value(e.right) : operand(x.value(e.right));
+		return (f) => {
+			const a = l(f);
+			if (a instanceof Promise) return a.then((av) => binaryRest(av, r, op, f));
+			return binaryRest(a, r, op, f);
+		};
+	},
+	TypeOf: (x, e) => {
+		const test = typeOfTest(x.ctx, e.type);
+		const v = x.value(e.expression);
+		return (f) => {
+			const o = v(f);
+			return o instanceof Promise ? o.then((y) => vBool(test(y))) : vBool(test(o));
+		};
+	},
+	New: (x, e) => {
+		const type = x.ctx.typeOf(e);
+		return (f) => x.ctx.services.createObject(type, f.run);
+	},
+	AddressOf: () => () => notSupported('AddressOf'),
+	FileNumber: () => () => notSupported('File I/O'),
+	InvalidExpression: () => () => {
+		throw new VbaRuntimeError(5, 'Syntax error');
+	},
+};
+
+function binaryRest(
+	a: Value,
+	r: Eval,
+	op: (a: Value, b: Value, s: import('../../runtime/index').VbaSession) => Value,
+	f: Parameters<Eval>[0],
+): MaybeValue {
+	const b = r(f);
+	return b instanceof Promise ? b.then((bv) => op(a, bv, f.session)) : op(a, b, f.session);
+}
+
+export class ExpressionCompiler implements RefCompiler {
+	readonly dynamics: DynamicNames;
+
+	constructor(readonly ctx: CompileContext) {
+		this.dynamics = new DynamicNames(ctx);
+	}
+
+	/** The value of an expression. */
+	value(e: Expression): Eval {
+		return (HANDLERS[e.kind] as Handler<Expression['kind']>)(this, e as never);
+	}
+
+	/** The simple data value (an object's default member). */
+	scalar(e: Expression): Eval {
+		return operand(this.value(e));
+	}
+
+	/** A reference to the storage an expression names, or a temporary holding its value. */
+	ref(e: Expression): RefEval {
+		return referenceOf(this, e);
+	}
+
+	isVariable(e: Expression): boolean {
+		if (e.kind !== 'Name') return false;
+		const k = this.ctx.binding(e)?.kind;
+		return k === 'variable' || k === 'param' || k === 'implicit' || k === 'result';
+	}
+
+	invoke(node: Expression | Statement, target: Expression, args: readonly Argument[], access: Access): Eval {
+		return invocationValue(this, node, target, args, access);
+	}
+
+	/** A name or member standing alone as a statement (`DoIt`, `obj.Refresh`). */
+	statement(e: Expression): Eval {
+		if (e.kind === 'Name') return nameValue(this, e, 'call');
+		if (e.kind === 'MemberAccess' || e.kind === 'DictionaryAccess') return memberValue(this, e, 'call');
+		return this.value(e);
+	}
+
+	/**
+	 * The object of a member access, seen through its static type: an object declared as an
+	 * interface the class implements is viewed through that interface, wherever it came from (an
+	 * array element, a field, a function result).
+	 */
+	qualifier(e: MemberAccess | DictionaryAccess): Eval {
+		let raw: Eval;
+		let type: StaticType;
+		if (e.object) {
+			raw = this.value(e.object);
+			type = this.ctx.typeOf(e.object);
+		} else {
+			const block = this.ctx.withBlock(e);
+			if (!block)
+				return () => {
+					throw new VbaRuntimeError(91);
+				};
+			const id = block.id;
+			raw = (f) => f.with[id] ?? NOTHING;
+			type = block.subjectType;
+		}
+		if (type.kind !== 'object' || !type.classModule) return raw;
+		const cast = this.ctx.services.castObject(type);
+		return (f) => {
+			const v = raw(f);
+			return v instanceof Promise ? v.then(cast) : cast(v);
+		};
+	}
+}
