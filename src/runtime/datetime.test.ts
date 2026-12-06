@@ -5,7 +5,8 @@ import { dateAdd, dateDiff, datePart } from './datetime-calc';
 import { date, dateS, dateSerial, now, time, timer, timeS, timeSerial, weekday } from './datetime';
 import { VbaRuntimeError } from './errors';
 import { DEFAULT_ENV, fixedUtcOffset } from './env';
-import { cDate } from './conversion';
+import * as conversion from './conversion';
+import { cDate, TYPED_CONVERSIONS } from './conversion';
 import { isDate } from './information';
 import { createSession } from './session';
 import { jsDateToSerial, NULL, vBool, vDate, vDbl, vInt, vStr, type Value } from './value';
@@ -115,6 +116,15 @@ describe('review regressions: injected clock and time zone', () => {
 	it('CDate of a number outside the range raises 13 from a Variant, 6 when typed', () => {
 		expect(code(() => cDate(vDbl(3_000_000)))).toBe(13);
 		expect(code(() => cDate(vDbl(3_000_000), DEFAULT_ENV, true))).toBe(6);
+	});
+
+	it('lists every C* function that takes the typed flag, and only those', () => {
+		for (const name of TYPED_CONVERSIONS) {
+			const fn = (conversion as Record<string, unknown>)[name];
+			expect(typeof fn, name).toBe('function');
+			expect((fn as (...a: unknown[]) => unknown).length, name).toBe(1);
+		}
+		expect(TYPED_CONVERSIONS.has('cVar')).toBe(false);
 	});
 
 	it('Now uses the injected UTC offset, not the machine time zone', () => {
