@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parseOk } from './__fixtures__/helpers';
-import { listProcedures } from './macros';
+import { listProcedures } from './macros/procedures';
 import { parseModule } from './parse';
 
 const folder = fileURLToPath(new URL('./__fixtures__/', import.meta.url));

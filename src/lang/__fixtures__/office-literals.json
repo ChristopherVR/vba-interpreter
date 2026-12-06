@@ -1,0 +1,507 @@
+{
+	"about": "Number literals as the VBA editor in Excel (Microsoft 365, 64-bit) types them: TypeName and CStr of each literal, or the compile error. Generated from Office COM probes.",
+	"cases": [
+		{
+			"literal": "&H8000",
+			"type": "Integer",
+			"value": "-32768"
+		},
+		{
+			"literal": "&H8000&",
+			"type": "Long",
+			"value": "32768"
+		},
+		{
+			"literal": "&H7FFF",
+			"type": "Integer",
+			"value": "32767"
+		},
+		{
+			"literal": "&HFFFF",
+			"type": "Integer",
+			"value": "-1"
+		},
+		{
+			"literal": "&HFFFF&",
+			"type": "Long",
+			"value": "65535"
+		},
+		{
+			"literal": "&H10000",
+			"type": "Long",
+			"value": "65536"
+		},
+		{
+			"literal": "&H7FFFFFFF",
+			"type": "Long",
+			"value": "2147483647"
+		},
+		{
+			"literal": "&H80000000",
+			"type": "Long",
+			"value": "-2147483648"
+		},
+		{
+			"literal": "&HFFFFFFFF",
+			"type": "Long",
+			"value": "-1"
+		},
+		{
+			"literal": "&HFFFFFFFF&",
+			"type": "Long",
+			"value": "-1"
+		},
+		{
+			"literal": "&H100000000",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "&H7FFFFFFFFFFFFFFF",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "&H8000000000000000",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "&HFFFFFFFFFFFFFFFF",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "&H10000000000000000",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "&HFFFFFFFF^",
+			"type": "LongLong",
+			"value": "4294967295"
+		},
+		{
+			"literal": "&H8000%",
+			"type": "Integer",
+			"value": "-32768"
+		},
+		{
+			"literal": "&H10000%",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "&HFF#",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "&HFFFF#",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "&HFFFF!",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "&HFFFF@",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "&HFFFFFFFF#",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "&H80000000@",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "&O77777",
+			"type": "Integer",
+			"value": "32767"
+		},
+		{
+			"literal": "&O100000",
+			"type": "Integer",
+			"value": "-32768"
+		},
+		{
+			"literal": "&O177777",
+			"type": "Integer",
+			"value": "-1"
+		},
+		{
+			"literal": "&177777",
+			"type": "Integer",
+			"value": "-1"
+		},
+		{
+			"literal": "&O37777777777",
+			"type": "Long",
+			"value": "-1"
+		},
+		{
+			"literal": "&O40000000000",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "&O1777777777777777777777",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "&O2000000000000000000000",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "32767",
+			"type": "Integer",
+			"value": "32767"
+		},
+		{
+			"literal": "32768",
+			"type": "Long",
+			"value": "32768"
+		},
+		{
+			"literal": "-32768",
+			"type": "Long",
+			"value": "-32768"
+		},
+		{
+			"literal": "2147483647",
+			"type": "Long",
+			"value": "2147483647"
+		},
+		{
+			"literal": "2147483648",
+			"type": "Double",
+			"value": "2147483648"
+		},
+		{
+			"literal": "-2147483648",
+			"type": "Double",
+			"value": "-2147483648"
+		},
+		{
+			"literal": "9223372036854775807",
+			"type": "Double",
+			"value": "9.22337203685478E+18"
+		},
+		{
+			"literal": "9223372036854775807^",
+			"type": "LongLong",
+			"value": "9223372036854775807"
+		},
+		{
+			"literal": "1.5",
+			"type": "Double",
+			"value": "1.5"
+		},
+		{
+			"literal": "1.5!",
+			"type": "Single",
+			"value": "1.5"
+		},
+		{
+			"literal": "1.5@",
+			"type": "Currency",
+			"value": "1.5"
+		},
+		{
+			"literal": "1E5",
+			"type": "Double",
+			"value": "100000"
+		},
+		{
+			"literal": "1D5",
+			"type": "Double",
+			"value": "100000"
+		},
+		{
+			"literal": "1.e5",
+			"type": "Double",
+			"value": "100000"
+		},
+		{
+			"literal": "1.",
+			"type": "Double",
+			"value": "1"
+		},
+		{
+			"literal": ".5",
+			"type": "Double",
+			"value": "0.5"
+		},
+		{
+			"literal": "1.5%",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "1.5&",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "3.402823467E+38!",
+			"type": "Single",
+			"value": "3.402823E+38"
+		},
+		{
+			"literal": "1E309",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "922337203685477.5807@",
+			"type": "Currency",
+			"value": "922337203685477.5807"
+		},
+		{
+			"literal": "922337203685477.5808@",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "123456789012345678901234567890",
+			"type": "Double",
+			"value": "1.23456789012346E+29"
+		},
+		{
+			"literal": "1%",
+			"type": "Integer",
+			"value": "1"
+		},
+		{
+			"literal": "1&",
+			"type": "Long",
+			"value": "1"
+		},
+		{
+			"literal": "1^",
+			"type": "LongLong",
+			"value": "1"
+		},
+		{
+			"literal": "0.0",
+			"type": "Double",
+			"value": "0"
+		},
+		{
+			"literal": "&H0",
+			"type": "Integer",
+			"value": "0"
+		},
+		{
+			"literal": "&HFF$",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "1$",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "&H8000000000000000^",
+			"type": "LongLong",
+			"value": "-9223372036854775808"
+		},
+		{
+			"literal": "&HFFFFFFFFFFFFFFFF^",
+			"type": "LongLong",
+			"value": "-1"
+		},
+		{
+			"literal": "&O1777777777777777777777^",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "&HFFFF^",
+			"type": "LongLong",
+			"value": "65535"
+		},
+		{
+			"literal": "&H10000&",
+			"type": "Long",
+			"value": "65536"
+		},
+		{
+			"literal": "&H100000000^",
+			"type": "LongLong",
+			"value": "4294967296"
+		},
+		{
+			"literal": "9223372036854775808^",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "32768%",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "2147483648&",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "3.5E+38!",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "1E3%",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "1E3@",
+			"type": "Currency",
+			"value": "1000"
+		},
+		{
+			"literal": "1E3&",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "1.23455@",
+			"type": "Currency",
+			"value": "1.2346"
+		},
+		{
+			"literal": "1.23465@",
+			"type": "Currency",
+			"value": "1.2346"
+		},
+		{
+			"literal": "1.234567@",
+			"type": "Currency",
+			"value": "1.2346"
+		},
+		{
+			"literal": "0.00005@",
+			"type": "Currency",
+			"value": "0"
+		},
+		{
+			"literal": "0.00015@",
+			"type": "Currency",
+			"value": "0.0002"
+		},
+		{
+			"literal": "&O777777777777777777777^",
+			"type": "LongLong",
+			"value": "9223372036854775807"
+		},
+		{
+			"literal": "&O1000000000000000000000^",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "&O0000000000000000000001^",
+			"type": "LongLong",
+			"value": "1"
+		},
+		{
+			"literal": "&H00000000000000001",
+			"type": "Integer",
+			"value": "1"
+		},
+		{
+			"literal": "&H00000000000000001^",
+			"type": "LongLong",
+			"value": "1"
+		},
+		{
+			"literal": "&H0000000000000000000000001",
+			"type": "Integer",
+			"value": "1"
+		},
+		{
+			"literal": "&H100000000&",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "&HFFFFFFFF%",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "&O40000000000&",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "&O37777777777^",
+			"type": "LongLong",
+			"value": "4294967295"
+		},
+		{
+			"literal": "1.5^",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "1E400#",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "1E-400",
+			"type": "Double",
+			"value": "0"
+		},
+		{
+			"literal": "1D400",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "1E308",
+			"type": "Double",
+			"value": "1E+308"
+		},
+		{
+			"literal": "1.7976931348623158E+308",
+			"type": "Double",
+			"value": "1.79769313486232E+308"
+		},
+		{
+			"literal": "1.e+5",
+			"type": "Double",
+			"value": "100000"
+		},
+		{
+			"literal": "1.d5",
+			"type": "Double",
+			"value": "100000"
+		},
+		{
+			"literal": "1.E5!",
+			"type": "Single",
+			"value": "100000"
+		},
+		{
+			"literal": "00000000000000000000000000000000000000000001",
+			"type": "Integer",
+			"value": "1"
+		},
+		{
+			"literal": "2147483648^",
+			"type": "LongLong",
+			"value": "2147483648"
+		},
+		{
+			"literal": "32768&",
+			"type": "Long",
+			"value": "32768"
+		},
+		{
+			"literal": "1E5^",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "100000000000000000000@",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "922337203685477.58075@",
+			"error": "Syntax error"
+		},
+		{
+			"literal": "922337203685477.58065@",
+			"type": "Currency",
+			"value": "922337203685477.5806"
+		},
+		{
+			"literal": "1.5E-50!",
+			"type": "Single",
+			"value": "0"
+		},
+		{
+			"literal": "0.00001@",
+			"type": "Currency",
+			"value": "0"
+		}
+	]
+}

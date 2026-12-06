@@ -1,5 +1,6 @@
 import type { HeaderBlock, HeaderProperty, ModuleHeader } from './ast/module';
 import type { DiagnosticBag } from './diagnostics';
+import type { VbaLangLimits } from './limits';
 import type { SourcePosition, Span } from './span';
 
 interface MutableBlock {
@@ -35,9 +36,8 @@ function* lines(source: string): Generator<Line> {
 		let next = end;
 		if (source.charAt(next) === '\r') next++;
 		if (source.charAt(next) === '\n') next++;
-		const text = source.slice(offset, end);
 		yield {
-			text,
+			text: source.slice(offset, end),
 			start: { offset, line, column: 1 },
 			end: { offset: end, line, column: end - offset + 1 },
 			next: { offset: next, line: line + 1, column: 1 },
@@ -70,77 +70,128 @@ function property(line: Line): HeaderProperty | null {
 	};
 }
 
+const BEGIN = /^Begin(?:Property)?(?:\s+(\S+))?(?:\s+(\S+))?\s*$/i;
+const END = /^End(?:Property)?$/i;
+
 /**
  * Reads the `VERSION` line and `BEGIN ... END` block that exported `.cls` and `.frm` files (and
- * some module streams) start with. Without a `VERSION` line there is no header.
+ * some module streams) start with. Without a `VERSION` line there is no header. Blocks nest (form
+ * controls) up to `maxNestingDepth`; deeper blocks are reported and left out of the tree.
  */
-export function parseHeader(source: string, diagnostics: DiagnosticBag): HeaderResult {
-	const start: SourcePosition = { offset: 0, line: 1, column: 1 };
-	const iterator = lines(source);
-	let current = iterator.next();
-	while (!current.done && current.value.text.trim() === '') current = iterator.next();
-	if (current.done) return { header: null, end: start };
-	const versionLine = current.value;
-	const version = /^\s*VERSION\s+(\S+)(\s+CLASS)?\s*$/i.exec(versionLine.text);
-	if (!version) return { header: null, end: start };
-	const properties: HeaderProperty[] = [];
-	const stack: MutableBlock[] = [];
-	let root: MutableBlock | null = null;
-	let end = versionLine.next;
-	let lastEnd = versionLine.end;
-	for (current = iterator.next(); !current.done; current = iterator.next()) {
-		const line = current.value;
+export class HeaderReader {
+	readonly #stack: MutableBlock[] = [];
+	readonly #properties: HeaderProperty[] = [];
+	#root: MutableBlock | null = null;
+	/** How many `Begin` lines past the depth limit are open. */
+	#skippedDepth = 0;
+
+	constructor(
+		private readonly source: string,
+		private readonly diagnostics: DiagnosticBag,
+		private readonly limits: VbaLangLimits,
+	) {}
+
+	read(): HeaderResult {
+		const start: SourcePosition = { offset: 0, line: 1, column: 1 };
+		const iterator = lines(this.source);
+		let current = iterator.next();
+		while (!current.done && current.value.text.trim() === '') current = iterator.next();
+		if (current.done) return { header: null, end: start };
+		const versionLine = current.value;
+		const version = /^\s*VERSION\s+(\S+)(\s+CLASS)?\s*$/i.exec(versionLine.text);
+		if (!version) return { header: null, end: start };
+		let end = versionLine.next;
+		let lastEnd = versionLine.end;
+		for (current = iterator.next(); !current.done; current = iterator.next()) {
+			const line = current.value;
+			if (!this.#line(line)) break;
+			end = line.next;
+			lastEnd = line.end;
+			if (this.#root && this.#stack.length === 0 && this.#skippedDepth === 0) break;
+		}
+		if (this.#stack.length > 0)
+			this.diagnostics.add('invalid-header', 'Expected: End', {
+				start: versionLine.start,
+				end: lastEnd,
+			});
+		const header: ModuleHeader = {
+			kind: 'ModuleHeader',
+			span: { start: versionLine.start, end: lastEnd },
+			version: version[1] ?? '',
+			isClass: version[2] !== undefined,
+			properties: this.#properties,
+			block: this.#root as HeaderBlock | null,
+		};
+		return { header, end: end.offset <= this.source.length ? end : lastEnd };
+	}
+
+	/** Takes one header line; false when the line is not part of the header. */
+	#line(line: Line): boolean {
 		const text = line.text.trim();
-		const begin = /^Begin(?:Property)?(?:\s+(\S+))?(?:\s+(\S+))?\s*$/i.exec(text);
-		if (begin) {
-			const isProperty = /^BeginProperty/i.test(text);
-			const block: MutableBlock = {
-				kind: 'HeaderBlock',
-				span: { start: line.start, end: line.end },
-				type: isProperty ? 'Property' : (begin[1] ?? null),
-				name: isProperty ? (begin[1] ?? null) : (begin[2] ?? null),
-				properties: [],
-				children: [],
-			};
-			const parent = stack.at(-1);
-			if (parent) parent.children.push(block);
-			else if (!root) root = block;
-			else break;
-			stack.push(block);
-		} else if (/^End(?:Property)?$/i.test(text) && stack.length > 0) {
-			const block = stack.pop();
-			if (block) block.span.end = line.end;
-		} else if (stack.length > 0) {
+		const begin = BEGIN.exec(text);
+		const top = this.#stack.at(-1);
+		if (begin) return this.#begin(line, begin, /^BeginProperty/i.test(text));
+		if (END.test(text) && this.#skippedDepth > 0) {
+			this.#skippedDepth--;
+			return true;
+		}
+		if (END.test(text) && top) {
+			top.span.end = line.end;
+			this.#stack.pop();
+			return true;
+		}
+		if (this.#skippedDepth > 0) return true;
+		if (top) {
 			const parsed = property(line);
-			const top = stack.at(-1);
-			if (parsed && top) top.properties.push(parsed);
-			else if (text !== '' && top)
-				diagnostics.add(
+			if (parsed) top.properties.push(parsed);
+			else if (text !== '')
+				this.diagnostics.add(
 					'invalid-header',
 					'Invalid line in the module header',
 					{ start: line.start, end: line.end },
 					'warning',
 				);
-		} else if (root || /^Attribute\s/i.test(text)) {
-			break;
-		} else if (text !== '') {
-			const parsed = property(line);
-			if (!parsed) break;
-			properties.push(parsed);
+			return true;
 		}
-		end = line.next;
-		lastEnd = line.end;
-		if (root && stack.length === 0) break;
+		if (this.#root || /^Attribute\s/i.test(text)) return false;
+		if (text === '') return true;
+		const parsed = property(line);
+		if (parsed) this.#properties.push(parsed);
+		return parsed !== null;
 	}
-	if (stack.length > 0)
-		diagnostics.add('invalid-header', 'Expected: End', { start: versionLine.start, end: lastEnd });
-	const header: ModuleHeader = {
-		kind: 'ModuleHeader',
-		span: { start: versionLine.start, end: lastEnd },
-		version: version[1] ?? '',
-		isClass: version[2] !== undefined,
-		properties,
-		block: root as HeaderBlock | null,
-	};
-	return { header, end: end.offset <= source.length ? end : lastEnd };
+
+	#begin(line: Line, match: RegExpExecArray, isProperty: boolean): boolean {
+		if (this.#skippedDepth > 0 || this.#stack.length >= this.limits.maxNestingDepth) {
+			if (this.#skippedDepth === 0)
+				this.diagnostics.add('too-complex', 'Header blocks nested too deeply', {
+					start: line.start,
+					end: line.end,
+				});
+			this.#skippedDepth++;
+			return true;
+		}
+		const block: MutableBlock = {
+			kind: 'HeaderBlock',
+			span: { start: line.start, end: line.end },
+			type: isProperty ? 'Property' : (match[1] ?? null),
+			name: isProperty ? (match[1] ?? null) : (match[2] ?? null),
+			properties: [],
+			children: [],
+		};
+		const parent = this.#stack.at(-1);
+		if (parent) parent.children.push(block);
+		else if (!this.#root) this.#root = block;
+		else return false;
+		this.#stack.push(block);
+		return true;
+	}
+}
+
+/** Reads a module header; see {@link HeaderReader}. */
+export function parseHeader(
+	source: string,
+	diagnostics: DiagnosticBag,
+	limits: VbaLangLimits,
+): HeaderResult {
+	return new HeaderReader(source, diagnostics, limits).read();
 }

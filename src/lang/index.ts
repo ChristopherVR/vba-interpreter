@@ -5,11 +5,26 @@ export type * from './ast/expressions';
 export type * from './ast/module';
 export type * from './ast/statements';
 export type { SourcePosition, Span } from './span';
-export type { DateParts, NumberLiteralType, Punctuator, Token, Trivia, TypeSuffix } from './tokens';
+export type {
+	DateParts,
+	ExactDecimal,
+	NumberLiteralType,
+	Punctuator,
+	Token,
+	Trivia,
+	TypeSuffix,
+} from './tokens';
 export type { BuiltinTypeName } from './keywords';
 export type { VbaDiagnostic, VbaDiagnosticCode } from './diagnostics';
 export { DEFAULT_VBA_LANG_LIMITS, VbaLangLimitError, type VbaLangLimits } from './limits';
 export { DEFAULT_CONDITIONAL_CONSTANTS } from './constants';
+export {
+	DEFAULT_DATE_ORDER,
+	DEFAULT_TWO_DIGIT_YEAR_MAX,
+	type DateFieldOrder,
+	type DateLiteralOptions,
+	type LexicalOptions,
+} from './options';
 export {
 	parseExpression,
 	parseModule,
@@ -31,6 +46,6 @@ export {
 	type MacroHost,
 	type ParameterInfo,
 	type ProcedureInfo,
-} from './macros';
-export { dateSerial } from './lexer/date-literal';
+} from './macros/procedures';
+export { dateSerial } from './lexer/calendar';
 export { forEachChild } from './walk';

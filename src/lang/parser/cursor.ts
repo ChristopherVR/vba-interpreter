@@ -1,4 +1,3 @@
-import type { Statement } from '../ast/statements';
 import type { DiagnosticBag, VbaDiagnosticCode } from '../diagnostics';
 import type { VbaLangLimits } from '../limits';
 import { type SourcePosition, type Span, emptySpanAt } from '../span';
@@ -15,18 +14,34 @@ export class NestingLimit extends Error {
 	}
 }
 
-/** A cursor over the token stream, with the diagnostic bag and the nesting state of the parse. */
-export class ParserState {
-	index = 0;
+/** A saved cursor position, to try a reading and go back. */
+export interface CursorMark {
+	readonly index: number;
+	readonly pending: WordToken | null;
+	readonly last: Token | null;
+	readonly consumed: number;
+	readonly diagnostics: number;
+}
+
+/**
+ * A cursor over the token stream, with the diagnostic bag and the nesting state of one parse.
+ * The token list is never changed: the shared `Next` of `Next j, i` is held as a pending token
+ * that is read once before the current one.
+ */
+export class TokenCursor {
+	#index = 0;
+	#pending: WordToken | null = null;
+	#last: Token | null = null;
+	#consumed = 0;
+	#stalls = 0;
+	/** The current nesting depth (see {@link VbaLangLimits.maxNestingDepth}). */
 	depth = 0;
 	/** How many single-line `If` statements enclose the current position (`Else` ends a list). */
 	singleLineIf = 0;
 	readonly blocks: BlockKind[] = [];
-	/** Set by the module parser so block parsing can recurse into statements without a cycle. */
-	parseStatement: (p: ParserState) => Statement | null = () => null;
 
 	constructor(
-		readonly tokens: Token[],
+		private readonly tokens: readonly Token[],
 		readonly diagnostics: DiagnosticBag,
 		readonly limits: VbaLangLimits,
 	) {}
@@ -35,21 +50,64 @@ export class ParserState {
 		return this.peek(0);
 	}
 
-	peek(ahead = 1): Token {
-		const { tokens } = this;
-		return tokens[Math.min(this.index + ahead, tokens.length - 1)] as Token;
+	/** The token `ahead` places on (0 is the current token); the last token is `eof`. */
+	peek(ahead: number): Token {
+		let offset = ahead;
+		if (this.#pending) {
+			if (offset === 0) return this.#pending;
+			offset--;
+		}
+		return this.tokens[Math.min(this.#index + offset, this.tokens.length - 1)] as Token;
 	}
 
+	/** How many tokens have been consumed: it only grows, so loops can check their progress. */
+	get consumed(): number {
+		return this.#consumed;
+	}
+
+	/** How many times a parse loop made no progress and the cursor had to skip a token. */
+	get stalls(): number {
+		return this.#stalls;
+	}
+
+	/** Consumes the current token. The end of the tokens is never consumed. */
 	advance(): Token {
 		const token = this.token;
-		if (token.kind !== 'eof') this.index++;
+		if (this.#pending) this.#pending = null;
+		else if (token.kind === 'eof') return token;
+		else this.#index++;
+		this.#consumed++;
+		this.#last = token;
 		return token;
+	}
+
+	/** Makes `token` the next token read, before the current one; the token list is unchanged. */
+	readNext(token: WordToken): void {
+		this.#pending = token;
+	}
+
+	mark(): CursorMark {
+		return {
+			index: this.#index,
+			pending: this.#pending,
+			last: this.#last,
+			consumed: this.#consumed,
+			diagnostics: this.diagnostics.items.length,
+		};
+	}
+
+	/** Goes back to `mark`, dropping the diagnostics reported since. */
+	reset(mark: CursorMark): void {
+		this.#index = mark.index;
+		this.#pending = mark.pending;
+		this.#last = mark.last;
+		this.#consumed = mark.consumed;
+		this.diagnostics.items.length = mark.diagnostics;
 	}
 
 	/** The end of the last consumed token, or the start of the current one at the beginning. */
 	get previousEnd(): SourcePosition {
-		const previous = this.tokens[this.index - 1];
-		return previous ? previous.span.end : this.token.span.start;
+		return this.#last ? this.#last.span.end : this.token.span.start;
 	}
 
 	/** The span from `start` to the end of the last consumed token. */
@@ -73,8 +131,7 @@ export class ParserState {
 	}
 
 	eatWord(lower: string): WordToken | null {
-		if (!this.isWord(lower)) return null;
-		return this.advance() as WordToken;
+		return this.isWord(lower) ? (this.advance() as WordToken) : null;
 	}
 
 	eatPunct(value: Punctuator): boolean {
@@ -116,10 +173,20 @@ export class ParserState {
 	/** The end of a statement: line end, `:`, `Else` inside a single-line `If`, or a shared `Next`. */
 	atStatementEnd(): boolean {
 		const token = this.token;
-		if (token.kind === 'newline' || token.kind === 'eof') return true;
+		if (this.atLineEnd() || token === this.#pending) return true;
 		if (token.kind === 'punct' && token.value === ':') return true;
-		if (token.kind === 'word' && token.synthetic) return true;
 		return this.singleLineIf > 0 && this.isWord('else');
+	}
+
+	/**
+	 * Whether the last consumed token was a line break or `:`: a block statement that ran into an
+	 * enclosing terminator (`If` without `End If` before `Next`) already crossed its statement end.
+	 */
+	afterSeparator(): boolean {
+		const last = this.#last;
+		return (
+			last !== null && (last.kind === 'newline' || (last.kind === 'punct' && last.value === ':'))
+		);
 	}
 
 	/** Skips to the end of the current statement, leaving the separator in place. */
@@ -127,13 +194,19 @@ export class ParserState {
 		while (!this.atStatementEnd()) this.advance();
 	}
 
+	/**
+	 * Skips a statement that cannot be parsed: consumes the current token (unless it ends the
+	 * line), then the rest of the statement. Every recovery uses it, so a loop that recovers
+	 * always moves on.
+	 */
+	skipStatement(): void {
+		if (!this.atLineEnd()) this.advance();
+		this.skipToStatementEnd();
+	}
+
 	/** Skips line breaks and `:` separators. */
 	skipSeparators(): void {
-		for (;;) {
-			const token = this.token;
-			if (token.kind === 'newline' || (token.kind === 'punct' && token.value === ':')) this.index++;
-			else return;
-		}
+		while (this.token.kind === 'newline' || this.isPunct(':')) this.advance();
 	}
 
 	/** Enters one level of nesting, throwing {@link NestingLimit} past the limit. */
@@ -146,5 +219,49 @@ export class ParserState {
 
 	leave(): void {
 		this.depth--;
+	}
+
+	/** Runs `parse` one nesting level deeper. */
+	nested<T>(parse: () => T): T {
+		this.enter();
+		try {
+			return parse();
+		} finally {
+			this.leave();
+		}
+	}
+
+	/** A progress guard for one parse loop. */
+	loop(): ParseLoop {
+		return new ParseLoop(this);
+	}
+
+	/**
+	 * Called by a {@link ParseLoop} whose last iteration consumed nothing: reports the token and
+	 * skips it. Returns false at the end of the tokens, where the loop must stop.
+	 */
+	recoverStall(): boolean {
+		this.#stalls++;
+		if (this.token.kind === 'eof') return false;
+		this.error('unexpected', 'Syntax error', this.token.span);
+		this.advance();
+		return true;
+	}
+}
+
+/**
+ * Guarantees that a parse loop moves: each iteration must consume a token. Every parser loop
+ * checks `continues()` at its head; a stalled loop skips one token (reported) instead of spinning,
+ * so no input can hang the parser, and `TokenCursor.stalls` lets the tests prove it never has to.
+ */
+export class ParseLoop {
+	#last = -1;
+
+	constructor(private readonly cursor: TokenCursor) {}
+
+	continues(): boolean {
+		if (this.cursor.consumed === this.#last && !this.cursor.recoverStall()) return false;
+		this.#last = this.cursor.consumed;
+		return true;
 	}
 }
