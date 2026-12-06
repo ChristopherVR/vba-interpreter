@@ -19,7 +19,7 @@ import type { RunContext } from '../run-context';
 import { ClassInstance, type Access } from './class-instance';
 import { InterfaceView } from './interface-view';
 import { escape } from './lifetime';
-import { isCountingStore } from '../../runtime/index';
+import { isCountingStore, letMember } from '../../runtime/index';
 import { ElementRef } from '../storage';
 
 /** The object a value holds: error 91 for Nothing, 424 for a value that is not an object. */
@@ -60,7 +60,12 @@ export function member(
 		case 'call':
 			return o.call(name, list, named);
 		case 'let':
-			return letMember(o, name, list, value as Value, run);
+			// A read-only member's result takes the value through its default member (`ActiveCell = 5`).
+			return done(
+				letMember(o, name, list, value as Value, (t, v) =>
+					andThen(member(t, '', 'let', [], undefined, run, v), () => undefined),
+				),
+			);
 		case 'set':
 			escape(value as Value);
 			return done(o.set(name, list, value as VObj));
@@ -124,32 +129,4 @@ export function indexValue(
 	}
 	if (value.vt === 9) return member(objectOf(value), '', access, refs, undefined, f.run, newValue);
 	throw new VbaRuntimeError(13);
-}
-
-/**
- * `obj.Prop(args) = v` on a host object. A read-only property that returns an object takes the
- * value through that object's default member, as VBA does for `Range("A1") = 5` or
- * `ActiveCell = 5` (Excel's Range property has no Let; its result's `Value` is set).
- */
-function letMember(
-	o: VbaObject,
-	name: string,
-	args: readonly Value[],
-	value: Value,
-	run: RunContext,
-): MaybeValue {
-	const throughResult = (e: unknown): MaybeValue => {
-		if (!(e instanceof VbaRuntimeError) || e.number !== 383) throw e;
-		return andThen(o.get(name, args), (target) => {
-			if (target.vt !== 9 || target.v === null) throw e;
-			return member(target.v, '', 'let', [], undefined, run, value);
-		});
-	};
-	let r: MaybePromise<void>;
-	try {
-		r = o.let(name, args, value);
-	} catch (e) {
-		return throughResult(e);
-	}
-	return r instanceof Promise ? r.then(() => EMPTY_RESULT, throughResult) : EMPTY_RESULT;
 }

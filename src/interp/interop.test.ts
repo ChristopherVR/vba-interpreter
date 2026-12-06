@@ -15,6 +15,9 @@ import {
 } from '../runtime/index';
 import { createInterpreter } from './program';
 
+/** The host object of the document module that holds the WithEvents variables. */
+const SHEET = hostClass<null>({ name: 'Worksheet', members: {} })(null);
+
 const mod = (name: string, kind: VbaSourceModule['kind'], source: string): VbaSourceModule => ({
 	name,
 	kind,
@@ -64,11 +67,12 @@ describe('interop', () => {
 		const p = createInterpreter({
 			modules: [
 				mod(
-					'Module1',
-					'standard',
+					'Sheet1',
+					'document',
 					'Private WithEvents btn As Button\nSub Hook()\n  Set btn = TheButton\nEnd Sub\nPrivate Sub btn_Click(ByVal times As Long, Cancel As Boolean)\n  Debug.Print btn.Caption; times\n  Cancel = True\nEnd Sub\n',
 				),
 			],
+			documentObjects: { Sheet1: SHEET },
 			globals: { TheButton: source },
 			session: { debug: { print: (l) => printed.push(l) } },
 		});

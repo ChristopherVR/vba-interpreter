@@ -83,7 +83,7 @@ export function bindingValue(
 			return () => v;
 		}
 		case 'hostGlobal': {
-			const o = services.host.globals[b.name.toLowerCase()];
+			const o = services.host.globals.get(b.name.toLowerCase());
 			if (!o) return fail(424);
 			const v = vObj(o);
 			return () => v;

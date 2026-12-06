@@ -1,29 +1,35 @@
-// `TypeOf x Is T` ([MS-VBAL] 5.6.9.9): a class of the project matches its instances and the
-// classes that implement it; any other name matches a host object's `TypeName`.
+// `TypeOf x Is T` ([MS-VBAL] 5.6.9.9) through the runtime's `typeIs`: a class of the project
+// matches its instances and the classes that implement it; any other name matches a host object's
+// `TypeName`. A name qualified by another project never matches a class of this one.
 import type { TypeRef } from '../../lang/index';
-import { VbaRuntimeError, type Value } from '../../runtime/index';
+import { typeIs, type ClassFacts, type Value, type VbaObject } from '../../runtime/index';
 import type { CompileContext } from '../compile/context';
 import { ClassInstance } from './class-instance';
 import { InterfaceView } from './interface-view';
 
+const FACTS = new WeakMap<object, ClassFacts>();
+
+/** The class facts of an interpreter object (an instance, or one seen through an interface). */
+function classOf(o: VbaObject): ClassFacts | null {
+	const instance = o instanceof ClassInstance ? o : o instanceof InterfaceView ? o.instance : null;
+	if (!instance) return null;
+	const m = instance.module;
+	let facts = FACTS.get(m);
+	if (!facts) {
+		facts = { name: m.name, implements: m.implements.map((i) => i.name) };
+		FACTS.set(m, facts);
+	}
+	return facts;
+}
+
 export function typeOfTest(ctx: CompileContext, type: TypeRef): (v: Value) => boolean {
-	const last = (type.parts.at(-1)?.name ?? type.name).toLowerCase();
+	const name = type.parts.at(-1)?.name ?? type.name;
 	const qualified = type.parts.length > 1 ? (type.parts[0]?.name ?? '').toLowerCase() : null;
-	const project =
-		qualified === null || qualified === ctx.services.session.projectName.toLowerCase();
-	const m = project ? ctx.program.module(type.parts.at(-1)?.name ?? type.name) : undefined;
-	const cls = m && m.kind === 'class' ? m : undefined;
-	return (v) => {
-		if (v.vt !== 9) throw new VbaRuntimeError(424);
-		const o = v.v;
-		if (o === null) throw new VbaRuntimeError(91);
-		if (last === 'object') return true;
-		const instance =
-			o instanceof ClassInstance ? o : o instanceof InterfaceView ? o.instance : null;
-		if (instance)
-			return (
-				cls !== undefined && (instance.module === cls || instance.module.implements.includes(cls))
-			);
-		return o.typeName().toLowerCase() === last;
-	};
+	const foreign =
+		qualified !== null && qualified !== ctx.services.session.projectName.toLowerCase();
+	// `OtherLib.Class1` never names a class of this project: compare host objects only.
+	const facts = foreign
+		? (o: VbaObject) => (classOf(o) ? { name: '', implements: [] } : null)
+		: classOf;
+	return (v) => typeIs(v, name, facts);
 }

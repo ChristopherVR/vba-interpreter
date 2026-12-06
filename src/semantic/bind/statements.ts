@@ -29,6 +29,13 @@ const FILE_FIELDS = [
 	'width',
 ];
 
+/** Binds a loop body with the loop on the stack Exit For and Exit Do check. */
+function loop(b: StatementBinder, kind: 'For' | 'Do', body: readonly Statement[]): void {
+	b.expr.ctx.loopStack.push(kind);
+	b.block(body);
+	b.expr.ctx.loopStack.pop();
+}
+
 const HANDLERS: Table = {
 	Label: () => undefined,
 	AttributeStatement: () => undefined,
@@ -63,17 +70,17 @@ const HANDLERS: Table = {
 		b.expr.value(s.start);
 		b.expr.value(s.end);
 		if (s.step) b.expr.value(s.step);
-		b.block(s.body);
+		loop(b, 'For', s.body);
 	},
 	ForEach: (b, s) => {
 		b.expr.target(s.element, 'Let');
 		b.expr.markWrite(s.element, 'for');
 		b.expr.value(s.collection);
-		b.block(s.body);
+		loop(b, 'For', s.body);
 	},
 	DoLoop: (b, s) => {
 		if (s.condition) b.expr.value(s.condition.expression);
-		b.block(s.body);
+		loop(b, 'Do', s.body);
 	},
 	While: (b, s) => {
 		b.expr.value(s.condition);
@@ -91,7 +98,12 @@ const HANDLERS: Table = {
 	},
 	Exit: (b, s) => {
 		const p = b.expr.ctx.procedure;
-		if (!p || s.target === 'Do' || s.target === 'For') return;
+		if (s.target === 'Do' || s.target === 'For') {
+			if (!b.expr.ctx.loopStack.includes(s.target))
+				b.expr.ctx.report('exit-not-in-loop', s.span, s.target);
+			return;
+		}
+		if (!p) return;
 		const kind = p.declaration.procedureKind;
 		const fits =
 			s.target === 'Sub'

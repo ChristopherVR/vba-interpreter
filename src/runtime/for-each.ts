@@ -1,0 +1,87 @@
+// The cursor of `For Each element In group` ([MS-VBAL] 5.4.2.4), shared by the executors: an
+// array's elements in storage order (the array is locked against ReDim and Erase, error 10, until
+// the loop ends), or what an object enumerates, synchronously or not.
+import type { VbaArray } from './array';
+import { VbaRuntimeError } from './errors';
+import { enumerateObject, type MaybePromise } from './host';
+import { EMPTY, type Value } from './value';
+
+/** The source of a broken cursor (identity-checked). */
+const BROKEN: Value = { vt: 0 };
+
+export class ForEachCursor {
+	/** The element `next` moved to. */
+	current: Value = EMPTY;
+	/**
+	 * A loop whose start failed (an unallocated array raises 92): when Resume Next continues into
+	 * it, the body runs once without an element, then the loop ends, as in Office.
+	 */
+	broken = false;
+	private array: VbaArray | null = null;
+	private i = 0;
+	private items: Iterator<Value> | AsyncIterator<Value> | null = null;
+	private closed = false;
+
+	/**
+	 * Starts the loop over a value: an array (92 when unallocated), or an object that enumerates
+	 * (438 otherwise). Empty and other non-objects raise 424, anything else 13.
+	 */
+	constructor(source: Value | VbaArray) {
+		if (source === BROKEN) {
+			this.broken = true;
+			return;
+		}
+		const group: Value = 'vt' in source ? source : { vt: 8192, v: source };
+		if (group.vt === 8192) {
+			if (group.v.rank === 0) throw new VbaRuntimeError(92);
+			this.array = group.v;
+			this.array.locked++;
+			return;
+		}
+		if (group.vt !== 9) throw new VbaRuntimeError(group.vt === 0 || group.vt === 1 ? 424 : 13);
+		if (group.v === null) throw new VbaRuntimeError(91);
+		const items = enumerateObject(group.v);
+		this.items =
+			Symbol.asyncIterator in items
+				? (items as AsyncIterable<Value>)[Symbol.asyncIterator]()
+				: (items as Iterable<Value>)[Symbol.iterator]();
+	}
+
+	/** The cursor a failed start leaves for Resume Next: one pass of the body, then the end. */
+	static broken(): ForEachCursor {
+		return new ForEachCursor(BROKEN);
+	}
+
+	/** Moves to the next element: false at the end (the cursor is then closed). */
+	next = (): MaybePromise<boolean> => {
+		if (this.closed) return false;
+		if (this.broken) return this.i++ === 0;
+		const a = this.array;
+		if (a) {
+			if (this.i >= a.data.length) {
+				this.close();
+				return false;
+			}
+			this.current = a.data[this.i++] as Value;
+			return true;
+		}
+		const r = (this.items as Iterator<Value> | AsyncIterator<Value>).next();
+		const step = (res: IteratorResult<Value>): boolean => {
+			if (res.done) {
+				this.close();
+				return false;
+			}
+			this.current = res.value;
+			return true;
+		};
+		return r instanceof Promise ? r.then(step) : step(r);
+	};
+
+	/** Ends the loop early (Exit For, an error, the procedure ends): unlocks, returns the iterator. */
+	close = (): void => {
+		if (this.closed) return;
+		this.closed = true;
+		if (this.array) this.array.locked--;
+		else void this.items?.return?.();
+	};
+}

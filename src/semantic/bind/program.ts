@@ -86,7 +86,7 @@ export function bindProgram(
 			new StatementBinder(new ExpressionBinder(ctx)).block(p.declaration.body);
 		}
 		orderConsts(m, table);
-		connectHandlers(m);
+		connectHandlers(m, sink);
 	}
 	for (const d of sink.items) {
 		if (d.severity !== 'error') continue;
@@ -148,9 +148,15 @@ function orderConsts(m: BoundModule, table: BindingTable): void {
 }
 
 /** Finds the `<variable>_<event>` handlers of the module's `WithEvents` variables. */
-function connectHandlers(m: BoundModule): void {
+function connectHandlers(m: BoundModule, sink: DiagnosticSink): void {
 	for (const v of m.variables) {
 		if (!v.withEvents) continue;
+		if (m.kind === 'standard') {
+			// WithEvents needs an object to receive the events: a class or document module.
+			const span = v.declaration?.span;
+			if (span) sink.add(m.name, 'only-valid-in-object-module', span);
+			continue;
+		}
 		const prefix = `${v.name.toLowerCase()}_`;
 		const events = new Map<string, BoundProcedure>();
 		for (const [key, group] of m.groups)

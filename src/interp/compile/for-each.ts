@@ -1,50 +1,27 @@
-// `For Each element In group` ([MS-VBAL] 5.4.2.4): over an array's elements in storage order, or
-// over what an object enumerates (a Collection, a host collection, a class with a NewEnum member).
+// `For Each element In group` ([MS-VBAL] 5.4.2.4) over the runtime's shared cursor: an array's
+// elements in storage order (locked against ReDim until the loop ends), or what an object
+// enumerates (a Collection, a host collection, a class with a NewEnum member).
 import type { ForEachStatement } from '../../lang/index';
-import { VbaRuntimeError, type Value, type VbaArray } from '../../runtime/index';
+import { ForEachCursor, type Value } from '../../runtime/index';
 import type { MaybePromise } from '../async';
-import type { Frame } from '../frame';
-import { objectOf } from '../objects/members';
+import { closeCursor, type Frame } from '../frame';
 import type { Target } from './builder';
 import type { StatementCompilerLike } from './statement-types';
 import { assignTo } from './stores';
-
-class EachState {
-	i = 0;
-	current: Value = { vt: 0 };
-	/**
-	 * Set for an unallocated array: the loop raised 92, and when Resume Next continues into the
-	 * loop VBA runs the body once without assigning the element, as Excel does.
-	 */
-	broken = false;
-	constructor(
-		readonly array: VbaArray | null,
-		readonly items: Iterator<Value> | AsyncIterator<Value> | null,
-	) {}
-}
-
-function start(v: Value): EachState {
-	if (v.vt === 8192) return new EachState(v.v, null);
-	const items = objectOf(v).enumerate?.();
-	if (!items) throw new VbaRuntimeError(438);
-	const it =
-		Symbol.asyncIterator in items
-			? (items as AsyncIterable<Value>)[Symbol.asyncIterator]()
-			: (items as Iterable<Value>)[Symbol.iterator]();
-	return new EachState(null, it);
-}
 
 export function forEachInit(c: StatementCompilerLike, s: ForEachStatement, id: number): void {
 	const group = c.x.value(s.collection);
 	c.at(s);
 	c.b.emit((f) => {
+		closeCursor(f, id);
 		const v = group(f);
 		const begin = (g: Value) => {
-			const st = start(g);
-			f.loops[id] = st;
-			if (st.array && st.array.rank === 0) {
-				st.broken = true;
-				throw new VbaRuntimeError(92);
+			try {
+				f.loops[id] = new ForEachCursor(g);
+			} catch (e) {
+				// Under Resume Next the body runs once without an element (as in Office).
+				f.loops[id] = ForEachCursor.broken();
+				throw e;
 			}
 			return undefined;
 		};
@@ -58,28 +35,19 @@ export function forEachNext(
 	id: number,
 	exit: Target,
 ): void {
-	const current = (f: Frame) => (f.loops[id] as EachState).current;
+	const current = (f: Frame) => (f.loops[id] as ForEachCursor).current;
 	const asObject = assignTo(c.x, s.element, 'set', current);
 	const asValue = assignTo(c.x, s.element, 'let', current);
-	const store = (f: Frame, st: EachState, v: Value): MaybePromise<number | undefined> => {
-		st.current = v;
-		const r = (v.vt === 9 ? asObject : asValue)(f);
+	const store = (f: Frame, cursor: ForEachCursor): MaybePromise<number | undefined> => {
+		if (cursor.broken) return undefined;
+		const r = (cursor.current.vt === 9 ? asObject : asValue)(f);
 		return r instanceof Promise ? r.then(() => undefined) : undefined;
 	};
 	c.b.emit((f) => {
-		const st = f.loops[id] as EachState | undefined;
-		if (!st || st.broken) {
-			if (!st || st.i > 0) return exit.pc;
-			st.i = 1;
-			return undefined;
-		}
-		if (st.array) {
-			const data = st.array.data;
-			if (st.i >= data.length) return exit.pc;
-			return store(f, st, data[st.i++] as Value);
-		}
-		const r = (st.items as Iterator<Value> | AsyncIterator<Value>).next();
-		const step = (res: IteratorResult<Value>) => (res.done ? exit.pc : store(f, st, res.value));
+		const cursor = f.loops[id] as ForEachCursor | undefined;
+		if (!cursor) return exit.pc;
+		const r = cursor.next();
+		const step = (more: boolean) => (more ? store(f, cursor) : exit.pc);
 		return r instanceof Promise ? r.then(step) : step(r);
 	});
 }

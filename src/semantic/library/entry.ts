@@ -51,6 +51,11 @@ export interface LibraryFunction {
 	readonly async: boolean;
 	/** A statement-like procedure called without a result (Randomize). */
 	readonly statement: boolean;
+	/**
+	 * May return an object (CallByName, Choose, CreateObject, GetObject, IIf, Switch): using the
+	 * result as a value may read its default member.
+	 */
+	readonly mayReturnObject: boolean;
 }
 
 export interface LibraryConstant {
@@ -75,6 +80,7 @@ export interface FunctionOptions {
 	readonly async?: boolean;
 	readonly statement?: boolean;
 	readonly leadingOptional?: boolean;
+	readonly mayReturnObject?: boolean;
 }
 
 /**
@@ -108,6 +114,7 @@ export function fn(
 		leadingOptional: options.leadingOptional ?? false,
 		returns,
 		async: options.async ?? false,
+		mayReturnObject: options.mayReturnObject ?? false,
 		statement: options.statement ?? false,
 	});
 }

@@ -14,6 +14,8 @@ import type { StaticType } from '../types';
 export class BindContext {
 	/** The open `With` blocks, innermost last. */
 	readonly withStack: WithBlock[] = [];
+	/** The loops around the statement being bound (Exit For and Exit Do need theirs). */
+	readonly loopStack: ('For' | 'Do')[] = [];
 
 	constructor(
 		readonly module: BoundModule,

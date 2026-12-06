@@ -19,7 +19,7 @@ import type { RunContext, Terminable } from './run-context';
 
 export interface HostScope {
 	/** `options.globals`, by lower-case name. */
-	readonly globals: Readonly<Record<string, VbaObject>>;
+	readonly globals: ReadonlyMap<string, VbaObject>;
 	readonly globalObject: VbaObject | undefined;
 	/** `options.documentObjects`, by lower-case module name. */
 	readonly documentObjects: ReadonlyMap<string, VbaObject>;

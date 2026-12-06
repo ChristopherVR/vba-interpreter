@@ -11,6 +11,8 @@ export class Target {
 export interface LoopFrame {
 	readonly kind: 'For' | 'Do';
 	readonly exit: Target;
+	/** For Each: the block id of its cursor, closed when an Exit leaves the loop. */
+	readonly cursor?: number;
 }
 
 export class CodeBuilder {
@@ -65,11 +67,16 @@ export class CodeBuilder {
 		return this.nextLoop++;
 	}
 
-	/** The innermost open loop of a kind (`Exit For` also leaves a For Each). */
-	loop(kind: 'For' | 'Do'): LoopFrame | undefined {
+	/**
+	 * The innermost open loop of a kind (`Exit For` also leaves a For Each), with the For Each
+	 * cursors the exit leaves (that loop's own, and those of loops nested inside it).
+	 */
+	loop(kind: 'For' | 'Do'): { loop: LoopFrame; cursors: number[] } | undefined {
+		const cursors: number[] = [];
 		for (let i = this.loops.length - 1; i >= 0; i--) {
 			const l = this.loops[i] as LoopFrame;
-			if (l.kind === kind) return l;
+			if (l.cursor !== undefined) cursors.push(l.cursor);
+			if (l.kind === kind) return { loop: l, cursors };
 		}
 		return undefined;
 	}

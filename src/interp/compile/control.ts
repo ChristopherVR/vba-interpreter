@@ -20,7 +20,7 @@ import {
 	type Value,
 } from '../../runtime/index';
 import type { MaybePromise } from '../async';
-import type { Frame } from '../frame';
+import { closeCursor, type Frame } from '../frame';
 import { release, retain } from '../objects/lifetime';
 import { CodeBuilder, Target } from './builder';
 import { forEachInit, forEachNext } from './for-each';
@@ -132,13 +132,13 @@ export const CONTROL: Pick<
 		forEachInit(c, s, id);
 		c.b.mark(fetch);
 		forEachNext(c, s, id, exit);
-		c.b.loops.push({ kind: 'For', exit });
+		c.b.loops.push({ kind: 'For', exit, cursor: id });
 		c.block(s.body);
 		c.b.loops.pop();
 		c.b.jump(fetch);
 		c.b.mark(exit);
 		c.b.emit((f) => {
-			f.loops[id] = undefined;
+			closeCursor(f, id);
 			return undefined;
 		});
 	},

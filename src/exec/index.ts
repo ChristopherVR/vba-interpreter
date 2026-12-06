@@ -1,6 +1,7 @@
 // The executor contract shared by the interpreter and the VBA-to-JavaScript compiler, with the
 // pieces both use: the limit guard and the mapping of a run's ending to its result.
 export * from './contract';
+export { normalizeDocumentObjects } from './host-scope';
 export { LimitGuard, type CancelSources } from './limit-guard';
 export {
 	VbaCallbackFailure,

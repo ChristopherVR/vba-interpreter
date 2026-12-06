@@ -212,4 +212,47 @@ describe('bindProgram', () => {
 		expect(p.invocation(lens.left)).toMatchObject({ kind: 'library', typedLength: 3 });
 		expect(p.invocation(lens.right)).toMatchObject({ kind: 'library', typedLength: 3 });
 	});
+
+	it('reports Exit For and Exit Do outside their loops, and WithEvents in a standard module', () => {
+		const p = bindProgram([
+			std(
+				'Module1',
+				'Sub A()\r\r\nDim i As Long\r\r\nFor i = 1 To 2\r\r\nExit Do\r\r\nNext\r\r\nDo\r\r\nExit For\r\r\nLoop\r\r\nWhile True\r\r\nExit Do\r\r\nWend\r\r\nDo\r\r\nFor i = 1 To 2\r\r\nExit Do\r\r\nNext\r\r\nLoop\r\r\nEnd Sub\r\r\n',
+			),
+			std('Module2', 'Private WithEvents c As Collection\r\r\n'),
+		]);
+		expect(errors(p)).toEqual([
+			'Exit Do not within Do...Loop',
+			'Exit For not within For...Next',
+			'Exit Do not within Do...Loop',
+			'Only valid in object module',
+		]);
+	});
+
+	it('marks a conversion of a statically typed argument', () => {
+		const p = bindProgram([
+			std(
+				'Module1',
+				'Sub A()\r\r\nDim d As Double, v\r\r\nv = CDate(d)\r\r\nv = CDate(v)\r\r\nv = CDate(3)\r\r\nEnd Sub\r\r\n',
+			),
+		]);
+		const calls = statements(p, 'A')
+			.filter((s) => s.kind === 'Assignment')
+			.map((s) => p.invocation((s as { value: Expression }).value));
+		expect(calls.map((c) => (c?.kind === 'library' ? c.typedArgument === true : null))).toEqual([
+			true,
+			false,
+			true,
+		]);
+	});
+
+	it('flags library functions that may return an object', () => {
+		const p = bindProgram([
+			std('Module1', 'Sub A()\r\r\nDim v\r\r\nv = IIf(True, 1, 2)\r\r\nEnd Sub\r\r\n'),
+		]);
+		const [call] = statements(p, 'A')
+			.filter((s) => s.kind === 'Assignment')
+			.map((s) => p.invocation((s as { value: Expression }).value));
+		expect(call?.kind === 'library' && call.entry.mayReturnObject).toBe(true);
+	});
 });

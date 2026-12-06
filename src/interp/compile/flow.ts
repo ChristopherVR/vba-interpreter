@@ -3,7 +3,7 @@
 import { VbaAbort, VbaRuntimeError, scalar, toLng, type Value } from '../../runtime/index';
 import { nextOf } from '../error-handler';
 import { VbaStop } from '../../exec/index';
-import type { Frame } from '../frame';
+import { closeCursor, type Frame } from '../frame';
 import type { StatementHandlers } from './statement-types';
 
 /**
@@ -71,8 +71,15 @@ export const FLOW: Pick<
 	},
 	Exit: (c, s) => {
 		if (s.target === 'For' || s.target === 'Do') {
-			const loop = c.b.loop(s.target);
-			if (loop) c.b.jump(loop.exit);
+			const found = c.b.loop(s.target);
+			if (!found) return; // The binder reports Exit outside its loop as a compile error.
+			const { loop, cursors } = found;
+			if (cursors.length > 0)
+				c.b.emit((f) => {
+					for (const id of cursors) closeCursor(f, id);
+					return loop.exit.pc;
+				});
+			else c.b.jump(loop.exit);
 			return;
 		}
 		const end = c.b.end;

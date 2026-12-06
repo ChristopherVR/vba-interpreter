@@ -14,6 +14,9 @@ import {
 } from '../runtime/index';
 import { createInterpreter } from './program';
 
+/** The host object of the document module that holds the WithEvents variables. */
+const SHEET = hostClass<null>({ name: 'Worksheet', members: {} })(null);
+
 const mod = (name: string, kind: VbaSourceModule['kind'], source: string): VbaSourceModule => ({
 	name,
 	kind,
@@ -47,11 +50,12 @@ describe('run scheduler', () => {
 		const p = createInterpreter({
 			modules: [
 				mod(
-					'Module1',
-					'standard',
+					'Sheet1',
+					'document',
 					'Private WithEvents btn As Button\nSub Hook()\n  Set btn = TheButton\nEnd Sub\nPrivate Sub btn_Click()\n  Debug.Print "click"\n  Do\n  Loop\nEnd Sub\n',
 				),
 			],
+			documentObjects: { Sheet1: SHEET },
 			globals: { TheButton: source },
 			session: { debug: out.debug },
 			limits: { maxSteps: 5_000 },
@@ -78,11 +82,12 @@ describe('run scheduler', () => {
 		const p = createInterpreter({
 			modules: [
 				mod(
-					'Module1',
-					'standard',
+					'Sheet1',
+					'document',
 					'Private WithEvents btn As Button\nSub Hook()\n  Set btn = TheButton\nEnd Sub\nSub Main()\n  Debug.Print "before"\n  Host.Wait\n  Debug.Print "after"\nEnd Sub\nPrivate Sub btn_Click()\n  Debug.Print "click"\nEnd Sub\n',
 				),
 			],
+			documentObjects: { Sheet1: SHEET },
 			globals: { TheButton: source, Host: host },
 			session: { debug: out.debug },
 		});
@@ -115,11 +120,12 @@ describe('run scheduler', () => {
 		const p = createInterpreter({
 			modules: [
 				mod(
-					'Module1',
-					'standard',
+					'Sheet1',
+					'document',
 					'Private WithEvents btn As Button\nSub Main()\n  Set btn = TheButton\n  Debug.Print "before"\n  Host.Poke\n  Debug.Print "after"\nEnd Sub\nPrivate Sub btn_Click()\n  Debug.Print "click"\nEnd Sub\n',
 				),
 			],
+			documentObjects: { Sheet1: SHEET },
 			globals: { TheButton: source, Host: host },
 			session: { debug: out.debug },
 		});
@@ -132,11 +138,12 @@ describe('run scheduler', () => {
 		const p = createInterpreter({
 			modules: [
 				mod(
-					'Module1',
-					'standard',
+					'Sheet1',
+					'document',
 					'Private WithEvents btn As Button\nSub Hook()\n  Set btn = TheButton\nEnd Sub\nSub Quit()\n  End\nEnd Sub\nPrivate Sub btn_Click()\nEnd Sub\n',
 				),
 			],
+			documentObjects: { Sheet1: SHEET },
 			globals: { TheButton: source },
 		});
 		await p.run('Hook');

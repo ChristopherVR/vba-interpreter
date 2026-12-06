@@ -19,7 +19,9 @@ export type SemanticDiagnosticCode =
 	| 'invalid-qualifier'
 	| 'constant-expression-required'
 	| 'declare-not-supported'
-	| 'exit-not-allowed';
+	| 'exit-not-allowed'
+	| 'exit-not-in-loop'
+	| 'only-valid-in-object-module';
 
 /** The message VBA's editor shows for each code. */
 export const SEMANTIC_MESSAGES: Readonly<Record<SemanticDiagnosticCode, string>> = {
@@ -40,6 +42,8 @@ export const SEMANTIC_MESSAGES: Readonly<Record<SemanticDiagnosticCode, string>>
 	'constant-expression-required': 'Constant expression required',
 	'declare-not-supported': 'Declare statements are not supported in this environment',
 	'exit-not-allowed': 'Exit {target} not allowed in {others}',
+	'exit-not-in-loop': 'Exit {target} not within {loop}',
+	'only-valid-in-object-module': 'Only valid in object module',
 };
 
 /** The runtime error an executor raises if it reaches code with this compile error. */
@@ -89,6 +93,10 @@ const EXIT_OTHERS: Readonly<Record<string, string>> = {
 /** The editor's message: the code's text, with its detail appended or filled in. */
 function messageOf(code: SemanticDiagnosticCode, detail: string | undefined): string {
 	const text = SEMANTIC_MESSAGES[code];
+	if (code === 'exit-not-in-loop' && detail)
+		return text
+			.replace('{target}', detail)
+			.replace('{loop}', detail === 'Do' ? 'Do...Loop' : 'For...Next');
 	if (code === 'exit-not-allowed' && detail)
 		return text
 			.replace('{target}', detail)

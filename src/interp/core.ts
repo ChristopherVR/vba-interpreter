@@ -32,7 +32,7 @@ import type {
 import { andThen, type MaybePromise, type MaybeValue } from './async';
 import type { CompiledProcedure } from './compile/types';
 import { collectGarbage, execute } from './executor';
-import { Frame } from './frame';
+import { Frame, closeCursors } from './frame';
 import { LibraryDispatch } from './library';
 import { LimitGuard, type CancelSources } from '../exec/limit-guard';
 import { ModuleRuntime } from './module-runtime';
@@ -224,6 +224,7 @@ export class InterpreterCore implements Services {
 				else if (v.vt === 8192 && cell instanceof ArrayCell) v.v.releaseAll();
 			}
 			for (const v of f.with) if (v) release(v);
+			closeCursors(f);
 			unhold();
 			instance?.release();
 			run.guard.leave();

@@ -10,6 +10,7 @@ import type {
 	VbaRunResult,
 } from '../exec/contract';
 import { DEFAULT_EXEC_LIMITS } from '../exec/contract';
+import { normalizeDocumentObjects } from '../exec/host-scope';
 import { compileFailure, notRun } from '../exec/outcome';
 import { listProcedures } from '../lang/index';
 import { createSession, type Ref, type Value } from '../runtime/index';
@@ -21,9 +22,6 @@ import type { RunScheduler } from './scheduler';
 import { TempCell } from './storage';
 
 const DEFAULT_YIELD_MILLIS = 100;
-
-const lowerKeys = <T>(o: Readonly<Record<string, T>> | undefined): Record<string, T> =>
-	Object.fromEntries(Object.entries(o ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
 
 class Interpreter implements VbaProgram {
 	readonly diagnostics: readonly VbaProgramDiagnostic[];
@@ -58,9 +56,9 @@ class Interpreter implements VbaProgram {
 			this.bound,
 			session,
 			{
-				globals: lowerKeys(options.globals),
+				globals: normalizeDocumentObjects(options.globals),
 				globalObject: options.globalObject,
-				documentObjects: new Map(Object.entries(lowerKeys(options.documentObjects))),
+				documentObjects: normalizeDocumentObjects(options.documentObjects),
 			},
 			limits,
 			{

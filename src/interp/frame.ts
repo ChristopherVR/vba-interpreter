@@ -1,6 +1,12 @@
 // One activation of a procedure: its storage, `Me`, With subjects, loop state, GoSub returns and
 // error handler. Compiled closures read and write through it.
-import type { Ref, Value, VbaObject, VbaSession } from '../runtime/index';
+import {
+	ForEachCursor,
+	type Ref,
+	type Value,
+	type VbaObject,
+	type VbaSession,
+} from '../runtime/index';
 import type { CompiledProcedure } from './compile/types';
 import { ErrorHandlerState } from './error-handler';
 import type { ClassInstance } from './objects/class-instance';
@@ -43,4 +49,16 @@ export class Frame {
 	get session(): VbaSession {
 		return this.run.session;
 	}
+}
+
+/** Ends the For Each loop of block `id`, if one is open (unlocks its array). */
+export function closeCursor(f: Frame, id: number): void {
+	const c = f.loops[id];
+	if (c instanceof ForEachCursor) c.close();
+	f.loops[id] = undefined;
+}
+
+/** Ends every open For Each loop of a frame (the procedure is left). */
+export function closeCursors(f: Frame): void {
+	for (const c of f.loops) if (c instanceof ForEachCursor) c.close();
 }

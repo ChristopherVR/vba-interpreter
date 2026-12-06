@@ -3,7 +3,6 @@
 // session is the environment every runtime operation reads (locale, limits, clock).
 import type { BinaryOperator, UnaryOperator } from '../lang/index';
 import {
-	VbaRuntimeError,
 	add,
 	and,
 	cat,
@@ -30,6 +29,7 @@ import {
 	type CompareMode,
 	type Value,
 	type VbaSession,
+	resolveDefaultMaybe,
 } from '../runtime/index';
 import type { MaybeValue } from './async';
 
@@ -106,15 +106,5 @@ export function unaryOperator(op: UnaryOperator, strict: boolean): UnaryFn {
 	}
 }
 
-/**
- * The simple data value of a value: an object's default member, followed until it is not an
- * object ([MS-VBAL] 5.6.2.2). Synchronous unless the host answers with a Promise.
- */
-export function scalarOf(v: Value, depth = 0): MaybeValue {
-	if (v.vt !== 9) return v;
-	if (v.v === null) throw new VbaRuntimeError(91);
-	if (depth > 16) throw new VbaRuntimeError(443);
-	const r = v.v.get('', []);
-	if (r instanceof Promise) return r.then((x) => scalarOf(x, depth + 1));
-	return r.vt === 9 ? scalarOf(r, depth + 1) : r;
-}
+/** The simple data value (an object's default member), synchronous unless a host answers later. */
+export const scalarOf = (v: Value): MaybeValue => (v.vt === 9 ? resolveDefaultMaybe(v) : v);

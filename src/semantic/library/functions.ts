@@ -154,21 +154,30 @@ const INFORMATION: LibraryFunction[] = [
 ];
 
 const INTERACTION: LibraryFunction[] = [
-	fn('Choose', 'choose', 'list', 'Index Choice...'),
-	fn('Switch', 'switchOf', 'list', 'VarExpr...'),
-	fn('IIf', 'iif', 'env', 'Expression TruePart FalsePart'),
+	fn('Choose', 'choose', 'list', 'Index Choice...', { mayReturnObject: true }),
+	fn('Switch', 'switchOf', 'list', 'VarExpr...', { mayReturnObject: true }),
+	fn('IIf', 'iif', 'env', 'Expression TruePart FalsePart', { mayReturnObject: true }),
 	fn('Partition', 'partition', 'env', 'Number Start Stop Interval'),
 	...twin('Environ', 'environ', 'environ', 'session', 'Expression'),
 	fn('MsgBox', 'msgBox', 'session', 'Prompt Buttons Title', { required: 1, async: true }),
 	fn('InputBox', 'inputBox', 'session', 'Prompt Title Default', { required: 1, async: true }),
 	fn('DoEvents', 'doEvents', 'pure', '', { async: true, returns: 'Integer' }),
-	fn('CallByName', 'callByName', 'list', 'Object ProcName CallType Args...', { async: true }),
+	fn('CallByName', 'callByName', 'list', 'Object ProcName CallType Args...', {
+		async: true,
+		mayReturnObject: true,
+	}),
 	fn('Command', 'command', 'pure', ''),
 	fn('Shell', 'shell', 'pure', 'PathName WindowStyle', { required: 1 }),
 	fn('SendKeys', 'sendKeys', 'pure', 'String Wait', { required: 1, statement: true }),
 	fn('AppActivate', 'appActivate', 'pure', 'Title Wait', { required: 1, statement: true }),
-	fn('CreateObject', 'createObject', 'env', 'Class ServerName', { required: 1 }),
-	fn('GetObject', 'getObject', 'pure', 'PathName Class', { required: 0 }),
+	fn('CreateObject', 'createObject', 'env', 'Class ServerName', {
+		required: 1,
+		mayReturnObject: true,
+	}),
+	fn('GetObject', 'getObject', 'pure', 'PathName Class', {
+		required: 0,
+		mayReturnObject: true,
+	}),
 	fn('GetSetting', 'getSetting', 'pure', 'AppName Section Key Default', { required: 3 }),
 	fn('SaveSetting', 'saveSetting', 'pure', 'AppName Section Key Setting', { statement: true }),
 	fn('DeleteSetting', 'deleteSetting', 'pure', 'AppName Section Key', {
