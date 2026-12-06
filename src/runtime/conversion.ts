@@ -7,11 +7,15 @@ import { floatToStr } from './numtext';
 import { DEFAULT_ENV, type VbaEnv } from './env';
 import { EMPTY_STR, NULL, VT, vDbl, vStr, type Value } from './value';
 
-/** A C* function: `convert`, which reads an Error value as its code where Office does. */
+/**
+ * A C* function: `convert`, which reads an Error value as its code where Office does. `typed` is
+ * true when the argument is a literal or has a declared type other than Variant (CDate(3000000)
+ * raises 6 where CDate of a Variant holding 3000000 raises 13).
+ */
 const conv =
 	(vt: number) =>
-	(v: Value, env: VbaEnv = DEFAULT_ENV): Value =>
-		convert(vt, v, env);
+	(v: Value, env: VbaEnv = DEFAULT_ENV, typed = false): Value =>
+		convert(vt, v, env, typed);
 
 export const cBool = conv(VT.Boolean);
 export const cByte = conv(VT.Byte);

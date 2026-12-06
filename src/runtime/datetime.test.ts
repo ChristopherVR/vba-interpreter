@@ -112,6 +112,11 @@ describe('review regressions: injected clock and time zone', () => {
 		expect(isDate(vStr('3/4'), old)).toEqual(vBool(true));
 	});
 
+	it('CDate of a number outside the range raises 13 from a Variant, 6 when typed', () => {
+		expect(code(() => cDate(vDbl(3_000_000)))).toBe(13);
+		expect(code(() => cDate(vDbl(3_000_000), DEFAULT_ENV, true))).toBe(6);
+	});
+
 	it('Now uses the injected UTC offset, not the machine time zone', () => {
 		const instant = new Date(Date.UTC(2024, 0, 1, 23, 30));
 		const tokyo = createSession({ clock: () => instant, utcOffset: fixedUtcOffset(9 * 60) });
