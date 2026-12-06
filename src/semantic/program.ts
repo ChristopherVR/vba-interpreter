@@ -6,6 +6,7 @@ import type { Binding, Invocation, WithBlock } from './bindings';
 import type { BoundDiagnostic } from './diagnostics';
 import type { BoundModule } from './module';
 import type { BoundProcedure, PropertyGroup } from './procedure';
+import { isTypedOperand } from './operands';
 import { VARIANT, type StaticType } from './types';
 
 /** The side tables the binder fills; one per program. */
@@ -49,6 +50,11 @@ export class BoundProgram {
 	/** The static type of an expression (Variant when nothing is known). */
 	typeOf(node: Expression): StaticType {
 		return this.table.types.get(node) ?? VARIANT;
+	}
+
+	/** Whether a comparison operand counts as declared (typed); see `isTypedOperand`. */
+	isTypedOperand(node: Expression): boolean {
+		return isTypedOperand(this, node);
 	}
 
 	/**

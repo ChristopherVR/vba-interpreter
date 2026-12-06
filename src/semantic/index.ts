@@ -4,6 +4,7 @@
 // only on `lang`; the runtime and the executors build on it.
 export { bindProgram, type BindOptions, type SourceModuleInput } from './bind/program';
 export { BoundProgram, BindingTable } from './program';
+export { isTypedOperand, typedLengthVt, type BoundLookup } from './operands';
 export { BoundModule, type ModuleMemberSymbol, type ModuleOptions } from './module';
 export { BoundProcedure, ProcedureFacts, PropertyGroup } from './procedure';
 export type {

@@ -90,6 +90,8 @@ const EXIT_OTHERS: Readonly<Record<string, string>> = {
 function messageOf(code: SemanticDiagnosticCode, detail: string | undefined): string {
 	const text = SEMANTIC_MESSAGES[code];
 	if (code === 'exit-not-allowed' && detail)
-		return text.replace('{target}', detail).replace('{others}', EXIT_OTHERS[detail] ?? 'this procedure');
+		return text
+			.replace('{target}', detail)
+			.replace('{others}', EXIT_OTHERS[detail] ?? 'this procedure');
 	return text + (detail ? `: ${detail}` : '');
 }

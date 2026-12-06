@@ -133,7 +133,16 @@ export type Invocation =
 			readonly indexResult?: boolean;
 	  }
 	| { readonly kind: 'declare'; readonly symbol: DeclareSymbol }
-	| { readonly kind: 'library'; readonly entry: LibraryFunction; readonly site: CallSite }
+	| {
+			readonly kind: 'library';
+			readonly entry: LibraryFunction;
+			readonly site: CallSite;
+			/**
+			 * `Len`/`LenB` of a variable declared with a non-String scalar type: the VT whose size
+			 * in bytes the call returns (`lenOfType` of the runtime) instead of the text's length.
+			 */
+			readonly typedLength?: number;
+	  }
 	| { readonly kind: 'index'; readonly elementType: StaticType }
 	| { readonly kind: 'dynamic' }
 	| { readonly kind: 'member'; readonly name: string };

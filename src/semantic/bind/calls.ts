@@ -1,6 +1,7 @@
 // Calls and indexes ([MS-VBAL] 5.6.13, 5.4.2.2): decides whether `target(args)` is a procedure
 // call, a library call, an array index, a run-time member or a default member, and matches the
 // arguments of compiled procedures and library functions to their parameters.
+import { typedLengthVt } from '../operands';
 import type { Argument, Expression, Statement } from '../../lang/index';
 import type { ArgumentPassing, Binding, BoundArgument, CallSite, Invocation } from '../bindings';
 import type { LibraryFunction } from '../library/index';
@@ -40,9 +41,17 @@ export function bindInvocation(
 	}
 	if (invocation.kind === 'call' || invocation.kind === 'library') {
 		bindSite(binder, invocation.site, args);
-		return invocation.kind === 'call'
-			? (invocation.group.reader?.returnType ?? VARIANT)
-			: invocation.entry.returns;
+		if (invocation.kind === 'call') return invocation.group.reader?.returnType ?? VARIANT;
+		const sized = typedLengthVt(
+			{
+				binding: (e) => ctx.table.bindings.get(e),
+				typeOf: (e) => ctx.table.types.get(e) ?? VARIANT,
+			},
+			invocation.entry.name,
+			invocation.site.params[0]?.expression ?? undefined,
+		);
+		if (sized !== null) ctx.invoke(node, { ...invocation, typedLength: sized });
+		return invocation.entry.returns;
 	}
 	for (const a of args) if (a.value) binder.value(a.value);
 	if (invocation.kind === 'index') return invocation.elementType;

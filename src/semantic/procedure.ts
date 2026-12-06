@@ -26,6 +26,12 @@ export class ProcedureFacts {
 	 * of it can run synchronously.
 	 */
 	dynamic = false;
+	/**
+	 * Writes storage another activation can see: a module or class field, a ByRef parameter, an
+	 * object's member, or a host name. Callees are not included (see `callees`). With
+	 * `usage.written` of a parameter, this tells whether a ByRef argument can be read-only.
+	 */
+	writesShared = false;
 	/** Raises an event (`RaiseEvent`). */
 	raisesEvents = false;
 }

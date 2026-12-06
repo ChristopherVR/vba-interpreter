@@ -160,4 +160,56 @@ describe('bindProgram', () => {
 		expect(p.invocation(target)).toMatchObject({ kind: 'member', name: 'Range' });
 		expect(p.module('Sheet1')?.procedures[0]?.facts.dynamic).toBe(true);
 	});
+
+	it('binds members of a class no class implements early, others late', () => {
+		const p = bindProgram([
+			cls(
+				'CCounter',
+				'Public Count As Long\r\nPublic Sub Add()\r\nCount = Count + 1\r\nEnd Sub\r\n',
+			),
+			cls('IShape', 'Public Function Area() As Double\r\nEnd Function\r\n'),
+			cls(
+				'CSquare',
+				'Implements IShape\r\nPrivate Function IShape_Area() As Double\r\nEnd Function\r\n',
+			),
+			std(
+				'M',
+				'Sub Main()\r\nDim c As New CCounter, s As IShape\r\nc.Add\r\nDebug.Print c.Count, s.Area\r\nc.Nope\r\nEnd Sub\r\n',
+			),
+		]);
+		expect(errors(p)).toEqual(['Method or data member not found: Nope']);
+		const [, call, print] = statements(p, 'M.Main');
+		if (call?.kind !== 'Call' || print?.kind !== 'Print') throw new Error('shape');
+		expect(p.binding(call.callee)).toMatchObject({ kind: 'procedure', receiver: 'object' });
+		const [count, area] = print.items.map((i) => i.value);
+		expect(count && p.binding(count)).toMatchObject({ kind: 'member', name: 'Count' });
+		expect(area && p.binding(area)).toMatchObject({ kind: 'member', name: 'Area' });
+	});
+
+	it('records typed Len, typed operands and shared writes', () => {
+		const p = bindProgram([
+			std(
+				'M',
+				'Private total As Long\r\nConst K = 1\r\nFunction Pure(ByVal a As Long, b As Long) As Long\r\nDim t As Long\r\nt = a + b + K\r\nPure = Len(t) + Len(a)\r\nEnd Function\r\nSub Writes()\r\ntotal = 1\r\nEnd Sub\r\nSub WritesParam(x As Long)\r\nx = 2\r\nEnd Sub\r\n',
+			),
+		]);
+		expect(errors(p)).toEqual([]);
+		const procs = p.module('M')?.procedures ?? [];
+		expect(procs.map((x) => [x.name, x.facts.writesShared])).toEqual([
+			['Pure', false],
+			['Writes', true],
+			['WritesParam', true],
+		]);
+		const [, assignT, assignPure] = statements(p, 'M.Pure');
+		if (assignT?.kind !== 'Assignment' || assignPure?.kind !== 'Assignment')
+			throw new Error('shape');
+		const sum = assignT.value;
+		if (sum.kind !== 'Binary' || sum.left.kind !== 'Binary') throw new Error('shape');
+		expect(p.isTypedOperand(sum.right)).toBe(false);
+		expect(p.isTypedOperand(sum.left.left)).toBe(true);
+		const lens = assignPure.value;
+		if (lens.kind !== 'Binary') throw new Error('shape');
+		expect(p.invocation(lens.left)).toMatchObject({ kind: 'library', typedLength: 3 });
+		expect(p.invocation(lens.right)).toMatchObject({ kind: 'library', typedLength: 3 });
+	});
 });

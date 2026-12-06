@@ -47,10 +47,11 @@ export class ExpressionBinder {
 		while (node.kind === 'CallOrIndex' || node.kind === 'MemberAccess' || node.kind === 'Paren') {
 			if (node.kind === 'Paren') return;
 			const b = this.ctx.table.bindings.get(node);
-			if (node.kind === 'MemberAccess' && b?.kind !== 'udtField') break;
+			if (node.kind === 'MemberAccess' && b?.kind !== 'udtField') return this.sharedWrite();
 			const inv = this.ctx.table.invocations.get(node);
-			if (node.kind === 'CallOrIndex' && inv?.kind !== 'index' && inv?.kind !== 'dynamic') break;
-			if (node.kind === 'MemberAccess' && node.object === null) return;
+			if (node.kind === 'CallOrIndex' && inv?.kind !== 'index' && inv?.kind !== 'dynamic')
+				return this.sharedWrite();
+			if (node.kind === 'MemberAccess' && node.object === null) return this.sharedWrite();
 			node = node.kind === 'CallOrIndex' ? node.target : (node.object as Expression);
 			part = true;
 		}
@@ -59,7 +60,12 @@ export class ExpressionBinder {
 			!b ||
 			(b.kind !== 'variable' && b.kind !== 'param' && b.kind !== 'implicit' && b.kind !== 'result')
 		)
-			return;
+			return this.sharedWrite();
+		if (
+			(b.kind === 'variable' && (b.symbol.scope === 'module' || b.symbol.scope === 'instance')) ||
+			(b.kind === 'param' && b.symbol.passing === 'ByRef')
+		)
+			this.sharedWrite();
 		const u = b.symbol.usage;
 		if (part) u.partWritten = true;
 		else if (how === 'let') u.letWritten = true;
@@ -68,6 +74,11 @@ export class ExpressionBinder {
 		else if (how === 'redim') u.redimmed = true;
 		else if (how === 'string') u.stringStatement = true;
 		else u.passedByRef = true;
+	}
+
+	/** Records that the procedure writes storage another activation can see. */
+	private sharedWrite(): void {
+		if (this.ctx.procedure) this.ctx.procedure.facts.writesShared = true;
 	}
 
 	/** Binds any expression; `use` says how a name at its root is used. */

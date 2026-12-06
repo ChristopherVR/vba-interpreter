@@ -36,7 +36,6 @@ import type { CompileContext } from './context';
 import { memberValue, nameValue } from './names';
 import { referenceOf, type RefCompiler } from './refs';
 import { DynamicNames } from './dynamic';
-import { isTypedOperand } from './typing';
 import type { Access, Eval, RefEval } from './types';
 
 type Handler<K extends Expression['kind']> = (
@@ -105,7 +104,7 @@ const HANDLERS: Table = {
 		const op = binaryOperator(e.operator, {
 			strict: !isVariant(lt) && !isVariant(rt),
 			compareText: x.ctx.compareText,
-			typed: isTypedOperand(x.ctx, e.left) || isTypedOperand(x.ctx, e.right),
+			typed: x.ctx.program.isTypedOperand(e.left) || x.ctx.program.isTypedOperand(e.right),
 		});
 		const raw = e.operator === 'Is';
 		const l = raw ? x.value(e.left) : operand(x.value(e.left));

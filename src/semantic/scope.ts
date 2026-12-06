@@ -79,6 +79,21 @@ export class ProjectScope {
 		return this.modules.get(name.toLowerCase());
 	}
 
+	private implemented: Set<BoundModule> | undefined;
+
+	/**
+	 * True when some class `Implements` this one: an object declared as it may then be another
+	 * class seen through it, so its members cannot be bound early.
+	 */
+	isImplemented(m: BoundModule): boolean {
+		if (!this.implemented) {
+			this.implemented = new Set();
+			for (const each of this.modules.values())
+				for (const i of each.implements) this.implemented.add(i);
+		}
+		return this.implemented.has(m);
+	}
+
 	/**
 	 * A project-level name: a module (as qualifier, class or document object), else a Public member
 	 * of another module. `'ambiguous'` when two modules export it.

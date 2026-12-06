@@ -16,7 +16,6 @@ import { forEachInit, forEachNext } from './for-each';
 import { forInit, forNext } from './for-loop';
 import type { StatementHandlers } from './statement-types';
 import type { Instr } from './types';
-import { isTypedOperand } from './typing';
 import { condition, isTrue } from './truth';
 
 /** Emits `if not cond goto target`. */
@@ -76,7 +75,7 @@ export const CONTROL: Pick<
 	SelectCase: (c, s: SelectCaseStatement) => {
 		const id = c.b.block();
 		const subject = c.x.scalar(s.subject);
-		const subjectTyped = isTypedOperand(c.x.ctx, s.subject);
+		const subjectTyped = c.x.ctx.program.isTypedOperand(s.subject);
 		const evaluate = c.b.effect((f) => {
 			const v = subject(f);
 			if (v instanceof Promise)
@@ -207,7 +206,7 @@ function caseTest(
 	const compare: CompareMode = c.x.ctx.compareText ? 1 : 0;
 	const test = (e: import('../../lang/index').Expression, op: Compare) => {
 		const v = c.x.scalar(e);
-		const typed = subjectTyped || isTypedOperand(c.x.ctx, e);
+		const typed = subjectTyped || c.x.ctx.program.isTypedOperand(e);
 		return (f: Frame): MaybePromise<boolean> => {
 			const r = v(f);
 			const check = (y: Value) =>

@@ -2,9 +2,18 @@
 // a procedure of the project, a library function, an array element, a member of a run-time
 // object, or the default member / element decided at run time.
 import type { Argument, Expression, Statement } from '../../lang/index';
-import { VbaRuntimeError, lenOfType, notSupported, type Value } from '../../runtime/index';
+import {
+	VbaRuntimeError,
+	lenOfType,
+	notSupported,
+	type Ref,
+	type Value,
+} from '../../runtime/index';
+import { andThen, type MaybeValue } from '../async';
 import type { Binding, BoundProcedure, Invocation, PropertyGroup } from '../../semantic/index';
 import type { Frame } from '../frame';
+import { ClassInstance } from '../objects/class-instance';
+import { InterfaceView } from '../objects/interface-view';
 import { indexOf, indexValue, member, objectOf } from '../objects/members';
 import { scalarOf } from '../ops';
 import { TempCell } from '../storage';
@@ -53,8 +62,10 @@ export function invocationValue(
 		case 'declare':
 			return () => notSupported(`Calling the DLL procedure ${inv.symbol.name} (Declare)`);
 		case 'library': {
-			const sized = typedLength(x, inv.entry.name, inv.site);
-			if (sized) return () => sized;
+			if (inv.typedLength !== undefined) {
+				const size = lenOfType(inv.typedLength);
+				return () => size;
+			}
 			const call = x.ctx.services.library.compile(inv.entry, x.ctx.module);
 			const values = libraryArgs(x, inv.site);
 			return (f) => {
@@ -84,29 +95,43 @@ export function procedureCall(
 ): Eval {
 	const proc = procedureFor(group, access);
 	if (!proc) return fail(access === 'get' ? 451 : 438);
-	const b: Binding | undefined = x.ctx.binding(target);
-	const self = b?.kind === 'procedure' && b.receiver === 'self';
 	const services = x.ctx.services;
 	const argsOf = siteArgs(x, site);
-	const run = (f: Frame, refs: (import('../../runtime/index').Ref | null)[], rest: Value[]) =>
-		services.invoke(proc, refs, rest, self ? f.instance : null, f.run);
-	if (!value)
-		return (f) => {
-			const a = argsOf(f);
-			if (a instanceof Promise) return a.then((r) => run(f, r.refs, r.rest));
-			return run(f, a.refs, a.rest);
-		};
+	const me = receiverOf(x, target);
+	// The object of an early-bound member is evaluated first, then the right-hand side, then the
+	// arguments.
 	return (f) => {
-		const v = value(f);
-		const go = (rhs: Value) => {
-			const a = argsOf(f);
-			const withValue = (r: {
-				refs: (import('../../runtime/index').Ref | null)[];
-				rest: Value[];
-			}) => run(f, [...r.refs, new TempCell(rhs)], r.rest);
-			return a instanceof Promise ? a.then(withValue) : withValue(a);
+		const call = (instance: ClassInstance | null): MaybeValue => {
+			const withArgs = (r: Args, rhs?: Value) =>
+				services.invoke(
+					proc,
+					rhs ? [...r.refs, new TempCell(rhs)] : r.refs,
+					r.rest,
+					instance,
+					f.run,
+				);
+			if (!value) return andThen(argsOf(f), (r) => withArgs(r));
+			return andThen(value(f), (rhs) => andThen(argsOf(f), (r) => withArgs(r, rhs)));
 		};
-		return v instanceof Promise ? v.then(go) : go(v);
+		const instance = me(f);
+		return instance instanceof Promise ? instance.then(call) : call(instance);
+	};
+}
+
+type Args = { refs: (Ref | null)[]; rest: Value[] };
+
+/** Where `Me` of the called procedure comes from: none, the caller's own, or the member's object. */
+function receiverOf(
+	x: Compiler,
+	target: Expression,
+): (f: Frame) => ClassInstance | null | Promise<ClassInstance | null> {
+	const b: Binding | undefined = x.ctx.binding(target);
+	if (b?.kind !== 'procedure' || b.receiver === 'none') return () => null;
+	if (b.receiver === 'self' || target.kind !== 'MemberAccess') return (f) => f.instance;
+	const object = x.qualifier(target);
+	return (f) => {
+		const o = object(f);
+		return o instanceof Promise ? o.then(instanceOf) : instanceOf(o);
 	};
 }
 
@@ -226,22 +251,11 @@ function memberCall(
 	};
 }
 
-/**
- * `Len(v)` / `LenB(v)` of a variable declared with a numeric, Boolean or Date type: the size of
- * the type in bytes, not the length of its text ([MS-VBAL] 6.1.2.11.1.15).
- */
-function typedLength(
-	x: Compiler,
-	name: string,
-	site: import('../../semantic/index').CallSite,
-): Value | null {
-	const lower = name.toLowerCase();
-	if (lower !== 'len' && lower !== 'lenb') return null;
-	const e = site.params[0]?.expression;
-	if (!e || e.kind !== 'Name') return null;
-	const k = x.ctx.binding(e)?.kind;
-	if (k !== 'variable' && k !== 'param') return null;
-	const t = x.ctx.typeOf(e);
-	if (t.kind !== 'scalar' || t.vt === 8) return null;
-	return lenOfType(t.vt);
+/** The instance an early-bound member is called on: error 91 for Nothing. */
+function instanceOf(v: Value): ClassInstance {
+	if (v.vt !== 9 || v.v === null) throw new VbaRuntimeError(91);
+	const o = v.v;
+	if (o instanceof ClassInstance) return o;
+	if (o instanceof InterfaceView) return o.instance;
+	throw new VbaRuntimeError(13);
 }

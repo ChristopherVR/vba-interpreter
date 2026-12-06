@@ -4,6 +4,7 @@
 import type { DictionaryAccess, MemberAccess, NameExpression, NameRef } from '../../lang/index';
 import type { Binding } from '../bindings';
 import { libraryEntry } from '../library/index';
+import { PropertyGroup } from '../procedure';
 import { memberBinding, isVisible } from '../scope';
 import { OBJECT, scalarType, VARIANT, type StaticType } from '../types';
 import type { BindContext } from './context';
@@ -69,7 +70,12 @@ export function bindName(
 		return ctx.bind(node, { kind: 'result', symbol: p.result, procedure: p });
 	let found = ctx.scope.lookup(ref.name);
 	// `Left$` names the String twin of `Left`: the library keeps both under their own names.
-	if (found && typeof found === 'object' && found.kind === 'libraryFunction' && ref.suffix === '$') {
+	if (
+		found &&
+		typeof found === 'object' &&
+		found.kind === 'libraryFunction' &&
+		ref.suffix === '$'
+	) {
 		const twin = libraryEntry(`${ref.name}$`);
 		if (twin?.kind === 'function') found = { kind: 'libraryFunction', entry: twin };
 	}
@@ -133,6 +139,10 @@ export function bindMember(
 		? qualifiedMember(ctx, objectBinding, node.member, use)
 		: undefined;
 	if (qualified) return ctx.bind(node, qualified);
+	if (objectType.kind === 'object' && objectType.classModule) {
+		const early = classMember(ctx, objectType.classModule, node.member);
+		if (early) return ctx.bind(node, early);
+	}
 	if (objectType.kind === 'udt') {
 		const index = objectType.udt.fields.findIndex(
 			(f) => f.name.toLowerCase() === name.toLowerCase(),
@@ -206,4 +216,32 @@ export function bindDictionary(
 ): Binding {
 	ctx.dynamic();
 	return ctx.bind(node, { kind: 'member', name: node.key.name, objectType, dictionary: true });
+}
+
+/**
+ * `obj.Member` where `obj` is declared as a class of the project that no class implements: the
+ * object can only be an instance of that class (or Nothing), so a public procedure binds early
+ * (receiver `object`), and a public field is a member read that never waits. A name the class does
+ * not have is the editor's compile error. Returns undefined to bind the member late.
+ */
+function classMember(ctx: BindContext, className: string, member: NameRef): Binding | undefined {
+	const project = ctx.scope.project;
+	const m = project.module(className);
+	if (!m || m.kind !== 'class') return undefined;
+	const symbol = m.members.get(member.name.toLowerCase());
+	if (!symbol) {
+		ctx.report('method-or-data-member-not-found', member.span, member.name);
+		return { kind: 'unresolved', name: member.name, number: 438 };
+	}
+	if (project.isImplemented(m)) return undefined;
+	if (symbol instanceof PropertyGroup) {
+		const procs = [symbol.method, symbol.get, symbol.let, symbol.set].filter((p) => p !== null);
+		if (!procs.every((p) => p.isPublic)) return undefined;
+		const b: Binding = { kind: 'procedure', group: symbol, receiver: 'object' };
+		addCallee(ctx, b);
+		return b;
+	}
+	if (symbol.kind === 'variable' && symbol.isPublic)
+		return { kind: 'member', name: member.name, objectType: OBJECT, dictionary: false };
+	return undefined;
 }
