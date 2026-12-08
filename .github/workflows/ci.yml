@@ -26,7 +26,7 @@ jobs:
       - run: bun run test
       - run: bun run build
       - run: bun run test:package
-      - run: node --test scripts/release-version.test.mjs scripts/release-notes.test.mjs
+      - run: node --test scripts/release-version.test.mjs scripts/release-notes.test.mjs scripts/queue-release.test.mjs
   docs:
     # Builds the documentation site: TypeDoc must accept the public API's comments and VitePress
     # fails on dead links. The examples themselves run in the verify job's tests.
@@ -81,4 +81,4 @@ jobs:
           fi
           test "$EXISTING" = "$SOURCE_SHA"
           # Tag events made with GITHUB_TOKEN are suppressed; explicit dispatch is supported.
-          gh workflow run release.yml --ref "$TAG" -f "tag=$TAG" -f "ci_run_id=$CI_RUN_ID"
+          node scripts/queue-release.mjs "$TAG"
