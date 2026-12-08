@@ -57,8 +57,9 @@ export function radixFor(u: bigint, min: bigint, max: bigint): bigint | undefine
 export const radixSigned = (u: bigint): bigint =>
 	u < 1n << 32n ? BigInt.asIntN(32, u) : BigInt.asIntN(64, u);
 
-const isBlank = (c: string): boolean =>
-	c === ' ' || c === '\t' || c === '\r' || c === '\n' || c === ' ';
+// Office also accepts U+180E, formerly in Unicode White_Space, but not the BOM.
+const NUMERIC_BLANK = /[\p{White_Space}\u180E]/u;
+const isBlank = (c: string): boolean => NUMERIC_BLANK.test(c);
 
 function trimBlanks(s: string): string {
 	let a = 0;
