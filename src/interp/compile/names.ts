@@ -78,7 +78,7 @@ export function bindingValue(
 		case 'declare':
 			return x.invoke(node, node, [], access);
 		case 'libraryObject': {
-			if (b.entry.name === 'VBA') return fail(424);
+			if (b.entry.name !== 'Err' && b.entry.name !== 'Debug') return fail(424);
 			const o = b.entry.name === 'Err' ? services.err : services.debug;
 			const v = vObj(o);
 			return () => v;

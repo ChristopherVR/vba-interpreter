@@ -3,7 +3,7 @@
 // `Err.Number`), UDT fields, With members, and what is left to run time.
 import type { DictionaryAccess, MemberAccess, NameExpression, NameRef } from '../../lang/index';
 import type { Binding } from '../bindings';
-import { libraryEntry } from '../library/index';
+import { libraryEntry, stringsMember } from '../library/index';
 import { PropertyGroup } from '../procedure';
 import type { ModuleMemberSymbol } from '../module';
 import { memberBinding, isVisible } from '../scope';
@@ -53,8 +53,8 @@ export function bindingType(b: Binding): StaticType {
 }
 
 /** A library String twin, if the name explicitly ends in `$`. */
-function stringTwin(ref: NameRef) {
-	return ref.suffix === '$' ? libraryEntry(`${ref.name}$`) : undefined;
+function stringTwin(ref: NameRef, lookup: typeof libraryEntry = libraryEntry) {
+	return ref.suffix === '$' ? lookup(`${ref.name}$`) : undefined;
 }
 
 /** Resolves a simple name; reports what cannot be resolved. */
@@ -202,7 +202,10 @@ function qualifiedMember(
 		case 'libraryObject': {
 			if (object.entry.name === 'Err') return { kind: 'errMember', name: member.name };
 			if (object.entry.name === 'Debug') return { kind: 'debugMember', name: member.name };
-			const entry = stringTwin(member) ?? libraryEntry(member.name);
+			const lookup = object.entry.name === 'Strings' ? stringsMember : libraryEntry;
+			const entry = stringTwin(member, lookup) ?? lookup(member.name);
+			if (entry?.kind === 'object' && entry.name === 'Strings' && member.suffix === null)
+				return { kind: 'libraryObject', entry };
 			if (entry?.kind === 'function') return { kind: 'libraryFunction', entry };
 			if (entry?.kind === 'constant') return { kind: 'libraryConstant', entry };
 			ctx.report('method-or-data-member-not-found', member.span, member.name);

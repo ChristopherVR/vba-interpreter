@@ -5,7 +5,8 @@ import { fn, twin, type LibraryFunction } from './entry';
 const NUM_FORMAT =
 	'Expression NumDigitsAfterDecimal IncludeLeadingDigit UseParensForNegativeNumbers GroupDigits';
 
-const STRINGS: LibraryFunction[] = [
+/** Public functions of the standard Strings module (MS-VBAL 6.1.2.11). */
+export const STRINGS: readonly LibraryFunction[] = [
 	fn('Asc', 'asc', 'env', 'String', { returns: 'Integer' }),
 	fn('AscB', 'ascB', 'env', 'String', { returns: 'Integer' }),
 	fn('AscW', 'ascW', 'env', 'String', { returns: 'Integer' }),
@@ -60,13 +61,15 @@ const STRINGS: LibraryFunction[] = [
 	...twin('String', 'string', 'stringS', 'env', 'Number Character'),
 	fn('StrReverse', 'strReverse', 'env', 'Expression', { returns: 'String' }),
 	fn('Filter', 'filter', 'compare', 'SourceArray Match Include Compare', { required: 2 }),
+	fn('WeekdayName', 'weekdayName', 'env', 'Weekday Abbreviate FirstDayOfWeek', { required: 1 }),
+	fn('MonthName', 'monthName', 'env', 'Month Abbreviate', { required: 1 }),
+];
+
+const CONVERSION: LibraryFunction[] = [
 	...twin('Str', 'str', 'strS', 'env', 'Number'),
 	fn('Val', 'val', 'env', 'String', { returns: 'Double' }),
 	...twin('Hex', 'hex', 'hexS', 'env', 'Number'),
 	...twin('Oct', 'oct', 'octS', 'env', 'Number'),
-];
-
-const CONVERSION: LibraryFunction[] = [
 	fn('CBool', 'cBool', 'conversion', 'Expression', { returns: 'Boolean' }),
 	fn('CByte', 'cByte', 'conversion', 'Expression', { returns: 'Byte' }),
 	fn('CCur', 'cCur', 'conversion', 'Expression', { returns: 'Currency' }),
@@ -129,8 +132,6 @@ const DATES: LibraryFunction[] = [
 	fn('Minute', 'minute', 'env', 'Time'),
 	fn('Second', 'second', 'env', 'Time'),
 	fn('Weekday', 'weekday', 'env', 'Date FirstDayOfWeek', { required: 1 }),
-	fn('WeekdayName', 'weekdayName', 'env', 'Weekday Abbreviate FirstDayOfWeek', { required: 1 }),
-	fn('MonthName', 'monthName', 'env', 'Month Abbreviate', { required: 1 }),
 ];
 
 const INFORMATION: LibraryFunction[] = [

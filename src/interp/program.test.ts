@@ -25,6 +25,39 @@ function program(modules: VbaSourceModule[], options: Partial<VbaProgramOptions>
 const text = (v: Value | undefined) => (v === undefined ? undefined : toStr(v));
 
 describe('createInterpreter', () => {
+	it.each([
+		['VBA.Strings.Chr$(65)', 'A'],
+		['vBa.sTrInGs.lEfT$("abc", Length:=2)', 'ab'],
+		['Strings.Trim$(" ab ")', 'ab'],
+		['VBA.Strings.MonthName(1, True)', 'Jan'],
+	])('resolves the standard Strings module for %s', async (expression, expected) => {
+		const { p } = program([
+			std(`Function Main() As Variant\n  Main = ${expression}\nEnd Function`),
+		]);
+		expect(await p.run('Main')).toMatchObject({ ok: true, value: vStr(expected) });
+	});
+
+	it('does not expose other library modules through Strings', async () => {
+		const { p } = program([
+			std('Function Main() As Variant\n  Main = VBA.Strings.Val("10")\nEnd Function'),
+		]);
+		expect(await p.run('Main')).toMatchObject({ ok: false, status: 'compile' });
+	});
+
+	it('keeps Strings as a compile-time qualifier, not a runtime object', async () => {
+		const { p } = program([
+			std('Function Main() As Object\n  Set Main = VBA.Strings\nEnd Function'),
+		]);
+		expect(await p.run('Main')).toMatchObject({ ok: false, error: { number: 424 } });
+	});
+
+	it('derives the String twin through the Strings namespace', async () => {
+		const { p } = program([
+			std('Function Main() As Variant\n  Main = VBA.Strings.Left$(Null, 2)\nEnd Function'),
+		]);
+		expect(await p.run('Main')).toMatchObject({ ok: false, error: { number: 94 } });
+	});
+
 	it.each(['Left$(Null, 2)', 'VBA.Left$(Null, 2)'])(
 		'raises Invalid use of Null for the String-returning %s',
 		async (expression) => {
