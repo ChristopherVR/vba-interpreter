@@ -1,6 +1,6 @@
 // Dates to and from text under the regional settings ([MS-VBAL] 5.5.1.2.4): the default display
 // of a Date (`CStr`), and the date/time parser behind CDate, DateValue, TimeValue and IsDate.
-import { combine, dateParts, partsToSerial, DATE_MIN, DATE_MAX } from './date-serial';
+import { combine, dateParts, isDateResult, partsToSerial } from './date-serial';
 import { currentYear, DEFAULT_ENV } from './env';
 import { EN_US, type VbaLocale } from './locale';
 
@@ -222,5 +222,5 @@ export function parseDate(
 	const ymd = resolveDate(dateNums, month, loc, year);
 	if (!ymd) return undefined;
 	const serial = combine(partsToSerial(ymd[0], ymd[1], ymd[2]), time);
-	return serial < DATE_MIN || serial > DATE_MAX ? undefined : serial;
+	return isDateResult(serial) ? serial : undefined;
 }

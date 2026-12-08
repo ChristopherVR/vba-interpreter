@@ -1,7 +1,8 @@
 // VBA.DateTime: date/time parsing (CDate, IsDate, DateValue, TimeValue), DateSerial, TimeSerial,
 // DateAdd, DateDiff, DatePart, the part readers and the names.
+import { sub } from '../../arith';
 import { letAs, toDate } from '../../coerce';
-import { partsToSerial } from '../../date-serial';
+import { DATE_MIN, partsToSerial } from '../../date-serial';
 import { dateAdd, dateDiff, datePart } from '../../datetime-calc';
 import {
 	dateSerial,
@@ -477,6 +478,32 @@ export const probes: readonly Probe[] = [
 	p('day.near.latest', 'Day(CDate(2958464.99999999#))', () => day(vDbl(2_958_464.999_999_99), env)),
 	p('second.near.latest', 'Second(CDate(2958465.99999999#))', () =>
 		second(vDbl(2_958_465.999_999_99), env),
+	),
+	p('cdate.earliest.noon', 'CDate(-657434.5#)', () =>
+		letAs(VT.Date, vDbl(DATE_MIN - 0.5), L, true),
+	),
+	p('cdate.earliest.text', 'CDate("1/1/100 12:00:00 PM")', () =>
+		letAs(VT.Date, s('1/1/100 12:00:00 PM'), L),
+	),
+	p('cdate.earliest.invalid', 'CDate(-657435#)', () => letAs(VT.Date, vDbl(DATE_MIN - 1), L, true)),
+	p('cdate.earliest.hour', 'Hour(CDate(-657434.5#))', () => hour(vDbl(DATE_MIN - 0.5), env)),
+	p('cdate.earliest.floor', 'DateValue(CDate(-657434.5#))', () =>
+		dateValue(letAs(VT.Date, vDbl(DATE_MIN - 0.5), L, true), env),
+	),
+	p('cdate.earliest.rollover', 'Day(CDate(-657434.999999#))', () =>
+		day(vDbl(DATE_MIN - 0.999999), env),
+	),
+	p('cdate.earliest.dateadd', 'DateAdd("h", 12, CDate(-657434#))', () =>
+		dateAdd(s('h'), vInt(12), vDate(DATE_MIN), env),
+	),
+	p('cdate.earliest.dateadd.invalid', 'DateAdd("h", -1, CDate(-657434#))', () =>
+		dateAdd(s('h'), vInt(-1), vDate(DATE_MIN), env),
+	),
+	p('cdate.earliest.operator', 'CDate(-657434#) - 0.5', () =>
+		sub(vDate(DATE_MIN), vDbl(0.5), true, env),
+	),
+	p('cdate.earliest.valid', 'IsDate("1/1/100 12:00:00 PM")', () =>
+		isDate(s('1/1/100 12:00:00 PM'), env),
 	),
 	p('year.cdate.big', 'CDate(3000000)', () => letAs(VT.Date, vDbl(3_000_000), L, true)),
 	p('hour.dbl', 'Hour(0.75)', () => hour(vDbl(0.75), env)),

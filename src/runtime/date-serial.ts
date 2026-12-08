@@ -3,7 +3,7 @@
 // still counts forward from midnight: -1.25 is 1899-12-29 06:00.
 import { VbaRuntimeError } from './errors';
 
-/** The serial of 0100-01-01, the earliest VBA Date. */
+/** The serial at midnight on 0100-01-01, the earliest VBA calendar day. */
 export const DATE_MIN = -657_434;
 /** The serial of 9999-12-31 23:59:59, the latest VBA Date. */
 export const DATE_MAX = 2_958_465.999_988_426;
@@ -65,8 +65,12 @@ export const serialDay = (year: number, month: number, day: number): number =>
 export const combine = (day: number, time: number): number =>
 	day < 0 && time > 0 ? day - time : day + time;
 
-/** True when a number is a serial within the Date range (up to the end of 9999-12-31). */
-export const isDateSerial = (serial: number): boolean => serial >= DATE_MIN && serial < 2_958_466;
+/** A valid Date serial, including the negative fractional times on the earliest day. */
+export const isDateSerial = (serial: number): boolean =>
+	serial > DATE_MIN - 1 && serial < 2_958_466;
+
+/** A result within the VBA Date range through its last whole second. */
+export const isDateResult = (serial: number): boolean => isDateSerial(serial) && serial <= DATE_MAX;
 
 /** Raises error 6 when a serial is outside the Date range. */
 export function checkDate(serial: number): number {

@@ -1,6 +1,6 @@
 // DateAdd, DateDiff and DatePart ([MS-VBAL] 6.1.2.4.1.1-3).
 import { toDbl, toStr } from './coerce';
-import { combine, dateParts, DATE_MAX, DATE_MIN, partsToSerial, serialDay } from './date-serial';
+import { combine, dateParts, isDateResult, partsToSerial, serialDay } from './date-serial';
 import { dateArg, dayOfWeekArg } from './datetime';
 import { VbaRuntimeError } from './errors';
 import { roundEven } from './fixed';
@@ -33,7 +33,7 @@ export function fromLinear(x: number): number {
 const seconds = (serial: number): number => Math.round(linear(serial) * 86_400);
 
 function checkResult(serial: number): Value {
-	if (!(serial >= DATE_MIN && serial <= DATE_MAX)) throw new VbaRuntimeError(5);
+	if (!isDateResult(serial)) throw new VbaRuntimeError(5);
 	return vDate(serial);
 }
 

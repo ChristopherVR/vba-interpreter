@@ -1,7 +1,7 @@
 // The effective value types of the arithmetic operators ([MS-VBAL] 5.6.9.3) and how a result is
 // fitted to its type: an overflow raises error 6 when both operands are typed (`strict`), and
 // widens to Long or Double when either is declared Variant.
-import { DATE_MAX, DATE_MIN } from './date-serial';
+import { isDateResult } from './date-serial';
 import { VbaRuntimeError } from './errors';
 import { vByte, vDate, vDbl, vInt, vLng, vSng, type Value } from './value';
 
@@ -90,7 +90,7 @@ export function float(t: number, r: number, strict: boolean): Value {
 }
 
 export function dateResult(r: number, strict: boolean): Value {
-	if (r >= DATE_MIN && r <= DATE_MAX) return vDate(r);
+	if (isDateResult(r)) return vDate(r);
 	if (strict) return overflow();
 	if (!Number.isFinite(r)) return overflow();
 	return vDbl(r);

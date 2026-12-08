@@ -80,6 +80,32 @@ describe('createInterpreter', () => {
 		expect(await p.run('Main')).toMatchObject({ ok: true, value: { vt: 6, v } });
 	});
 
+	it.each([
+		['CDate(-657434.5#)', 7, -657_434.5],
+		['CDate("1/1/100 12:00:00 PM")', 7, -657_434.5],
+		['DateAdd("h", 12, CDate(-657434#))', 7, -657_434.5],
+		['CDate(-657434#) - 0.5', 7, -657_434.5],
+		['DateValue(CDate(-657434.5#))', 7, -657_434],
+		['Day(CDate(-657434.999999#))', 2, 2],
+		['IsDate("1/1/100 12:00:00 PM")', 11, true],
+	])('preserves times on the earliest Date for %s', async (expression, vt, v) => {
+		const { p } = program([
+			std(`Function Main() As Variant\n  Main = ${expression}\nEnd Function`),
+		]);
+		expect(await p.run('Main')).toMatchObject({ ok: true, value: { vt, v } });
+	});
+
+	it.each([
+		['CDate(-657435#)', 6],
+		['Hour(-657435#)', 13],
+		['DateAdd("h", -1, CDate(-657434#))', 5],
+	])('still rejects dates before year 100 for %s', async (expression, number) => {
+		const { p } = program([
+			std(`Function Main() As Variant\n  Main = ${expression}\nEnd Function`),
+		]);
+		expect(await p.run('Main')).toMatchObject({ ok: false, error: { number } });
+	});
+
 	it('reports an unhandled error with its line', async () => {
 		const { p } = program([std('Sub Main()\n  Dim x As Long\n  x = 1 / 0\nEnd Sub\n')]);
 		const r = await p.run('Main');

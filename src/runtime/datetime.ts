@@ -1,7 +1,7 @@
 // VBA.DateTime ([MS-VBAL] 6.1.2.4): the clock, DateSerial/TimeSerial/DateValue/TimeValue, the
 // part readers (Year ... Second, Weekday) and the names (WeekdayName, MonthName).
 import { scalar, toDate, toInt, toBool } from './coerce';
-import { dateParts, DATE_MAX, DATE_MIN, partsToSerial, splitSerial } from './date-serial';
+import { dateParts, isDateResult, partsToSerial, splitSerial } from './date-serial';
 import { parseDate, windowYear } from './date-text';
 import { VbaRuntimeError } from './errors';
 import { currentYear, DEFAULT_ENV, localNow, type LocalTime, type VbaEnv } from './env';
@@ -74,7 +74,7 @@ export function dateSerial(y: Value, m: Value, d: Value, env: VbaEnv = DEFAULT_E
 	const carried = yy + Math.floor((mm - 1) / 12);
 	const month = ((((mm - 1) % 12) + 12) % 12) + 1;
 	const serial = partsToSerial(windowYear(carried), month, dd);
-	if (serial < DATE_MIN || serial > DATE_MAX) throw new VbaRuntimeError(5);
+	if (!isDateResult(serial)) throw new VbaRuntimeError(5);
 	return vDate(serial);
 }
 
@@ -88,7 +88,7 @@ export function timeSerial(h: Value, n: Value, s: Value, env: VbaEnv = DEFAULT_E
 	const nn = toInt(n, env);
 	const ss = toInt(s, env);
 	const serial = (hh * 3600 + nn * 60 + ss) / 86_400;
-	if (serial < DATE_MIN || serial > DATE_MAX) throw new VbaRuntimeError(5);
+	if (!isDateResult(serial)) throw new VbaRuntimeError(5);
 	return vDate(serial);
 }
 
