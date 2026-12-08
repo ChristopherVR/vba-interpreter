@@ -135,7 +135,8 @@ export const DATES: readonly LibraryFunction[] = [
 	fn('Weekday', 'weekday', 'env', 'Date FirstDayOfWeek', { required: 1 }),
 ];
 
-const INFORMATION: LibraryFunction[] = [
+/** Supported public functions of the standard Information module (MS-VBAL 6.1.2.7). */
+export const INFORMATION: readonly LibraryFunction[] = [
 	fn('IsArray', 'isArray', 'pure', 'VarName', { returns: 'Boolean' }),
 	fn('IsDate', 'isDate', 'env', 'Expression', { returns: 'Boolean' }),
 	fn('IsEmpty', 'isEmpty', 'pure', 'Expression', { returns: 'Boolean' }),
@@ -148,7 +149,10 @@ const INFORMATION: LibraryFunction[] = [
 	fn('VarType', 'varType', 'pure', 'VarName', { returns: 'Integer' }),
 	fn('QBColor', 'qbColor', 'pure', 'Color', { returns: 'Long' }),
 	fn('RGB', 'rgb', 'pure', 'Red Green Blue', { returns: 'Long' }),
-	// Arrays and the error line are kept by the executor.
+];
+
+// These language built-ins are kept by the executor.
+const INTRINSICS: readonly LibraryFunction[] = [
 	fn('Array', null, 'special', 'ArgList...'),
 	fn('LBound', null, 'special', 'ArrayName Dimension', { required: 1, returns: 'Long' }),
 	fn('UBound', null, 'special', 'ArrayName Dimension', { required: 1, returns: 'Long' }),
@@ -241,6 +245,7 @@ export const LIBRARY_FUNCTIONS: readonly LibraryFunction[] = [
 	...MATH,
 	...DATES,
 	...INFORMATION,
+	...INTRINSICS,
 	...INTERACTION,
 	...FINANCIAL,
 	...FILES,

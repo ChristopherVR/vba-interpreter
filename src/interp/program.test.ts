@@ -26,6 +26,41 @@ const text = (v: Value | undefined) => (v === undefined ? undefined : toStr(v));
 
 describe('createInterpreter', () => {
 	it.each([
+		['VBA.Information.IsArray(Array(1, 2))', 11, true],
+		['iNfOrMaTiOn.TypeName(Null)', 8, 'Null'],
+		['Information.VarType(Array(1, 2))', 3, 8204],
+		['VBA.Information.RGB(1, 2, 3)', 3, 197121],
+		['Information.QBColor(0)', 3, 0],
+	])('resolves VBA Information members for %s', async (expression, vt, v) => {
+		const { p } = program([
+			std(`Function Main() As Variant\n  Main = ${expression}\nEnd Function`),
+		]);
+		expect(await p.run('Main')).toMatchObject({ ok: true, value: { vt, v } });
+	});
+
+	it('observes a missing Optional Variant through Information', async () => {
+		const { p } = program([
+			std(`Function MissingArg(Optional arg As Variant) As Boolean
+    MissingArg = VBA.Information.IsMissing(arg)
+End Function
+Function Main() As Boolean
+    Main = MissingArg() And Not MissingArg(Empty)
+End Function`),
+		]);
+		expect(await p.run('Main')).toMatchObject({ ok: true, value: { vt: 11, v: true } });
+	});
+
+	it.each(['Information.Array(1)', 'Information.Abs(-1)', 'VBA.Information.IMEStatus()'])(
+		'does not claim unimplemented or nonstandard Information member %s',
+		async (expression) => {
+			const { p } = program([
+				std(`Function Main() As Variant\n  Main = ${expression}\nEnd Function`),
+			]);
+			expect(await p.run('Main')).toMatchObject({ ok: false, status: 'compile' });
+		},
+	);
+
+	it.each([
 		['VBA.DateTime.Year(VBA.DateTime.DateSerial(2026, 1, 2))', 2, 2026],
 		['dAtEtImE.Day(DateSerial(2026, 1, 2))', 2, 2],
 		['VBA.Conversion.Hex$(255)', 8, 'FF'],

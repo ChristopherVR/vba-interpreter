@@ -65,7 +65,13 @@ export interface LibraryConstant {
 }
 
 /** Names of supported standard library module qualifiers. */
-export type LibraryModuleName = 'Strings' | 'DateTime' | 'Conversion' | 'Math' | 'Financial';
+export type LibraryModuleName =
+	| 'Strings'
+	| 'DateTime'
+	| 'Conversion'
+	| 'Math'
+	| 'Financial'
+	| 'Information';
 
 /** Runtime objects (`Err`, `Debug`) and compile-time library qualifiers. */
 export interface LibraryObject {
