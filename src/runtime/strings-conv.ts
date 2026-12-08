@@ -35,46 +35,45 @@ export function bytesOf(v: Value): string {
  * kana conversions (4, 8, 16, 32) raise error 5, as they do outside those locales.
  */
 export function strConv(s: Value, conversion: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	const mode = toLng(scalar(conversion), env);
 	const v = scalar(s);
-	if (v.vt === 1) return NULL;
-	let mode: number | undefined;
-	if (v.vt === 8192 && v.v.elemVt === VT.Byte) {
-		mode = toLng(scalar(conversion), env);
-		if (mode & 64) {
-			if (v.v.bounds.length > 1) throw new VbaRuntimeError(13);
-			if (mode !== 64) throw new VbaRuntimeError(5);
-			// A typed Byte() supplies its exact ANSI byte count, including any terminal zero.
-			const bytes = v.v.values();
-			checkStringLength(bytes.length, env.limits);
-			chargeWork(env, bytes.length);
-			let decoded = '';
-			for (const byte of bytes) {
-				if (byte.vt !== VT.Byte) throw new VbaRuntimeError(13);
-				decoded += ansiChar(byte.v);
-			}
-			return vStr(decoded);
+	if (v.vt === 8192 && (v.v.elemVt !== VT.Byte || v.v.bounds.length > 1)) {
+		throw new VbaRuntimeError(13);
+	}
+	// Under the supported en-US/ANSI modes, casing cannot be combined with byte conversion.
+	if (mode !== 0 && mode !== 1 && mode !== 2 && mode !== 3 && mode !== 64 && mode !== 128) {
+		throw new VbaRuntimeError(5);
+	}
+	if (v.vt === VT.Null) return NULL;
+	if (v.vt === 8192 && mode === 64) {
+		// A typed Byte() supplies its exact ANSI byte count, including any terminal zero.
+		const bytes = v.v.values();
+		checkStringLength(bytes.length, env.limits);
+		chargeWork(env, bytes.length);
+		let decoded = '';
+		for (const byte of bytes) {
+			if (byte.vt !== VT.Byte) throw new VbaRuntimeError(13);
+			decoded += ansiChar(byte.v);
 		}
+		return vStr(decoded);
 	}
 	const text = v.vt === 8192 ? bytesOf(v) : toStr(v, env);
 	chargeWork(env, text.length);
-	mode ??= toLng(scalar(conversion), env);
-	// The case conversions work on the ANSI form of the text, as Office's do (StrConv("Ā", vbUpperCase)
+	// The case conversions work on the ANSI form of the text, as Office's do (StrConv("A", vbUpperCase)
 	// is "A"), and never change its length.
 	const caseMode = mode & 3;
 	let out = caseMode === 0 ? text : ansiRoundTrip(text);
 	if (caseMode === 1) out = toUpper(out);
 	else if (caseMode === 2) out = toLower(out);
 	else if (caseMode === 3) out = toProper(out);
-	if (mode & (4 | 8 | 16 | 32)) throw new VbaRuntimeError(5);
-	if ((mode & 64) !== 0 && (mode & 128) !== 0) throw new VbaRuntimeError(5);
-	if (mode & 128) {
+	if (mode === 128) {
 		const bytes: number[] = [];
 		for (let i = 0; i < out.length; i++) bytes.push(ansiCode(out.charCodeAt(i)));
 		let packed = '';
 		for (let i = 0; i < bytes.length; i += 2)
 			packed += String.fromCharCode((bytes[i] ?? 0) | ((bytes[i + 1] ?? 0) << 8));
 		out = packed;
-	} else if (mode & 64) {
+	} else if (mode === 64) {
 		let unpacked = '';
 		for (let i = 0; i < out.length; i++) {
 			const u = out.charCodeAt(i);
@@ -86,6 +85,5 @@ export function strConv(s: Value, conversion: Value, env: VbaEnv = DEFAULT_ENV):
 		checkStringLength(unpacked.length, env.limits);
 		out = unpacked;
 	}
-	if (mode & ~(3 | 4 | 8 | 16 | 32 | 64 | 128 | 256 | 512)) throw new VbaRuntimeError(5);
 	return vStr(out);
 }
