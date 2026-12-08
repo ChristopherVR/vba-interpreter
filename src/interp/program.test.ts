@@ -57,6 +57,29 @@ describe('createInterpreter', () => {
 		expect(await p.run('Main')).toMatchObject({ ok: true, value: { vt, v } });
 	});
 
+	it.each([
+		['Int(CCur("-922337203685477.5808"))'],
+		['Round(CCur("-922337203685477.5808"), 3)'],
+		['Round(CCur("922337203685477.5807"), 3)'],
+	])('raises VBA overflow for %s', async (expression) => {
+		const { p } = program([
+			std(`Function Main() As Currency\n  Main = ${expression}\nEnd Function`),
+		]);
+		expect(await p.run('Main')).toMatchObject({ ok: false, error: { number: 6 } });
+	});
+
+	it.each([
+		['Fix(CCur("-922337203685477.5808"))', -9_223_372_036_854_770_000n],
+		['Int(CCur("922337203685477.5807"))', 9_223_372_036_854_770_000n],
+		['Round(CCur("922337203685477.5807"), 2)', 9_223_372_036_854_775_800n],
+		['Round(CCur("-922337203685477.5808"), 4)', -9_223_372_036_854_775_808n],
+	])('keeps the exact in-range Currency result for %s', async (expression, v) => {
+		const { p } = program([
+			std(`Function Main() As Currency\n  Main = ${expression}\nEnd Function`),
+		]);
+		expect(await p.run('Main')).toMatchObject({ ok: true, value: { vt: 6, v } });
+	});
+
 	it('reports an unhandled error with its line', async () => {
 		const { p } = program([std('Sub Main()\n  Dim x As Long\n  x = 1 / 0\nEnd Sub\n')]);
 		const r = await p.run('Main');

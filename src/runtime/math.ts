@@ -2,7 +2,17 @@
 // 6.1.2.3.1.18). Fix, Int, Abs and Round keep the value type of their argument.
 import { scalar, toDbl, toInt, toLng } from './coerce';
 import { VbaRuntimeError } from './errors';
-import { CUR_MIN, decFit, decRound, decTrim, divRoundEven, pow10, roundEven } from './fixed';
+import {
+	CUR_MIN,
+	CUR_SCALE,
+	curCheck,
+	decFit,
+	decRound,
+	decTrim,
+	divRoundEven,
+	pow10,
+	roundEven,
+} from './fixed';
 import { DEFAULT_ENV, type VbaEnv } from './env';
 import { NULL, vCur, vDate, vDbl, vDec, vInt, vLLng, vLng, vSng, type Value, given } from './value';
 
@@ -109,9 +119,9 @@ function integral(mode: Mode, v: Value, env: VbaEnv): Value {
 		case 8:
 			return dbl(f(toDbl(v, env)));
 		case 6: {
-			const q = v.v / 10_000n;
-			const floorFix = mode === 'int' && v.v < 0n && q * 10_000n !== v.v ? q - 1n : q;
-			return vCur(floorFix * 10_000n);
+			const q = v.v / CUR_SCALE;
+			const floorFix = mode === 'int' && v.v < 0n && q * CUR_SCALE !== v.v ? q - 1n : q;
+			return vCur(curCheck(floorFix * CUR_SCALE));
 		}
 		case 14: {
 			const p = pow10(v.s);
@@ -167,8 +177,11 @@ export function round(v: Value, digits?: Value, env: VbaEnv = DEFAULT_ENV): Valu
 			return vInt(v.v ? -1 : 0);
 		case 4:
 			return vSng(roundDouble(v.v, floatDigits(n)));
-		case 6:
-			return n >= 4 ? v : vCur(divRoundEven(v.v, pow10(4 - n)) * pow10(4 - n));
+		case 6: {
+			if (n >= 4) return v;
+			const unit = pow10(4 - n);
+			return vCur(curCheck(divRoundEven(v.v, unit) * unit));
+		}
 		case 14: {
 			const r = decTrim(decRound({ m: v.v, s: v.s }, Math.min(n, 28)));
 			const fitted = decFit(r.m, r.s);

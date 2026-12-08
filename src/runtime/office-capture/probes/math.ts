@@ -1,5 +1,6 @@
 // VBA.Math, Fix and Int: result types, rounding, errors and the Rnd/Randomize sequences.
 import { toStr } from '../../coerce';
+import { CUR_MAX, CUR_MIN } from '../../fixed';
 import { abs, atn, cos, exp, fix, int, log, round, sgn, sin, sqr, tan } from '../../math';
 import { randomize, rnd } from '../../rnd';
 import type { VbaEnv } from '../../env';
@@ -144,6 +145,20 @@ export const probes: readonly Probe[] = [
 	),
 	p('round.sng.2', 'Round(CSng(2.675), 2)', () => round(vSng(2.675), vInt(2), env)),
 	p('round.sng2', 'Round(CSng(1.5))', () => round(vSng(1.5), undefined, env)),
+	...(
+		[
+			['max', '922337203685477.5807', CUR_MAX],
+			['min', '-922337203685477.5808', CUR_MIN],
+		] as const
+	).flatMap(([id, value, scaled]) => [
+		p(`fix.cur.${id}`, `Fix(CCur("${value}"))`, () => fix(vCur(scaled), env)),
+		p(`int.cur.${id}`, `Int(CCur("${value}"))`, () => int(vCur(scaled), env)),
+		...[0, 1, 2, 3, 4].map((digits) =>
+			p(`round.cur.${id}.${digits}`, `Round(CCur("${value}"), ${digits})`, () =>
+				round(vCur(scaled), vInt(digits), env),
+			),
+		),
+	]),
 	p('round.cur.2', 'Round(CCur(2.675), 2)', () => round(vCur(26_750n), vInt(2), env)),
 	p('round.cur2', 'Round(CCur(2.665), 2)', () => round(vCur(26_650n), vInt(2), env)),
 	p('round.cur.6', 'Round(CCur(2.6651), 6)', () => round(vCur(26_651n), vInt(6), env)),
