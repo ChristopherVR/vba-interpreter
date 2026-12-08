@@ -1,0 +1,19 @@
+{
+	"comment": "Captured from Excel VBA by capture-excel.ps1; regenerate, never edit by hand.",
+	"excel": "16.0",
+	"culture": "en-US",
+	"shortDate": "yyyy-MM-dd",
+	"longTime": "h:mm:ss tt",
+	"decimal": ".",
+	"capturedOn": "2026-12-08",
+	"results": {
+		"trailing-nul": "Long|2",
+		"leading-and-trailing-nul": "Long|365",
+		"odd": "String|ABC",
+		"code-page": "Integer|8364",
+		"unallocated": "Long|0",
+		"multi": "ERR:13",
+		"upper": "ERR:5",
+		"integer": "ERR:13"
+	}
+}

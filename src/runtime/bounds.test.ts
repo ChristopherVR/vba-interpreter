@@ -22,7 +22,7 @@ import { createSession } from './session';
 import { lCase, midBAssign, space, stringS, uCase } from './strings';
 import { strConv } from './strings-conv';
 import { replace, split } from './strings-search';
-import { fromJs, VT, vDbl, vInt, vLng, vObj, vStr } from './value';
+import { fromJs, VT, vArr, vDbl, vInt, vLng, vObj, vStr } from './value';
 
 const small = {
 	...DEFAULT_ENV,
@@ -95,6 +95,12 @@ describe('allocation limits', () => {
 		expect(
 			outcome(() => split(vStr(','.repeat(500)), vStr(','), undefined, undefined, 0, small)),
 		).toBe('error 7');
+	});
+
+	it('StrConv checks the full decoded Byte array length before building the string', () => {
+		const bytes = vArr(new VbaArray(VT.Byte, [{ lo: 0, hi: 2 }]));
+		const env = makeEnv({ limits: makeLimits({ maxStringLength: 2 }) });
+		expect(outcome(() => strConv(bytes, vInt(64), env))).toBe('error 14');
 	});
 
 	it('a Collection past its item limit raises error 7', () => {

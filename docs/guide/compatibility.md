@@ -62,6 +62,8 @@ the test asks for its removal.
 Also not covered:
 
 - Odd-length binary strings are not represented separately from ordinary UTF-16 strings.
+  A one-dimensional Byte array passed to `StrConv` with `vbUnicode` preserves its exact
+  length, including any trailing NUL bytes, using the existing Windows-1252 mappings.
   On ordinary strings, `MidB` assignment preserves byte offsets; the `LeftB`, `RightB`, and
   `MidB` functions still round slices to whole UTF-16 code units.
 

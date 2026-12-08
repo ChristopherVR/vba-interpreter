@@ -37,9 +37,27 @@ export function bytesOf(v: Value): string {
 export function strConv(s: Value, conversion: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	const v = scalar(s);
 	if (v.vt === 1) return NULL;
+	let mode: number | undefined;
+	if (v.vt === 8192 && v.v.elemVt === VT.Byte) {
+		mode = toLng(scalar(conversion), env);
+		if (mode & 64) {
+			if (v.v.bounds.length > 1) throw new VbaRuntimeError(13);
+			if (mode !== 64) throw new VbaRuntimeError(5);
+			// A typed Byte() supplies its exact ANSI byte count, including any terminal zero.
+			const bytes = v.v.values();
+			checkStringLength(bytes.length, env.limits);
+			chargeWork(env, bytes.length);
+			let decoded = '';
+			for (const byte of bytes) {
+				if (byte.vt !== VT.Byte) throw new VbaRuntimeError(13);
+				decoded += ansiChar(byte.v);
+			}
+			return vStr(decoded);
+		}
+	}
 	const text = v.vt === 8192 ? bytesOf(v) : toStr(v, env);
 	chargeWork(env, text.length);
-	const mode = toLng(scalar(conversion), env);
+	mode ??= toLng(scalar(conversion), env);
 	// The case conversions work on the ANSI form of the text, as Office's do (StrConv("Ā", vbUpperCase)
 	// is "A"), and never change its length.
 	const caseMode = mode & 3;
