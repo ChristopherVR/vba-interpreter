@@ -93,11 +93,19 @@ if (response.ok) {
 	process.exit(0);
 }
 assert.equal(response.status, 404, 'Registry lookup failed; refusing to guess publication state');
+const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+const npmOptions = { stdio: 'inherit', shell: process.platform === 'win32' };
+const staging = process.env.NPM_RELEASE_STAGING;
+if (staging) {
+	const candidate = spawnSync(
+		npm,
+		['pack', '.', '--ignore-scripts', '--pack-destination', staging],
+		npmOptions,
+	);
+	assert.equal(candidate.status, 0, 'Could not pack a local release candidate');
+}
 const args = ['publish', '--ignore-scripts', '--access', 'public', '--provenance'];
 if (prerelease) args.push('--tag', 'next');
 else if (backfill) args.push('--tag', 'backfill');
-const publish = spawnSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', args, {
-	stdio: 'inherit',
-	shell: process.platform === 'win32',
-});
+const publish = spawnSync(npm, args, npmOptions);
 process.exit(publish.status ?? 1);
