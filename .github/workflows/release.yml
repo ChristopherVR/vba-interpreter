@@ -84,6 +84,8 @@ jobs:
             FLAGS=()
             [[ "$VERSION" != *-* ]] || FLAGS+=(--prerelease)
             [[ "$LATEST" == true ]] || FLAGS+=(--latest=false)
-            gh release create "$RELEASE_TAG" --verify-tag --title "vba-interpreter $VERSION" --generate-notes "${FLAGS[@]}"
+            NOTES="$RUNNER_TEMP/npm-release-notes.md"
+            node scripts/release-notes.mjs "$RELEASE_TAG" "$NOTES"
+            gh release create "$RELEASE_TAG" --verify-tag --title "vba-interpreter $VERSION" --notes-file "$NOTES" "${FLAGS[@]}"
           fi
           gh release upload "$RELEASE_TAG" "$ARTIFACT_DIR"/*.tgz --clobber
