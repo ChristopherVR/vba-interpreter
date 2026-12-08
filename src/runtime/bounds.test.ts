@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { VbaArray } from './array';
 import { cat } from './arith';
 import { collectionObject } from './collection';
-import { letAs, scalar, toDbl } from './coerce';
+import { letAs, scalar, toDbl, toStr } from './coerce';
 import { parseDate } from './date-text';
 import { VbaAbort, VbaRuntimeError } from './errors';
 import { formatValue } from './format';
@@ -19,7 +19,7 @@ import { LikePatternCache } from './like-cache';
 import { makeLimits } from './limits';
 import { DEFAULT_ENV, makeEnv } from './env';
 import { createSession } from './session';
-import { lCase, space, stringS, uCase } from './strings';
+import { lCase, midBAssign, space, stringS, uCase } from './strings';
 import { strConv } from './strings-conv';
 import { replace, split } from './strings-search';
 import { fromJs, VT, vDbl, vInt, vLng, vObj, vStr } from './value';
@@ -53,6 +53,17 @@ describe('allocation limits', () => {
 		expect(outcome(() => cat(vStr('x'.repeat(600)), vStr('x'.repeat(600)), small))).toBe(
 			'error 14',
 		);
+	});
+
+	it('MidB assignment checks the result length and meters long unaligned writes', () => {
+		const target = vStr('a'.repeat(1001));
+		expect(outcome(() => midBAssign(target, vLng(2), undefined, target, small))).toBe('error 14');
+
+		let work = 0;
+		const env = makeEnv({ meter: { charge: (units) => (work += units) } });
+		const result = midBAssign(target, vLng(2), vLng(2_000_000_000), target, env);
+		expect(toStr(result)).toHaveLength(1001);
+		expect(work).toBeGreaterThan(1001);
 	});
 
 	it('Replace stops growing at the string limit', () => {

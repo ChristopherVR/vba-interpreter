@@ -10,7 +10,7 @@ import {
 	debugPrint,
 	fixLen,
 	midAssign,
-	notSupported,
+	midBAssign,
 	scalar,
 	toLng,
 	toStr,
@@ -29,10 +29,6 @@ import { elementVt } from './cells';
 import type { StatementCompilerLike, StatementHandlers } from './statement-types';
 import { filePrintStatement } from './files';
 import { assignment } from './stores';
-
-const unsupported = (what: string) => (c: StatementCompilerLike) => {
-	c.b.emit(() => notSupported(what));
-};
 
 function redimClause(c: StatementCompilerLike, clause: ReDimClause, preserve: boolean): void {
 	const ref = c.x.ref(clause.target);
@@ -150,7 +146,7 @@ export const SIMPLE: Omit<
 		});
 	},
 	MidAssignment: (c, s) => {
-		if (s.function === 'MidB') return unsupported('MidB statement')(c);
+		const assign = s.function === 'MidB' ? midBAssign : midAssign;
 		const ref = c.x.ref(s.target);
 		const parts: Part<Value>[] = [
 			c.x.scalar(s.start),
@@ -163,7 +159,7 @@ export const SIMPLE: Omit<
 				const r = ref(f);
 				const put = (cell: Ref) => {
 					const [start, length, value] = vals as [Value, Value, Value];
-					cell.set(midAssign(cell.get(), start, length, value, f.session));
+					cell.set(assign(cell.get(), start, length, value, f.session));
 					return undefined;
 				};
 				return r instanceof Promise ? r.then(put) : put(r);

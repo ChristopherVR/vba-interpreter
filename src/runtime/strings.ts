@@ -151,6 +151,46 @@ export function midAssign(
 	return out(s.slice(0, st - 1) + r.slice(0, n) + s.slice(st - 1 + n));
 }
 
+/** `MidB(target, start[, length]) = replacement`, using 1-based UTF-16LE byte offsets. */
+export function midBAssign(
+	target: Value,
+	start: Value,
+	length: Value | undefined,
+	replacement: Value,
+	env: VbaEnv = DEFAULT_ENV,
+): Value {
+	const s = str(target, env) ?? nullUse();
+	const r = str(replacement, env) ?? nullUse();
+	const offset = toLng(scalar(start), env) - 1;
+	if (offset < 0 || offset >= s.length * 2) invalid();
+	const size = Math.min(
+		given(length) ? count(length, env) : r.length * 2,
+		r.length * 2,
+		s.length * 2 - offset,
+	);
+	checkStringLength(s.length, env.limits);
+	if (size === 0) return out(s);
+	chargeWork(env, s.length + size);
+	const end = offset + size;
+	const firstUnit = Math.floor(offset / 2);
+	const lastUnit = Math.ceil(end / 2);
+	if (offset % 2 === 0 && size % 2 === 0)
+		return out(s.slice(0, firstUnit) + r.slice(0, size / 2) + s.slice(lastUnit));
+
+	// Preserve the other half of a UTF-16 code unit when only one of its bytes is replaced.
+	const byte = (position: number): number => {
+		const i = position - offset;
+		const inReplacement = i >= 0 && i < size;
+		const index = inReplacement ? i : position;
+		const source = inReplacement ? r : s;
+		return (source.charCodeAt(Math.floor(index / 2)) >>> ((index % 2) * 8)) & 0xff;
+	};
+	let edited = '';
+	for (let i = firstUnit * 2; i < lastUnit * 2; i += 2)
+		edited += String.fromCharCode(byte(i) | (byte(i + 1) << 8));
+	return out(s.slice(0, firstUnit) + edited + s.slice(lastUnit));
+}
+
 /** VBA's `LCase` function. Null gives Null. */
 export const lCase = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => wrapV(v, env, toLower);
 /** VBA's `LCase$` function. Null raises error 94. */

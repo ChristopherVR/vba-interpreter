@@ -1,0 +1,16 @@
+{
+  "output": [
+    "aligned aXc 6",
+    "crossing 22625 89 6",
+    "single 22625 bc 6",
+    "clipped abX 6",
+    "short replacement aZc 6",
+    "zero start 5 abX",
+    "past end 5 abX",
+    "negative length 5 abX",
+    "zero length 0 abX"
+  ],
+  "result": null,
+  "error": null,
+  "ended": false
+}

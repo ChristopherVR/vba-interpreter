@@ -38,7 +38,7 @@ Supported, following [MS-VBAL]:
   arguments, `Friend`.
 - **Statements**: `If`, `Select Case`, `For`, `For Each`, `Do ... Loop`, `While ... Wend`,
   `With`, `Exit`, `GoTo`, `GoSub ... Return`, `On ... GoTo/GoSub`, line numbers and labels,
-  `ReDim [Preserve]`, `Erase`, `LSet`, `RSet`, `Mid` assignment, `Let`, `Set`, `Call`,
+  `ReDim [Preserve]`, `Erase`, `LSet`, `RSet`, `Mid` and `MidB` assignment, `Let`, `Set`, `Call`,
   `RaiseEvent`, `End`, `Stop`, `Debug.Print`, `Debug.Assert`.
 - **Error handling**: `On Error GoTo`, `On Error Resume Next`, `On Error GoTo 0/-1`, `Resume`,
   `Resume Next`, `Resume label`, `Err` with all its members, `Erl`, `Error`, `CVErr`.
@@ -60,6 +60,10 @@ the test asks for its removal.
 
 Also not covered:
 
+- Odd-length binary strings are not represented separately from ordinary UTF-16 strings.
+  On ordinary strings, `MidB` assignment preserves byte offsets; the `LeftB`, `RightB`, and
+  `MidB` functions still round slices to whole UTF-16 code units.
+
 - UserForms are not drawn; form modules run as code, and showing a form is the host's job.
 - p-code and the performance cache in Office files are never read: only source runs.
 - There is no debugger: `Stop` halts the run, and `Debug.Assert` reports to the debug sink.
@@ -69,6 +73,19 @@ Also not covered:
   tested.
 - Visio's Macros dialog rules have not been observed; `listProcedures` uses the generic rules for
   it.
+
+### Priority for parity work
+
+| Area                        | Limit today                                                                                                                                                                                           | What to verify next                                                                                                                                                                                            |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Binary strings              | The string value stores UTF-16 code units, not an independent byte count.                                                                                                                             | Capture odd-length `ChrB`, `LenB`, `LeftB`, `RightB`, `MidB`, `InStrB` and `StrConv` combinations against Excel. Agree on a byte-length representation both executors can carry before changing shared values. |
+| Date and numeric conversion | Three micro-probes are marked as expected differences: two second-rounding boundaries (`Second` and an extreme `CDate` display) and `CDbl("0E308")`. The separate macro corpus has no known failures. | Probe adjacent serials and repeat the scientific-notation observation in more than one Office build. Derive a rule rather than special-casing a captured number.                                               |
+| Regional settings           | The corpus uses en-US and an ISO short date. ANSI byte conversions are not a general Windows code-page layer, and East Asian width/kana conversions raise an error.                                   | Compare captures from representative date formats and code pages; document each added locale with expected outputs and tests.                                                                                  |
+| Forms and document objects  | The interpreter executes the language and binds host objects; it does not draw UserForms or implement Word, Excel, PowerPoint or Visio object models.                                                 | Use host-side conformance fixtures for form lifecycle, Office document events and common read/write object members. Keep the language engine format-neutral.                                                   |
+| Interactive execution       | `DoEvents` yields to the host and returns 0. No debugger is exposed.                                                                                                                                  | Define an opt-in host API with bounded scheduling, explicit pause/step/resume behaviour and deterministic tests.                                                                                               |
+| Macro discovery             | Visio uses generic rules for listing procedures.                                                                                                                                                      | Compare benign representative projects with the Visio Macros dialog and record rules before implementing them.                                                                                                 |
+
+Sandbox refusals and source-only execution are security boundaries, not parity work.
 
 ## What is refused
 
