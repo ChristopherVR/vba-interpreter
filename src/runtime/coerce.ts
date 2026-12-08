@@ -40,16 +40,22 @@ const nullUse = (): never => {
 	throw new VbaRuntimeError(94);
 };
 
-/** The Boolean a String spells: "True"/"False" (any case, trimmed), the locale's names, #TRUE#. */
-export function boolText(s: string, env: VbaEnv = DEFAULT_ENV): boolean | undefined {
-	const t = s.trim();
-	const lower = t.toLowerCase();
-	if (lower === 'true' || lower === env.locale.trueName.toLowerCase() || t === '#TRUE#')
-		return true;
-	if (lower === 'false' || lower === env.locale.falseName.toLowerCase() || t === '#FALSE#')
-		return false;
+function boolName(s: string, env: VbaEnv): boolean | undefined {
+	const lower = s.toLowerCase();
+	if (lower === 'true' || lower === env.locale.trueName.toLowerCase()) return true;
+	if (lower === 'false' || lower === env.locale.falseName.toLowerCase()) return false;
 	return undefined;
 }
+
+/** The Boolean a String spells: exact #TRUE#/#FALSE#, or an unpadded name (any case). */
+export function boolText(s: string, env: VbaEnv = DEFAULT_ENV): boolean | undefined {
+	if (s === '#TRUE#') return true;
+	if (s === '#FALSE#') return false;
+	return boolName(s, env);
+}
+
+// Office ignores these collation characters in plain Boolean names, not in #TRUE#/#FALSE#.
+const BOOL_NAME_IGNORABLE = /[\0\u00AD\uFEFF]/gu;
 
 /**
  * Let-coercion to Boolean: a number is True when it is not 0; a String reads as "True", "False"
@@ -65,7 +71,11 @@ export function toBool(v: Value, env: VbaEnv = DEFAULT_ENV): boolean {
 		case 1:
 			return nullUse();
 		case 8:
-			return boolText(v.v, env) ?? toDbl(v, env) !== 0;
+			return (
+				boolText(v.v, env) ??
+				boolName(v.v.replace(BOOL_NAME_IGNORABLE, ''), env) ??
+				toDbl(v, env) !== 0
+			);
 		case 6:
 		case 20:
 		case 14:
