@@ -107,8 +107,10 @@ the [security page](./security#what-is-refused).
 A `$` suffix selects the String-returning form when VBA defines one (for example `Left$` or
 `VBA.Left$`). Without the suffix, `Left(Null, 2)` returns Null; `Left$(Null, 2)` raises error 94.
 
-The standard `Strings` module also qualifies its own functions, as in `VBA.Strings.Chr$(65)`
-or `Strings.Trim$(text)`. Other modules' functions are not visible through `Strings`.
+The standard `Strings`, `DateTime`, and `Conversion` modules qualify their own supported functions.
+For example, `VBA.Strings.Chr$(65)`, `DateTime.DateSerial(2026, 1, 1)`, and
+`VBA.Conversion.Hex$(255)` are valid. A module qualifier does not expose other modules' functions.
+This adds no clock-setting capability or support for switching calendars.
 
 Every function of VBA's library the binder knows, read from the source
 (`LIBRARY_FUNCTIONS` in `vba-interpreter/semantic`). Optional parameters are in brackets.

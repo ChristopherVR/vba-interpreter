@@ -1,7 +1,7 @@
 // The VBA library catalogue: one case-insensitive lookup over functions, constants and objects.
 import { LIBRARY_CONSTANTS } from './constants';
-import type { LibraryEntry, LibraryFunction, LibraryObject } from './entry';
-import { LIBRARY_FUNCTIONS, STRINGS } from './functions';
+import type { LibraryEntry, LibraryFunction, LibraryModuleName, LibraryObject } from './entry';
+import { CONVERSION, DATES, LIBRARY_FUNCTIONS, STRINGS } from './functions';
 
 export * from './entry';
 export { LIBRARY_CONSTANTS } from './constants';
@@ -11,10 +11,20 @@ const OBJECTS: readonly LibraryObject[] = [
 	{ kind: 'object', name: 'Err' },
 	{ kind: 'object', name: 'Debug' },
 	{ kind: 'object', name: 'VBA' },
-	{ kind: 'object', name: 'Strings' },
 ];
 
+/** Use the same declarations for both qualified and unqualified member lookup. */
+const MODULES: Record<LibraryModuleName, readonly LibraryFunction[]> = {
+	Strings: STRINGS,
+	DateTime: DATES,
+	Conversion: CONVERSION,
+};
+const MEMBERS = new Map<string, ReadonlyMap<string, LibraryFunction>>();
 const TABLE = new Map<string, LibraryEntry>();
+for (const name of Object.keys(MODULES) as LibraryModuleName[]) {
+	TABLE.set(name.toLowerCase(), { kind: 'object', name });
+	MEMBERS.set(name, new Map(MODULES[name].map((entry) => [entry.name.toLowerCase(), entry])));
+}
 for (const entry of [...LIBRARY_FUNCTIONS, ...LIBRARY_CONSTANTS, ...OBJECTS])
 	TABLE.set(entry.name.toLowerCase(), entry);
 
@@ -22,11 +32,16 @@ for (const entry of [...LIBRARY_FUNCTIONS, ...LIBRARY_CONSTANTS, ...OBJECTS])
 export const libraryEntry = (name: string): LibraryEntry | undefined =>
 	TABLE.get(name.toLowerCase());
 
-const STRING_MEMBERS = new Map(STRINGS.map((entry) => [entry.name.toLowerCase(), entry]));
+/** Whether an object entry represents a library module, rather than a runtime object. */
+export const isLibraryModule = (name: LibraryObject['name']): name is LibraryModuleName =>
+	MEMBERS.has(name);
 
-/** A member of the standard Strings module, not the full VBA library. */
-export const stringsMember = (name: string): LibraryFunction | undefined =>
-	STRING_MEMBERS.get(name.toLowerCase());
+/** Resolve the VBA root or a module's own members. Modules never fall back to the root. */
+export const libraryMember = (
+	owner: 'VBA' | LibraryModuleName,
+	name: string,
+): LibraryEntry | undefined =>
+	owner === 'VBA' ? libraryEntry(name) : MEMBERS.get(owner)?.get(name.toLowerCase());
 
 /** Every entry, for executors that build a dispatch table up front. */
 export const libraryEntries = (): IterableIterator<LibraryEntry> => TABLE.values();

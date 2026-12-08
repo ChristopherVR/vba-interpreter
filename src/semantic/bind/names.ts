@@ -3,7 +3,7 @@
 // `Err.Number`), UDT fields, With members, and what is left to run time.
 import type { DictionaryAccess, MemberAccess, NameExpression, NameRef } from '../../lang/index';
 import type { Binding } from '../bindings';
-import { libraryEntry, stringsMember } from '../library/index';
+import { isLibraryModule, libraryEntry, libraryMember } from '../library/index';
 import { PropertyGroup } from '../procedure';
 import type { ModuleMemberSymbol } from '../module';
 import { memberBinding, isVisible } from '../scope';
@@ -202,9 +202,10 @@ function qualifiedMember(
 		case 'libraryObject': {
 			if (object.entry.name === 'Err') return { kind: 'errMember', name: member.name };
 			if (object.entry.name === 'Debug') return { kind: 'debugMember', name: member.name };
-			const lookup = object.entry.name === 'Strings' ? stringsMember : libraryEntry;
+			const owner = object.entry.name;
+			const lookup = (name: string) => libraryMember(owner, name);
 			const entry = stringTwin(member, lookup) ?? lookup(member.name);
-			if (entry?.kind === 'object' && entry.name === 'Strings' && member.suffix === null)
+			if (entry?.kind === 'object' && isLibraryModule(entry.name) && member.suffix === null)
 				return { kind: 'libraryObject', entry };
 			if (entry?.kind === 'function') return { kind: 'libraryFunction', entry };
 			if (entry?.kind === 'constant') return { kind: 'libraryConstant', entry };

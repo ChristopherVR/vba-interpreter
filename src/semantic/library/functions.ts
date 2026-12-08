@@ -65,7 +65,7 @@ export const STRINGS: readonly LibraryFunction[] = [
 	fn('MonthName', 'monthName', 'env', 'Month Abbreviate', { required: 1 }),
 ];
 
-const CONVERSION: LibraryFunction[] = [
+export const CONVERSION: readonly LibraryFunction[] = [
 	...twin('Str', 'str', 'strS', 'env', 'Number'),
 	fn('Val', 'val', 'env', 'String', { returns: 'Double' }),
 	...twin('Hex', 'hex', 'hexS', 'env', 'Number'),
@@ -85,6 +85,8 @@ const CONVERSION: LibraryFunction[] = [
 	fn('CStr', 'cStr', 'conversion', 'Expression', { returns: 'String' }),
 	fn('CVar', 'cVar', 'pure', 'Expression'),
 	fn('CVErr', 'cVErr', 'env', 'Expression'),
+	fn('Fix', 'fix', 'env', 'Number'),
+	fn('Int', 'int', 'env', 'Number'),
 	// Error without an argument is the message of Err.Number: the executor supplies it.
 	fn('Error', 'error', 'special', 'ErrorNumber', { required: 0 }),
 	fn('Error$', 'error', 'special', 'ErrorNumber', { required: 0, returns: 'String' }),
@@ -95,8 +97,6 @@ const MATH: LibraryFunction[] = [
 	fn('Atn', 'atn', 'env', 'Number', { returns: 'Double' }),
 	fn('Cos', 'cos', 'env', 'Number', { returns: 'Double' }),
 	fn('Exp', 'exp', 'env', 'Number', { returns: 'Double' }),
-	fn('Fix', 'fix', 'env', 'Number'),
-	fn('Int', 'int', 'env', 'Number'),
 	fn('Log', 'log', 'env', 'Number', { returns: 'Double' }),
 	fn('Rnd', 'rnd', 'session', 'Number', { required: 0, returns: 'Single' }),
 	fn('Randomize', 'randomize', 'session', 'Number', { required: 0, statement: true }),
@@ -107,7 +107,7 @@ const MATH: LibraryFunction[] = [
 	fn('Tan', 'tan', 'env', 'Number', { returns: 'Double' }),
 ];
 
-const DATES: LibraryFunction[] = [
+export const DATES: readonly LibraryFunction[] = [
 	fn('Date', 'date', 'session', ''),
 	fn('Date$', 'dateS', 'session', ''),
 	fn('Now', 'now', 'session', ''),

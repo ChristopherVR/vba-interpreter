@@ -26,6 +26,28 @@ const text = (v: Value | undefined) => (v === undefined ? undefined : toStr(v));
 
 describe('createInterpreter', () => {
 	it.each([
+		['VBA.DateTime.Year(VBA.DateTime.DateSerial(2026, 1, 2))', 2, 2026],
+		['dAtEtImE.Day(DateSerial(2026, 1, 2))', 2, 2],
+		['VBA.Conversion.Hex$(255)', 8, 'FF'],
+		['Conversion.Fix(-1.75)', 5, -1],
+	])('resolves VBA DateTime and Conversion members for %s', async (expression, vt, v) => {
+		const { p } = program([
+			std(`Function Main() As Variant\n  Main = ${expression}\nEnd Function`),
+		]);
+		expect(await p.run('Main')).toMatchObject({ ok: true, value: { vt, v } });
+	});
+
+	it.each(['VBA.DateTime.MonthName(1)', 'VBA.Conversion.Abs(-1)', 'VBA.DateTime.Calendar'])(
+		'refuses unimplemented or cross-module library member %s',
+		async (expression) => {
+			const { p } = program([
+				std(`Function Main() As Variant\n  Main = ${expression}\nEnd Function`),
+			]);
+			expect(await p.run('Main')).toMatchObject({ ok: false, status: 'compile' });
+		},
+	);
+
+	it.each([
 		['VBA.Strings.Chr$(65)', 'A'],
 		['vBa.sTrInGs.lEfT$("abc", Length:=2)', 'ab'],
 		['Strings.Trim$(" ab ")', 'ab'],

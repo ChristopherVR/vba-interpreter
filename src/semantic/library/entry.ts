@@ -64,12 +64,15 @@ export interface LibraryConstant {
 	readonly type: StaticType;
 }
 
-/** Runtime objects (`Err`, `Debug`) and library qualifiers (`VBA`, `Strings`). */
+/** Names of supported standard library module qualifiers. */
+export type LibraryModuleName = 'Strings' | 'DateTime' | 'Conversion';
+
+/** Runtime objects (`Err`, `Debug`) and compile-time library qualifiers. */
 export interface LibraryObject {
 	/** Marks an object entry. */
 	readonly kind: 'object';
 	/** Which object. */
-	readonly name: 'Err' | 'Debug' | 'VBA' | 'Strings';
+	readonly name: 'Err' | 'Debug' | 'VBA' | LibraryModuleName;
 }
 
 /** Any entry of VBA's library, told apart by `kind`. */
