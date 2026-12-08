@@ -4,6 +4,7 @@ import { VbaRuntimeError } from './errors';
 import { curDir, kill, fileOpen } from './filesystem';
 import { collectionObject } from './collection';
 import type { VbaObject } from './host';
+import { hostClass } from './host-class';
 import {
 	callByName,
 	createObject,
@@ -11,6 +12,7 @@ import {
 	environ,
 	inputBox,
 	msgBox,
+	partition,
 	shell,
 } from './interaction';
 import { createSession } from './session';
@@ -27,6 +29,38 @@ const failure = (f: () => unknown): string => {
 };
 
 describe('Interaction', () => {
+	it('reads each Partition default value once in argument order', () => {
+		const calls: string[] = [];
+		const make = hostClass<{ name: string; value: number }>({
+			name: 'NumberSource',
+			defaultMember: 'Value',
+			members: {
+				Value: {
+					get: ({ name, value }) => {
+						const alreadyRead = calls.includes(name);
+						calls.push(name);
+						return vDbl(alreadyRead ? 0 : value);
+					},
+				},
+			},
+		});
+		const source = (name: string, value: number) => vObj(make({ name, value }));
+		expect(
+			partition(
+				source('number', 19.5),
+				source('start', 0),
+				source('stop', 99),
+				source('interval', 10),
+			),
+		).toEqual(vStr(' 20: 29'));
+		expect(calls).toEqual(['number', 'start', 'stop', 'interval']);
+		calls.length = 0;
+		expect(
+			partition(source('number', 5), NULL, source('stop', 99), source('interval', 10)),
+		).toEqual(NULL);
+		expect(calls).toEqual(['number']);
+	});
+
 	it('reports MsgBox and InputBox honestly without a host UI', () => {
 		const s = createSession();
 		expect(failure(() => msgBox(s, vStr('hi')))).toBe(

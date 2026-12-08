@@ -25,6 +25,25 @@ const mod = (name: string, kind: VbaSourceModule['kind'], source: string): VbaSo
 });
 
 describe('interop', () => {
+	it('runs Partition with VBA even rounding and Null propagation', async () => {
+		const p = createInterpreter({
+			modules: [
+				mod(
+					'Module1',
+					'standard',
+					`Function Bucket() As String
+	Bucket = Partition(19.5, 0, 99, 10)
+End Function
+Function MissingBucket() As Boolean
+	MissingBucket = IsNull(Partition(5, Null, 99, 10))
+End Function`,
+				),
+			],
+		});
+		expect(await p.run('Bucket')).toMatchObject({ ok: true, value: vStr(' 20: 29') });
+		expect(await p.run('MissingBucket')).toMatchObject({ ok: true, value: { vt: 11, v: true } });
+	});
+
 	it('hands class instances to the host, which calls their members', async () => {
 		const p = createInterpreter({
 			modules: [

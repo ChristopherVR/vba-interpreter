@@ -44,11 +44,18 @@ export function partition(
 	interval: Value,
 	env: VbaEnv = DEFAULT_ENV,
 ): Value {
-	if ([number, start, stop, interval].some((v) => scalar(v).vt === 1)) return NULL;
-	const n = toLng(scalar(number), env);
-	const lo = toLng(scalar(start), env);
-	const hi = toLng(scalar(stop), env);
-	const step = toLng(scalar(interval), env);
+	// Resolve each simple data value once: a default property getter can have side effects.
+	const args = [number, start, stop, interval] satisfies [Value, Value, Value, Value];
+	for (const index of [0, 1, 2, 3] as const) {
+		const value = scalar(args[index]);
+		if (value.vt === 1) return NULL;
+		args[index] = value;
+	}
+	const [value, lower, upper, size] = args;
+	const n = toLng(value, env);
+	const lo = toLng(lower, env);
+	const hi = toLng(upper, env);
+	const step = toLng(size, env);
 	if (lo < 0 || hi <= lo || step < 1) throw new VbaRuntimeError(5);
 	const width = Math.max(String(hi + 1).length, String(lo - 1).length);
 	const pad = (x: number): string => String(x).padStart(width, ' ');
