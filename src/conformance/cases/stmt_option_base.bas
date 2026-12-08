@@ -9,6 +9,12 @@ Sub Main()
     Dim v As Variant
     v = Array(10, 20, 30)
     Out "Array", LBound(v), UBound(v)
+    v = VBA.Array(10, 20, 30)
+    Out "VBA.Array", LBound(v), UBound(v), v(0)
+    v = Array()
+    Out "Empty Array", LBound(v), UBound(v)
+    v = VBA.Array()
+    Out "Empty VBA.Array", LBound(v), UBound(v)
     v = Split("x,y", ",")
     Out "Split", LBound(v), UBound(v)
     Dim m(2, 3) As Long

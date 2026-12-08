@@ -42,12 +42,10 @@ function bound(
 	return vLng(which === 'lbound' ? a.v.lbound(dim) : a.v.ubound(dim));
 }
 
-function special(entry: LibraryFunction, module: BoundModule): LibraryCall {
+function special(entry: LibraryFunction, arrayBase: 0 | 1): LibraryCall {
 	switch (entry.name.toLowerCase()) {
-		case 'array': {
-			const base = module.options.base;
-			return (_args, rest, f) => vArr(arrayOf(rest, base, f.session));
-		}
+		case 'array':
+			return (_args, rest, f) => vArr(arrayOf(rest, arrayBase, f.session));
 		case 'lbound':
 			return (args, _rest, f) => bound('lbound', args, f.session);
 		case 'ubound':
@@ -75,18 +73,28 @@ const vStrOf = (v: Value, s: VbaSession): Value => runtime.vStr(runtime.toStr(sc
 export class LibraryDispatch {
 	private readonly cache = new Map<string, LibraryCall>();
 	/** `typed`: a conversion whose argument has a static type (the invocation's `typedArgument`). */
-	compile(entry: LibraryFunction, module: BoundModule, typed = false): LibraryCall {
-		const key = `${module.name}\u0000${entry.name}\u0000${typed}`;
+	compile(
+		entry: LibraryFunction,
+		module: BoundModule,
+		typed = false,
+		arrayBase = module.options.base,
+	): LibraryCall {
+		const key = `${module.name}\u0000${entry.name}\u0000${typed}\u0000${arrayBase}`;
 		let call = this.cache.get(key);
 		if (!call) {
-			call = this.build(entry, module, typed);
+			call = this.build(entry, module, typed, arrayBase);
 			this.cache.set(key, call);
 		}
 		return call;
 	}
 
-	private build(entry: LibraryFunction, module: BoundModule, typed: boolean): LibraryCall {
-		if (entry.convention === 'special') return special(entry, module);
+	private build(
+		entry: LibraryFunction,
+		module: BoundModule,
+		typed: boolean,
+		arrayBase: 0 | 1,
+	): LibraryCall {
+		if (entry.convention === 'special') return special(entry, arrayBase);
 		const fn = entry.runtime ? exports[entry.runtime] : undefined;
 		if (typeof fn !== 'function')
 			return () => {

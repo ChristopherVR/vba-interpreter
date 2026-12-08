@@ -80,7 +80,14 @@ function decide(
 		case 'libraryFunction':
 			if (ctx.procedure) ctx.procedure.facts.library.add(b.entry);
 			if (b.entry.async) ctx.dynamic();
-			return { kind: 'library', entry: b.entry, site: matchLibrary(binder, b.entry, args, target) };
+			return {
+				kind: 'library',
+				entry: b.entry,
+				site: matchLibrary(binder, b.entry, args, target),
+				...(b.entry.name === 'Array'
+					? { arrayBase: target.kind === 'MemberAccess' ? 0 : ctx.module.options.base }
+					: {}),
+			};
 		case 'member':
 			return { kind: 'member', name: b.name };
 		case 'dynamic':

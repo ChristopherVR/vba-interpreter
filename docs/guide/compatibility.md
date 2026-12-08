@@ -30,6 +30,7 @@ Supported, following [MS-VBAL]:
 - **Modules**: standard, class, document and form modules; `Option Explicit`, `Option Base`,
   `Option Compare Binary|Text`, `Option Private Module`; module attributes (`VB_Name`,
   `VB_PredeclaredId`, `VB_UserMemId` for default members and `For Each`).
+  `Array` follows `Option Base`; `VBA.Array` is always zero-based.
 - **Declarations**: `Dim`, `Static`, `Private`, `Public`, `Global`, `Const`, `Type`, `Enum`,
   `Def*`, fixed-length strings, fixed and dynamic arrays of up to 60 dimensions, `As New`,
   `WithEvents`, `Event`, `Implements`.

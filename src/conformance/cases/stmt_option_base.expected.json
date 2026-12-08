@@ -1,11 +1,14 @@
 {
-    "output":  [
-                   "1 3 1 2 0",
-                   "Array 1 3",
-                   "Split 0 1",
-                   "1 3"
-               ],
-    "result":  null,
-    "error":  null,
-    "ended":  false
+  "output": [
+    "1 3 1 2 0",
+    "Array 1 3",
+    "VBA.Array 0 2 10",
+    "Empty Array 1 0",
+    "Empty VBA.Array 0 -1",
+    "Split 0 1",
+    "1 3"
+  ],
+  "result": null,
+  "error": null,
+  "ended": false
 }

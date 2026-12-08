@@ -49,6 +49,7 @@ export function invocationValue(
 				inv.entry,
 				x.ctx.module,
 				inv.typedArgument ?? false,
+				inv.arrayBase,
 			);
 			const values = libraryArgs(x, inv.site);
 			return (f) => {
