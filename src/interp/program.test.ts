@@ -37,6 +37,42 @@ describe('createInterpreter', () => {
 		expect(await p.run('Main')).toMatchObject({ ok: true, value: { vt, v } });
 	});
 
+	it.each([
+		['VBA.Math.Sqr(81)', 5, 9],
+		['mAtH.Sgn(-8)', 2, -1],
+		['VBA.Math.Round(2.5)', 5, 2],
+		['VBA.Financial.Pmt(0, 5, 250)', 5, -50],
+		['fInAnCiAl.SLN(1000, 100, 3)', 5, 300],
+	])('resolves VBA Math and Financial members for %s', async (expression, vt, v) => {
+		const { p } = program([
+			std(`Function Main() As Variant\n  Main = ${expression}\nEnd Function`),
+		]);
+		expect(await p.run('Main')).toMatchObject({ ok: true, value: { vt, v } });
+	});
+
+	it.each(['VBA.Math.Fix(-1)', 'VBA.Financial.Abs(-1)', 'Math.Pmt(0, 5, 250)'])(
+		'rejects an unrelated member through a numeric module: %s',
+		async (expression) => {
+			const { p } = program([
+				std(`Function Main() As Variant\n  Main = ${expression}\nEnd Function`),
+			]);
+			expect(await p.run('Main')).toMatchObject({ ok: false, status: 'compile' });
+		},
+	);
+
+	it('keeps qualified Rnd in the same VBA session as unqualified Rnd', async () => {
+		const { p } = program([
+			std(`Function Main() As Boolean
+    Dim seeded As Single
+    seeded = VBA.Math.Rnd(-1)
+    VBA.Math.Randomize 42
+    seeded = Math.Rnd()
+    Main = (Rnd(0) = seeded)
+End Function`),
+		]);
+		expect(await p.run('Main')).toMatchObject({ ok: true, value: { vt: 11, v: true } });
+	});
+
 	it.each(['VBA.DateTime.MonthName(1)', 'VBA.Conversion.Abs(-1)', 'VBA.DateTime.Calendar'])(
 		'refuses unimplemented or cross-module library member %s',
 		async (expression) => {

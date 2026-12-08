@@ -92,7 +92,8 @@ export const CONVERSION: readonly LibraryFunction[] = [
 	fn('Error$', 'error', 'special', 'ErrorNumber', { required: 0, returns: 'String' }),
 ];
 
-const MATH: LibraryFunction[] = [
+/** Public procedures of the standard Math module (MS-VBAL 6.1.2.10). */
+export const MATH: readonly LibraryFunction[] = [
 	fn('Abs', 'abs', 'env', 'Number'),
 	fn('Atn', 'atn', 'env', 'Number', { returns: 'Double' }),
 	fn('Cos', 'cos', 'env', 'Number', { returns: 'Double' }),
@@ -189,7 +190,8 @@ const INTERACTION: LibraryFunction[] = [
 	fn('GetAllSettings', 'getAllSettings', 'pure', 'AppName Section'),
 ];
 
-const FINANCIAL: LibraryFunction[] = [
+/** Public functions of the standard Financial module (MS-VBAL 6.1.2.6). */
+export const FINANCIAL: readonly LibraryFunction[] = [
 	fn('FV', 'fv', 'env', 'Rate NPer Pmt PV Type', { required: 3, returns: 'Double' }),
 	fn('PV', 'pv', 'env', 'Rate NPer Pmt FV Type', { required: 3, returns: 'Double' }),
 	fn('Pmt', 'pmt', 'env', 'Rate NPer PV FV Type', { required: 3, returns: 'Double' }),

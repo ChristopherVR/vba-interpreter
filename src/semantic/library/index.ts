@@ -1,7 +1,7 @@
 // The VBA library catalogue: one case-insensitive lookup over functions, constants and objects.
 import { LIBRARY_CONSTANTS } from './constants';
 import type { LibraryEntry, LibraryFunction, LibraryModuleName, LibraryObject } from './entry';
-import { CONVERSION, DATES, LIBRARY_FUNCTIONS, STRINGS } from './functions';
+import { CONVERSION, DATES, FINANCIAL, LIBRARY_FUNCTIONS, MATH, STRINGS } from './functions';
 
 export * from './entry';
 export { LIBRARY_CONSTANTS } from './constants';
@@ -18,6 +18,8 @@ const MODULES: Record<LibraryModuleName, readonly LibraryFunction[]> = {
 	Strings: STRINGS,
 	DateTime: DATES,
 	Conversion: CONVERSION,
+	Math: MATH,
+	Financial: FINANCIAL,
 };
 const MEMBERS = new Map<string, ReadonlyMap<string, LibraryFunction>>();
 const TABLE = new Map<string, LibraryEntry>();
