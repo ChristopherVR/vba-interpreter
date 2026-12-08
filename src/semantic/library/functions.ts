@@ -159,11 +159,16 @@ const INTRINSICS: readonly LibraryFunction[] = [
 	fn('Erl', null, 'special', '', { returns: 'Long' }),
 ];
 
-const INTERACTION: LibraryFunction[] = [
+/** Side-effect-free procedures in the standard Interaction module (MS-VBAL 6.1.2.8). */
+export const INTERACTION_EXPRESSIONS: readonly LibraryFunction[] = [
 	fn('Choose', 'choose', 'list', 'Index Choice...', { mayReturnObject: true }),
 	fn('Switch', 'switchOf', 'list', 'VarExpr...', { mayReturnObject: true }),
 	fn('IIf', 'iif', 'env', 'Expression TruePart FalsePart', { mayReturnObject: true }),
 	fn('Partition', 'partition', 'env', 'Number Start Stop Interval'),
+];
+
+const INTERACTION: readonly LibraryFunction[] = [
+	...INTERACTION_EXPRESSIONS,
 	...twin('Environ', 'environ', 'environ', 'session', 'Expression'),
 	fn('MsgBox', 'msgBox', 'session', 'Prompt Buttons Title', { required: 1, async: true }),
 	fn('InputBox', 'inputBox', 'session', 'Prompt Title Default', { required: 1, async: true }),

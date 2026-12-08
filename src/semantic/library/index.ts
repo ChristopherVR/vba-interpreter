@@ -6,6 +6,7 @@ import {
 	DATES,
 	FINANCIAL,
 	INFORMATION,
+	INTERACTION_EXPRESSIONS,
 	LIBRARY_FUNCTIONS,
 	MATH,
 	STRINGS,
@@ -29,6 +30,7 @@ const MODULES: Record<LibraryModuleName, readonly LibraryFunction[]> = {
 	Math: MATH,
 	Financial: FINANCIAL,
 	Information: INFORMATION,
+	Interaction: INTERACTION_EXPRESSIONS,
 };
 const MEMBERS = new Map<string, ReadonlyMap<string, LibraryFunction>>();
 const TABLE = new Map<string, LibraryEntry>();

@@ -71,7 +71,8 @@ export type LibraryModuleName =
 	| 'Conversion'
 	| 'Math'
 	| 'Financial'
-	| 'Information';
+	| 'Information'
+	| 'Interaction';
 
 /** Runtime objects (`Err`, `Debug`) and compile-time library qualifiers. */
 export interface LibraryObject {

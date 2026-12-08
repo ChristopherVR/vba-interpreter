@@ -26,6 +26,37 @@ const text = (v: Value | undefined) => (v === undefined ? undefined : toStr(v));
 
 describe('createInterpreter', () => {
 	it.each([
+		['VBA.Interaction.Choose(2, "a", "b")', 8, 'b'],
+		['iNtErAcTiOn.Switch(False, 1, True, 2)', 2, 2],
+		['Interaction.IIf(False, 1, 2)', 2, 2],
+		['Interaction.Partition(2, 0, 9, 5)', 8, ' 0: 4'],
+	])('resolves qualified Interaction calls for %s', async (expression, vt, v) => {
+		const { p } = program([
+			std(`Function Main() As Variant\n  Main = ${expression}\nEnd Function`),
+		]);
+		expect(await p.run('Main')).toMatchObject({ ok: true, value: { vt, v } });
+	});
+
+	it('preserves eager evaluation with qualified IIf', async () => {
+		const { p } = program([
+			std(`Function Main() As Long
+    On Error Resume Next
+    Dim result As Variant
+    result = VBA.Interaction.IIf(True, 1, 1 / 0)
+    Main = Err.Number
+End Function`),
+		]);
+		expect(await p.run('Main')).toMatchObject({ ok: true, value: { vt: 3, v: 11 } });
+	});
+
+	it('does not fall back to the VBA root for a missing Interaction method', async () => {
+		const { p } = program([
+			std('Function Main() As Variant\n  Main = Interaction.Abs(-1)\nEnd Function'),
+		]);
+		expect(await p.run('Main')).toMatchObject({ ok: false, status: 'compile' });
+	});
+
+	it.each([
 		['VBA.Information.IsArray(Array(1, 2))', 11, true],
 		['iNfOrMaTiOn.TypeName(Null)', 8, 'Null'],
 		['Information.VarType(Array(1, 2))', 3, 8204],
