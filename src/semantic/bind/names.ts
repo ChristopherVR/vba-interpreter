@@ -52,6 +52,11 @@ export function bindingType(b: Binding): StaticType {
 	}
 }
 
+/** A library String twin, if the name explicitly ends in `$`. */
+function stringTwin(ref: NameRef) {
+	return ref.suffix === '$' ? libraryEntry(`${ref.name}$`) : undefined;
+}
+
 /** Resolves a simple name; reports what cannot be resolved. */
 export function bindName(
 	ctx: BindContext,
@@ -71,13 +76,8 @@ export function bindName(
 		return ctx.bind(node, { kind: 'result', symbol: p.result, procedure: p });
 	let found = ctx.scope.lookup(ref.name);
 	// `Left$` names the String twin of `Left`: the library keeps both under their own names.
-	if (
-		found &&
-		typeof found === 'object' &&
-		found.kind === 'libraryFunction' &&
-		ref.suffix === '$'
-	) {
-		const twin = libraryEntry(`${ref.name}$`);
+	if (found && typeof found === 'object' && found.kind === 'libraryFunction') {
+		const twin = stringTwin(ref);
 		if (twin?.kind === 'function') found = { kind: 'libraryFunction', entry: twin };
 	}
 	if (found === 'ambiguous') {
@@ -202,7 +202,7 @@ function qualifiedMember(
 		case 'libraryObject': {
 			if (object.entry.name === 'Err') return { kind: 'errMember', name: member.name };
 			if (object.entry.name === 'Debug') return { kind: 'debugMember', name: member.name };
-			const entry = libraryEntry(member.name);
+			const entry = stringTwin(member) ?? libraryEntry(member.name);
 			if (entry?.kind === 'function') return { kind: 'libraryFunction', entry };
 			if (entry?.kind === 'constant') return { kind: 'libraryConstant', entry };
 			ctx.report('method-or-data-member-not-found', member.span, member.name);

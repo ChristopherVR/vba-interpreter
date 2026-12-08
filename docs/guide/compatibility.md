@@ -104,6 +104,9 @@ the [security page](./security#what-is-refused).
 
 ## Library functions
 
+A `$` suffix selects the String-returning form when VBA defines one (for example `Left$` or
+`VBA.Left$`). Without the suffix, `Left(Null, 2)` returns Null; `Left$(Null, 2)` raises error 94.
+
 Every function of VBA's library the binder knows, read from the source
 (`LIBRARY_FUNCTIONS` in `vba-interpreter/semantic`). Optional parameters are in brackets.
 

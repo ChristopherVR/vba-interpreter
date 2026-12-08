@@ -25,6 +25,26 @@ function program(modules: VbaSourceModule[], options: Partial<VbaProgramOptions>
 const text = (v: Value | undefined) => (v === undefined ? undefined : toStr(v));
 
 describe('createInterpreter', () => {
+	it.each(['Left$(Null, 2)', 'VBA.Left$(Null, 2)'])(
+		'raises Invalid use of Null for the String-returning %s',
+		async (expression) => {
+			const { p } = program([
+				std(`Function Main() As Variant\n  Main = ${expression}\nEnd Function`),
+			]);
+			expect(await p.run('Main')).toMatchObject({ ok: false, error: { number: 94 } });
+		},
+	);
+
+	it.each(['Left(Null, 2)', 'VBA.Left(Null, 2)'])(
+		'returns Null from the Variant-returning %s',
+		async (expression) => {
+			const { p } = program([
+				std(`Function Main() As Variant\n  Main = ${expression}\nEnd Function`),
+			]);
+			expect(await p.run('Main')).toMatchObject({ ok: true, value: { vt: 1 } });
+		},
+	);
+
 	it('runs a Sub and prints through the session', async () => {
 		const { p, printed } = program([std('Sub Hello()\n  Debug.Print "a"; 1 + 2\nEnd Sub\n')]);
 		const r = await p.run('Hello');
