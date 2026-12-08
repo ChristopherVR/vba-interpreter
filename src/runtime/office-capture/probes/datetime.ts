@@ -464,6 +464,20 @@ export const probes: readonly Probe[] = [
 	...[10.6, 11.5, 12.5, 59.5, 59.7, 0.5, 1.5].map((x) =>
 		p(`second.half.${x}`, `Second(CDate(${x} / 86400))`, () => second(vDbl(x / 86_400), env)),
 	),
+	p(
+		'second.half.variable',
+		'!Dim a As Double, b As Double: a = 0.5 / 86400: b = 10 / 86400: v = Second(CDate(a + b))',
+		() => second(vDbl(0.5 / 86_400 + 10 / 86_400), env),
+	),
+	p('second.half.calendar', 'Second(CDate(45000 + 0.5 / 86400#))', () =>
+		second(vDbl(45_000 + 0.5 / 86_400), env),
+	),
+	p('day.midnight.neg', 'Day(CDate(-1.99999999#))', () => day(vDbl(-1.99999999), env)),
+	p('day.midnight.pos', 'Day(CDate(0.99999999#))', () => day(vDbl(0.99999999), env)),
+	p('day.near.latest', 'Day(CDate(2958464.99999999#))', () => day(vDbl(2_958_464.999_999_99), env)),
+	p('second.near.latest', 'Second(CDate(2958465.99999999#))', () =>
+		second(vDbl(2_958_465.999_999_99), env),
+	),
 	p('year.cdate.big', 'CDate(3000000)', () => letAs(VT.Date, vDbl(3_000_000), L, true)),
 	p('hour.dbl', 'Hour(0.75)', () => hour(vDbl(0.75), env)),
 	p('year.null', 'Year(Null)', () => year(NULL, env)),

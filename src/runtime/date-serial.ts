@@ -75,19 +75,20 @@ export function checkDate(serial: number): number {
 }
 
 /**
- * Splits a serial into its day and its time of day in whole seconds, rounded to the second with
- * an exact half going to even (Office: 10.5 s reads as 10, 11.5 s and 12.5 s as 12).
+ * Splits the serial as OLE Automation does: bias the absolute serial by half a second before
+ * extracting the day and time. The order matters: the Double's precision varies by serial day,
+ * so nominal half-seconds do not all round identically.
  */
 export function splitSerial(serial: number): { day: number; seconds: number } {
-	let day = Math.trunc(serial);
-	const exact = Math.abs(serial - day) * 86_400;
-	const floor = Math.floor(exact);
-	let seconds = exact - floor === 0.5 ? floor + (floor % 2) : Math.round(exact);
-	if (seconds >= 86_400) {
-		seconds -= 86_400;
-		day += serial < 0 ? -1 : 1;
-	}
-	return { day, seconds };
+	const day = Math.trunc(serial) || 0;
+	const magnitude = Math.abs(serial);
+	const biased = magnitude + 0.5 / 86_400;
+	// At the final date, OLE Automation omits the bias (it also refuses to round into it).
+	const rounded = biased >= Math.trunc(DATE_MAX) ? magnitude : biased;
+	const roundedDay = Math.floor(rounded);
+	const seconds = Math.floor((rounded - roundedDay) * 86_400);
+	// A midnight rollover moves forward on the calendar, even before the epoch.
+	return { day: day + (roundedDay - Math.abs(day)), seconds };
 }
 
 /**

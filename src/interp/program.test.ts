@@ -41,6 +41,22 @@ describe('createInterpreter', () => {
 		expect(r).toMatchObject({ ok: true, value: { vt: 3, v: 42 } });
 	});
 
+	it.each([
+		['Second(CDate(0.5 / 86400#))', 2, 1],
+		['Second(CDate(10.5 / 86400#))', 2, 10],
+		['Second(CDate(45000 + 0.5 / 86400#))', 2, 0],
+		['Day(CDate(-1.99999999#))', 2, 30],
+		['Day(CDate(0.99999999#))', 2, 31],
+		['Day(CDate(2958464.99999999#))', 2, 30],
+		['Second(CDate(2958465.99999999#))', 2, 59],
+		['CStr(CDate(2958465.9#))', 8, '12/31/9999 9:35:59 PM'],
+	])('matches Excel for %s', async (expression, vt, v) => {
+		const { p } = program([
+			std(`Function Main() As Variant\n  Main = ${expression}\nEnd Function`),
+		]);
+		expect(await p.run('Main')).toMatchObject({ ok: true, value: { vt, v } });
+	});
+
 	it('reports an unhandled error with its line', async () => {
 		const { p } = program([std('Sub Main()\n  Dim x As Long\n  x = 1 / 0\nEnd Sub\n')]);
 		const r = await p.run('Main');
