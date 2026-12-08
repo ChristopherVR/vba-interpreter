@@ -132,6 +132,16 @@ lists what is supported, the known gaps and what is refused.
 Issues and pull requests are welcome; see the [contributing guide](https://christophervr.github.io/vba-interpreter/contributing). Every code
 example on the documentation site is a tested file in `docs/examples`.
 
+### Automated releases
+
+A push to main releases only after the verification and documentation jobs pass. CI tags the exact
+verified commit and queues the existing npm workflow on that tag. Versions are patch releases calculated
+from the v0.2.2 anchor on main's first-parent history, so a skipped or failed commit can leave a version
+gap. Rerunning CI for the same commit reuses its tag. CI sets package.json to the release version only
+in the packaging checkout; main is not changed by publishing. A late older release uses the npm
+backfill dist-tag rather than moving latest backward. Each GitHub release contains generated notes and
+the published npm tarball.
+
 ## License
 
 [Apache-2.0](LICENSE)

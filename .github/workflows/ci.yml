@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ github.event_name == 'push' && github.run_id || 'supersedable' }}
   cancel-in-progress: true
 jobs:
   verify:
@@ -26,6 +26,7 @@ jobs:
       - run: bun run test
       - run: bun run build
       - run: bun run test:package
+      - run: node --test scripts/release-version.test.mjs
   docs:
     # Builds the documentation site: TypeDoc must accept the public API's comments and VitePress
     # fails on dead links. The examples themselves run in the verify job's tests.
@@ -43,3 +44,41 @@ jobs:
         working-directory: docs
       - run: bun run docs:typecheck
       - run: bun run docs:build
+
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'ChristopherVR/vba-interpreter'
+    needs: [verify, docs]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Tag verified source and queue its release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CI_RUN_ID: ${{ github.run_id }}
+          SOURCE_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          TAG="$(node scripts/release-version.mjs)"
+          REF="repos/$GH_REPO/git/ref/tags/$TAG"
+          # Re-runs never move an existing tag. Refresh after a racing create.
+          if ! EXISTING="$(gh api "$REF" --jq '.object.sha' 2>/dev/null)"; then
+            gh api "repos/$GH_REPO/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$SOURCE_SHA" --silent ||
+              echo "Tag create did not succeed; checking whether it already exists."
+            EXISTING="$(gh api "$REF" --jq '.object.sha')"
+          fi
+          test "$EXISTING" = "$SOURCE_SHA"
+          # Tag events made with GITHUB_TOKEN are suppressed; explicit dispatch is supported.
+          gh workflow run release.yml --ref "$TAG" -f "tag=$TAG" -f "ci_run_id=$CI_RUN_ID"

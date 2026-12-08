@@ -8,28 +8,41 @@ on:
         description: 'Existing version tag to publish (for example v0.1.0)'
         required: true
         type: string
+      ci_run_id:
+        description: 'Main push CI run ID (set automatically for CI releases)'
+        required: false
+        type: string
 permissions:
   contents: read
 concurrency:
   group: npm-release
-  cancel-in-progress: false
+  queue: max
 jobs:
   publish:
+    if: github.repository == 'ChristopherVR/vba-interpreter'
     environment: npm
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: write
       id-token: write
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+      RELEASE_CI_RUN_ID: ${{ inputs.ci_run_id }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
+      - name: Validate the exact release, including the triggering CI run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release.mjs --prepare
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.2
@@ -40,16 +53,16 @@ jobs:
       - run: bun run test
       - run: bun run build
       - run: bun run test:package
-      - name: Verify tag and publish with provenance
+      - name: Publish verified package with provenance
+        id: npm
         env:
-          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: bun run release:publish
       - name: Create GitHub release with npm artifact
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+          LATEST: ${{ steps.npm.outputs.latest }}
         shell: bash
         run: |
           set -euo pipefail
@@ -70,6 +83,7 @@ jobs:
           if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             FLAGS=()
             [[ "$VERSION" != *-* ]] || FLAGS+=(--prerelease)
+            [[ "$LATEST" == true ]] || FLAGS+=(--latest=false)
             gh release create "$RELEASE_TAG" --verify-tag --title "vba-interpreter $VERSION" --generate-notes "${FLAGS[@]}"
           fi
           gh release upload "$RELEASE_TAG" "$ARTIFACT_DIR"/*.tgz --clobber
