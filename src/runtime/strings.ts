@@ -300,6 +300,6 @@ export function chrW(n: Value, env: VbaEnv = DEFAULT_ENV): Value {
 /** `ChrB(n)`: one byte, which this runtime keeps as the character of that code. */
 export function chrB(n: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	const code = toLng(scalar(n), env);
-	if (code < 0 || code > 255) invalid();
+	if (code < 0 || code > 255) throw new VbaRuntimeError(6);
 	return vStr(String.fromCharCode(code));
 }

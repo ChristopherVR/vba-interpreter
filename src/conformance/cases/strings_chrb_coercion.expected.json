@@ -1,0 +1,14 @@
+{
+    "output":  [
+                   "first byte 0 255",
+                   "rounded in range 0 254",
+                   "negative byte 6",
+                   "byte overflow 6",
+                   "rounds out of range 6",
+                   "null 94",
+                   "type mismatch 13"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}
