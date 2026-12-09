@@ -68,6 +68,7 @@ Also not covered:
   other than one-dimensional Byte arrays (error 13).
   On ordinary strings, `MidB` assignment preserves byte offsets; the `LeftB`, `RightB`, and
   `MidB` functions still round slices to whole UTF-16 code units.
+  The Variant slice functions propagate `Null`, while their `$` String forms raise error 94.
 
 - UserForms are not drawn; form modules run as code, and showing a form is the host's job.
 - p-code and the performance cache in Office files are never read: only source runs.

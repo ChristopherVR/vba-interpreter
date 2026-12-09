@@ -131,6 +131,16 @@ export const midB = (v: Value, start: Value, length?: Value, env: VbaEnv = DEFAU
 		midOf(s, midBStart(start, env), given(length) ? halve(length, env) : undefined, env),
 	);
 
+/** A byte slice's Variant result may be Null, but its String twin cannot return it. */
+const byteSliceString = (v: Value): Value => (v.vt === 1 ? nullUse() : v);
+
+export const leftBS = (v: Value, n: Value, env: VbaEnv = DEFAULT_ENV): Value =>
+	byteSliceString(leftB(v, n, env));
+export const rightBS = (v: Value, n: Value, env: VbaEnv = DEFAULT_ENV): Value =>
+	byteSliceString(rightB(v, n, env));
+export const midBS = (v: Value, start: Value, length?: Value, env: VbaEnv = DEFAULT_ENV): Value =>
+	byteSliceString(midB(v, start, length, env));
+
 /**
  * The `Mid(target, start[, length]) = replacement` statement: returns the new target. Replaces at
  * most `length` characters and never changes the target's length.

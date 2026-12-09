@@ -48,6 +48,40 @@ describe('createInterpreter', () => {
 		expect(await p.run('Main')).toMatchObject({ ok: false, error: { number } });
 	});
 
+	// The dollar-suffixed byte slice functions return String; the plain twins return Variant.
+	it.each(['LeftB$(Null, 2)', 'VBA.Strings.RightB$(Null, 2)', 'Strings.MidB$(Null, 1, 2)'])(
+		'rejects Null in the String-returning byte slice %s',
+		async (expression) => {
+			const { p } = program([
+				std(`Function Main() As Variant\n  Main = ${expression}\nEnd Function`),
+			]);
+			expect(await p.run('Main')).toMatchObject({ ok: false, error: { number: 94 } });
+		},
+	);
+
+	it.each(['LeftB', 'RightB', 'MidB'])(
+		'propagates Null in the Variant-returning byte slice %s',
+		(name) => {
+			const { p } = program([
+				std(`Function Main() As Variant\n  Main = ${name}(Null, 2)\nEnd Function`),
+			]);
+			return expect(p.run('Main')).resolves.toMatchObject({ ok: true, value: { vt: 1 } });
+		},
+	);
+
+	it.each([
+		['LeftB$("ABCD", 4)', 'AB'],
+		['VBA.Strings.RightB$("ABCD", 4)', 'CD'],
+		['Strings.MidB$("ABCD", 3, 4)', 'BC'],
+		['MidB$("ABCD", 5)', 'CD'],
+		['RightB$("ABCD", 0)', ''],
+	])('keeps aligned byte slicing for %s', async (expression, expected) => {
+		const { p } = program([
+			std(`Function Main() As Variant\n  Main = ${expression}\nEnd Function`),
+		]);
+		expect(await p.run('Main')).toMatchObject({ ok: true, value: vStr(expected) });
+	});
+
 	// Observed with the repository's capture-excel harness in native Excel 16.0.
 	it.each([
 		['CDbl("12" & Chr$(0))', 5, 12],
