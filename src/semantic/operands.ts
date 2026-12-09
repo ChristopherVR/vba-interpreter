@@ -28,7 +28,8 @@ export function isTypedOperand(model: BoundLookup, e: Expression): boolean {
 			return isTypedOperand(model, e.expression);
 		case 'Unary':
 			return isTypedOperand(model, e.operand);
-		case 'Name': {
+		case 'Name':
+		case 'MemberAccess': {
 			const k = model.binding(e)?.kind;
 			if (k === 'const' || k === 'enumMember' || k === 'libraryConstant') return false;
 			return !isVariant(model.typeOf(e));
