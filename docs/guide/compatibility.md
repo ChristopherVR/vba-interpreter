@@ -112,6 +112,10 @@ For example, `VBA.Strings.Chr$(65)`, `DateTime.DateSerial(2026, 1, 1)`, and
 `VBA.Conversion.Hex$(255)` are valid. A module qualifier does not expose other modules' functions.
 This adds no clock-setting capability or support for switching calendars.
 
+In captured Excel 16.0 results, `String` and `String$` coerce numeric character codes to a
+signed Integer and use its low ANSI byte. A Null repeat count raises error 94; only the
+Variant-returning `String` accepts a Null character and returns Null.
+
 Every function of VBA's library the binder knows, read from the source
 (`LIBRARY_FUNCTIONS` in `vba-interpreter/semantic`). Optional parameters are in brackets.
 

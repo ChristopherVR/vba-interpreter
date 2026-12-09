@@ -19,7 +19,7 @@ import { LikePatternCache } from './like-cache';
 import { makeLimits } from './limits';
 import { DEFAULT_ENV, makeEnv } from './env';
 import { createSession } from './session';
-import { lCase, midBAssign, space, stringS, uCase } from './strings';
+import { lCase, midBAssign, space, string, stringS, uCase } from './strings';
 import { strConv } from './strings-conv';
 import { replace, split } from './strings-search';
 import { fromJs, VT, vArr, vDbl, vInt, vLng, vObj, vStr } from './value';
@@ -49,6 +49,7 @@ function timed(f: () => unknown): { result: string; ms: number } {
 describe('allocation limits', () => {
 	it('a string longer than the limit raises error 14 before it is built', () => {
 		expect(outcome(() => space(vLng(1001), small))).toBe('error 14');
+		expect(outcome(() => string(vLng(1001), vInt(-128), small))).toBe('error 14');
 		expect(outcome(() => stringS(vLng(2_000_000_000), vStr('x')))).toBe('error 14');
 		expect(outcome(() => cat(vStr('x'.repeat(600)), vStr('x'.repeat(600)), small))).toBe(
 			'error 14',

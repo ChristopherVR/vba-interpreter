@@ -2,7 +2,7 @@
 // character codes. Each Variant function returns Null for a Null string argument; its `$` twin
 // (suffix `S`) returns a String and raises error 94 instead.
 import { encodeRecord } from './files/binary';
-import { scalar, toLng, toStr } from './coerce';
+import { scalar, toInt, toLng, toStr } from './coerce';
 import { VbaRuntimeError } from './errors';
 import { checkStringLength } from './limits';
 import { DEFAULT_ENV, chargeWork, type VbaEnv } from './env';
@@ -233,25 +233,28 @@ export function space(n: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	return out(' '.repeat(k));
 }
 
-/** `String(n, char)` / `String$`: a code above 255 is taken Mod 256, as documented. */
+/** Excel coerces the Long count before handling a Null character in the Variant form. */
 export function string(n: Value, ch: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	const k = toLng(scalar(n), env);
 	const c = scalar(ch);
-	if (c.vt === 1 || scalar(n).vt === 1) return NULL;
-	return stringS(n, c, env);
+	if (c.vt === 1) return NULL;
+	if (k < 0) invalid();
+	return repeatString(k, c, env);
 }
 
-/** VBA's `String$` function: as {@link string}, but a Null argument raises error 94. */
+/** VBA's `String$` function: a Null character raises error 94 rather than returning Null. */
 export function stringS(n: Value, ch: Value, env: VbaEnv = DEFAULT_ENV): Value {
-	const k = count(n, env);
-	const c = scalar(ch);
+	return repeatString(count(n, env), scalar(ch), env);
+}
+
+function repeatString(k: number, c: Value, env: VbaEnv): Value {
 	let unit: string;
 	if (c.vt === 8) {
 		if (c.v === '') invalid();
 		unit = c.v[0] as string;
 	} else {
-		const code = toLng(c, env);
-		if (code < 0) invalid();
-		unit = ansiChar(code % 256);
+		// Excel coerces the character code to a signed Integer, then uses its low ANSI byte.
+		unit = ansiChar(toInt(c, env) & 0xff);
 	}
 	checkStringLength(k, env.limits);
 	chargeWork(env, k);

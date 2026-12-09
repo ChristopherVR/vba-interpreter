@@ -25,6 +25,29 @@ function program(modules: VbaSourceModule[], options: Partial<VbaProgramOptions>
 const text = (v: Value | undefined) => (v === undefined ? undefined : toStr(v));
 
 describe('createInterpreter', () => {
+	it.each([
+		['AscW(String(2, -128))', 2, 8364],
+		['AscW(VBA.Strings.String$(2, True))', 2, 255],
+		['IsNull(String(-1, Null))', 11, true],
+	])('matches Excel String character coercion for %s', async (expression, vt, v) => {
+		const { p } = program([
+			std(`Function Main() As Variant\n  Main = ${expression}\nEnd Function`),
+		]);
+		expect(await p.run('Main')).toMatchObject({ ok: true, value: { vt, v } });
+	});
+
+	it.each([
+		['String(0, 32768)', 6],
+		['String(Null, "x")', 94],
+		['String$(0, Null)', 94],
+		['String$(-1, Null)', 5],
+	])('matches Excel String errors for %s', async (expression, number) => {
+		const { p } = program([
+			std(`Function Main() As Variant\n  Main = ${expression}\nEnd Function`),
+		]);
+		expect(await p.run('Main')).toMatchObject({ ok: false, error: { number } });
+	});
+
 	// Observed with the repository's capture-excel harness in native Excel 16.0.
 	it.each([
 		['CDbl("12" & Chr$(0))', 5, 12],
