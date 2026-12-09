@@ -1,6 +1,12 @@
 // The VBA library catalogue: one case-insensitive lookup over functions, constants and objects.
-import { LIBRARY_CONSTANTS } from './constants';
-import type { LibraryEntry, LibraryFunction, LibraryModuleName, LibraryObject } from './entry';
+import { CONSTANTS_MODULE, LIBRARY_CONSTANTS } from './constants';
+import type {
+	LibraryConstant,
+	LibraryEntry,
+	LibraryFunction,
+	LibraryModuleName,
+	LibraryObject,
+} from './entry';
 import {
 	CONVERSION,
 	DATES,
@@ -23,7 +29,9 @@ const OBJECTS: readonly LibraryObject[] = [
 ];
 
 /** Use the same declarations for both qualified and unqualified member lookup. */
-const MODULES: Record<LibraryModuleName, readonly LibraryFunction[]> = {
+type LibraryMember = LibraryConstant | LibraryFunction;
+const MODULES: Record<LibraryModuleName, readonly LibraryMember[]> = {
+	Constants: CONSTANTS_MODULE,
 	Strings: STRINGS,
 	DateTime: DATES,
 	Conversion: CONVERSION,
@@ -32,7 +40,7 @@ const MODULES: Record<LibraryModuleName, readonly LibraryFunction[]> = {
 	Information: INFORMATION,
 	Interaction: INTERACTION_EXPRESSIONS,
 };
-const MEMBERS = new Map<string, ReadonlyMap<string, LibraryFunction>>();
+const MEMBERS = new Map<string, ReadonlyMap<string, LibraryMember>>();
 const TABLE = new Map<string, LibraryEntry>();
 for (const name of Object.keys(MODULES) as LibraryModuleName[]) {
 	TABLE.set(name.toLowerCase(), { kind: 'object', name });

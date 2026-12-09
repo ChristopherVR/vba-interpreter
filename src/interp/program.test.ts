@@ -98,6 +98,39 @@ describe('createInterpreter', () => {
 	});
 
 	it.each([
+		['Constants.vbCrLf', 8, '\r\n'],
+		['VBA.cOnStAnTs.vBtAb', 8, '\t'],
+		['Constants.vbNullChar', 8, '\0'],
+		['VBA.Constants.vbNullString', 8, ''],
+		['VBA.Constants.vbObjectError', 3, -2147221504],
+	])('resolves standard Constants members for %s', async (expression, vt, v) => {
+		const { p } = program([
+			std(`Function Main() As Variant\n  Main = ${expression}\nEnd Function`),
+		]);
+		expect(await p.run('Main')).toMatchObject({ ok: true, value: { vt, v } });
+	});
+
+	it('uses qualified Constants in a constant expression', async () => {
+		const { p } = program([
+			std(`Private Const CustomError As Long = VBA.Constants.vbObjectError + 17
+Function Main() As Long
+    Main = CustomError
+End Function`),
+		]);
+		expect(await p.run('Main')).toMatchObject({ ok: true, value: { vt: 3, v: -2147221487 } });
+	});
+
+	it.each(['Constants.vbArray', 'VBA.Constants.Abs(-1)'])(
+		'does not fall back to VBA root for %s',
+		async (expression) => {
+			const { p } = program([
+				std(`Function Main() As Variant\n  Main = ${expression}\nEnd Function`),
+			]);
+			expect(await p.run('Main')).toMatchObject({ ok: false, status: 'compile' });
+		},
+	);
+
+	it.each([
 		['VBA.Interaction.Choose(1.99999999, "a", "b")', 8, 'b'],
 		['iNtErAcTiOn.Switch(False, 1, True, 2)', 2, 2],
 		['Interaction.IIf(False, 1, 2)', 2, 2],

@@ -66,6 +66,7 @@ export interface LibraryConstant {
 
 /** Names of supported standard library module qualifiers. */
 export type LibraryModuleName =
+	| 'Constants'
 	| 'Strings'
 	| 'DateTime'
 	| 'Conversion'

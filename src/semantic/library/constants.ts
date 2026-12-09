@@ -152,3 +152,8 @@ export const LIBRARY_CONSTANTS: readonly LibraryConstant[] = [
 		type: STRING,
 	})),
 ];
+
+/** Public constants of the predefined Constants module (MS-VBAL 6.1.2.2), not enum members. */
+export const CONSTANTS_MODULE = LIBRARY_CONSTANTS.filter(
+	(entry) => typeof entry.value === 'string' || entry.name === 'vbObjectError',
+);
