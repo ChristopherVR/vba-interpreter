@@ -254,9 +254,13 @@ function caseTest(
 			const from = test(t.from, ge);
 			const to = test(t.to, le);
 			return (f) => {
-				const a = from(f);
-				if (a instanceof Promise) return a.then((ok) => (ok ? to(f) : false));
-				return a ? to(f) : false;
+				// MS-VBAL 5.4.2.10 combines the range comparisons with eager And.
+				const finish = (lower: boolean): MaybePromise<boolean> => {
+					const upper = to(f);
+					return upper instanceof Promise ? upper.then((ok) => lower && ok) : lower && upper;
+				};
+				const lower = from(f);
+				return lower instanceof Promise ? lower.then(finish) : finish(lower);
 			};
 		}
 	}
