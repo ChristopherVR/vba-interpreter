@@ -150,7 +150,9 @@ function scanDigits(text: string, loc: VbaLocale, neg: boolean): ParsedNum | und
  * is not a number.
  */
 export function parseNum(input: string, loc: VbaLocale): ParsedNum | undefined {
-	let text = trimBlanks(input);
+	// Excel's numeric BSTR coercion reads only the prefix before the first NUL.
+	const end = input.indexOf('\0');
+	let text = trimBlanks(end < 0 ? input : input.slice(0, end));
 	if (text === '') return undefined;
 	if (text.startsWith('&')) return parseRadix(text);
 	let neg = false;

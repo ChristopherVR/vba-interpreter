@@ -25,6 +25,21 @@ function program(modules: VbaSourceModule[], options: Partial<VbaProgramOptions>
 const text = (v: Value | undefined) => (v === undefined ? undefined : toStr(v));
 
 describe('createInterpreter', () => {
+	// Observed with the repository's capture-excel harness in native Excel 16.0.
+	it.each([
+		['CDbl("12" & Chr$(0))', 5, 12],
+		['CDbl("12" & Chr$(0) & "rest")', 5, 12],
+		['CInt("12" & Chr$(0) & "rest")', 2, 12],
+		['IsNumeric("&H12" & Chr$(0) & "rest")', 11, true],
+		['IsNumeric(Chr$(0) & "12")', 11, false],
+		['Len("12" & Chr$(0) & "rest")', 3, 7],
+	])('matches Excel numeric NUL handling for %s', async (expression, vt, v) => {
+		const { p } = program([
+			std(`Function Main() As Variant\n  Main = ${expression}\nEnd Function`),
+		]);
+		expect(await p.run('Main')).toMatchObject({ ok: true, value: { vt, v } });
+	});
+
 	it.each([
 		['VBA.Interaction.Choose(1.99999999, "a", "b")', 8, 'b'],
 		['iNtErAcTiOn.Switch(False, 1, True, 2)', 2, 2],
