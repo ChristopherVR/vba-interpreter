@@ -1,7 +1,7 @@
 // VBA.Interaction ([MS-VBAL] 6.1.2.8): IIf, Choose, Switch, Partition, Environ, CallByName,
 // MsgBox, InputBox, DoEvents, and honest errors for what a sandboxed runtime cannot do (Shell,
 // SendKeys, AppActivate, CreateObject/GetObject of external servers, the registry settings).
-import { scalar, toDbl, toLng, toStr } from './coerce';
+import { scalar, toLng, toSng, toStr } from './coerce';
 import { VbaRuntimeError, notSupported } from './errors';
 import type { MaybePromise } from './host';
 import { cond } from './logical';
@@ -19,11 +19,11 @@ export const iif = (
 	env: VbaEnv = DEFAULT_ENV,
 ): Value => (cond(expr, env) ? truePart : falsePart);
 
-/** `Choose(index, ...choices)`: Null when `index` is out of range; it is truncated toward zero. */
+/** `Choose(index, ...choices)`: coerce `index` to Single, then truncate toward zero. */
 export function choose(index: Value, choices: readonly Value[], env: VbaEnv = DEFAULT_ENV): Value {
 	const i = scalar(index);
 	if (i.vt === 1) throw new VbaRuntimeError(94);
-	const n = Math.trunc(toDbl(i, env));
+	const n = Math.trunc(toSng(i, env));
 	return choices[n - 1] ?? NULL;
 }
 

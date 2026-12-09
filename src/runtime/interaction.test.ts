@@ -7,6 +7,7 @@ import type { VbaObject } from './host';
 import { hostClass } from './host-class';
 import {
 	callByName,
+	choose,
 	createObject,
 	doEvents,
 	environ,
@@ -29,6 +30,17 @@ const failure = (f: () => unknown): string => {
 };
 
 describe('Interaction', () => {
+	// Observed in native Excel 16.0 with the repository's capture-excel harness.
+	it('converts Choose indices to Single before truncation', () => {
+		const choices = [vStr('a'), vStr('b')];
+		expect(choose(vDbl(1.99999), choices)).toEqual(vStr('a'));
+		expect(choose(vDbl(1.99999999), choices)).toEqual(vStr('b'));
+		expect(choose(vDbl(0.99999999), choices)).toEqual(vStr('a'));
+	});
+
+	it.each([1e40, -1e40])('raises Overflow for a Choose index outside Single: %s', (index) => {
+		expect(failure(() => choose(vDbl(index), [vStr('a'), vStr('b')]))).toMatch(/^6 /);
+	});
 	it('reads each Partition default value once in argument order', () => {
 		const calls: string[] = [];
 		const make = hostClass<{ name: string; value: number }>({

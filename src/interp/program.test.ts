@@ -26,7 +26,7 @@ const text = (v: Value | undefined) => (v === undefined ? undefined : toStr(v));
 
 describe('createInterpreter', () => {
 	it.each([
-		['VBA.Interaction.Choose(2, "a", "b")', 8, 'b'],
+		['VBA.Interaction.Choose(1.99999999, "a", "b")', 8, 'b'],
 		['iNtErAcTiOn.Switch(False, 1, True, 2)', 2, 2],
 		['Interaction.IIf(False, 1, 2)', 2, 2],
 		['Interaction.Partition(2, 0, 9, 5)', 8, ' 0: 4'],
