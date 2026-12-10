@@ -8,6 +8,7 @@ import { checkStringLength } from './limits';
 import { DEFAULT_ENV, chargeWork, type VbaEnv } from './env';
 import { ansiChar, ansiCode } from './ansi';
 import { toLower, toUpper } from './text-case';
+import { udtMemoryBytes } from './udt-memory';
 import { EMPTY_STR, NULL, vInt, vLng, vStr, type Value, given } from './value';
 
 const invalid = (): never => {
@@ -57,8 +58,9 @@ export function len(v: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	return s === undefined ? NULL : vLng(s.length);
 }
 
-/** `LenB(s)`: bytes in the UTF-16 form. */
+/** `LenB(s)`: UTF-16 string size or the padded in-memory size of a UDT. */
 export function lenB(v: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	if (v.vt === 36) return vLng(udtMemoryBytes(v.v, env));
 	const s = str(v, env);
 	return s === undefined ? NULL : vLng(s.length * 2);
 }
