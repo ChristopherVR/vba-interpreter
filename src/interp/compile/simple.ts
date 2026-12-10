@@ -41,7 +41,7 @@ function redimClause(c: StatementCompilerLike, clause: ReDimClause, preserve: bo
 	const t = c.x.ctx.typeOf(clause.target);
 	const element: StaticType = t.kind === 'array' ? t.element : { kind: 'variant' };
 	const vt = elementVt(element);
-	const init = c.x.ctx.cells.elementInit(element);
+	const elementOptions = c.x.ctx.cells.elementOptions(element);
 	c.b.emit((f) => {
 		const list = collect(bounds, f);
 		const apply = (vals: Value[]): MaybePromise<number | undefined> => {
@@ -59,7 +59,7 @@ function redimClause(c: StatementCompilerLike, clause: ReDimClause, preserve: bo
 				else {
 					const a = new VbaArray(cur.vt === 8192 ? cur.v.elemVt : vt, dims, {
 						env: f.session,
-						...(init ? { init } : {}),
+						...elementOptions,
 					});
 					if (cell instanceof VariantCell) cell.value = vArr(a);
 					else cell.set(vArr(a));

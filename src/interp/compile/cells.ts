@@ -1,7 +1,15 @@
 // Storage factories: for a declared type, the function that creates a fresh variable of it
 // ([MS-VBAL] 5.2.3.1.3 default values). Fixed array bounds are constant expressions, evaluated
 // once when the factory is built.
-import { VT, VbaRuntimeError, defaultFor, vObj, type Ref, type Value } from '../../runtime/index';
+import {
+	VT,
+	VbaArray,
+	VbaRuntimeError,
+	vObj,
+	type ArrayOptions,
+	type Ref,
+	type Value,
+} from '../../runtime/index';
 import type { ArrayBound } from '../../lang/index';
 import type { StaticType } from '../../semantic/index';
 import type { Services } from '../services';
@@ -14,7 +22,6 @@ import {
 	ScalarCell,
 	UdtCell,
 	VariantCell,
-	newArray,
 } from '../storage';
 import type { ConstEvaluator } from './const-eval';
 import type { RunContext } from '../run-context';
@@ -75,7 +82,7 @@ export class CellFactories {
 			case 'array': {
 				const element = type.element;
 				const vt = elementVt(element);
-				const init = this.elementInit(element);
+				const elementOptions = this.elementOptions(element);
 				const bounds = (options.bounds ?? []).map((b) => ({
 					lo: b.lower ? this.consts.number(b.lower) : options.base,
 					hi: this.consts.number(b.upper),
@@ -88,7 +95,8 @@ export class CellFactories {
 					return () =>
 						new ArrayCell(new AutoNewArray(vt, bounds, { fixed, env, counting }, create), env);
 				}
-				return () => new ArrayCell(newArray(vt, bounds, fixed, env, init, counting), env);
+				return () =>
+					new ArrayCell(new VbaArray(vt, bounds, { ...elementOptions, fixed, env, counting }), env);
 			}
 		}
 	}
@@ -102,17 +110,15 @@ export class CellFactories {
 			return r;
 		};
 	}
-	/** A fresh element of an array or field of `t` (UDTs and objects need more than a default). */
-	elementInit(t: StaticType): (() => Value) | undefined {
+	/** Element storage for declared arrays; the remaining types use their normal defaults. */
+	elementOptions(t: StaticType): Pick<ArrayOptions, 'init' | 'fixedStringLength'> {
 		if (t.kind === 'udt') {
 			const udt = this.services.udtType(t.udt);
-			return () => ({ vt: 36, v: udt.create() });
+			return { init: () => ({ vt: 36, v: udt.create() }) };
 		}
-		if (t.kind === 'object') return () => vObj(null);
-		if (t.kind === 'scalar' && t.fixedLength) {
-			const n = this.consts.number(t.fixedLength);
-			return () => ({ vt: 8, v: '\0'.repeat(n) });
-		}
-		return t.kind === 'scalar' ? () => defaultFor(t.vt) : undefined;
+		if (t.kind === 'object') return { init: () => vObj(null) };
+		if (t.kind === 'scalar' && t.fixedLength)
+			return { fixedStringLength: this.consts.number(t.fixedLength) };
+		return {};
 	}
 }

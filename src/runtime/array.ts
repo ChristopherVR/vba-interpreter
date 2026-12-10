@@ -1,15 +1,15 @@
 // VBA arrays ([MS-VBAL] 2.1.1, 5.4.3.3): any rank, arbitrary lower bounds, fixed or resizable,
 // typed or Variant elements. Elements are stored column-major (the first index varies fastest),
 // which is the order `For Each` visits them in.
-import { letAs } from './coerce';
+import { fixedInit, fixLen, letAs } from './coerce';
 import { copyValue, type CopySlots } from './copy';
 import { DEFAULT_ENV, chargeWork, type VbaEnv } from './env';
 import { VbaRuntimeError } from './errors';
 import { roundEven } from './fixed';
 import { escape, release, retain } from './lifetime';
-import { checkArraySize } from './limits';
+import { checkArraySize, checkStringLength } from './limits';
 import { defaultFor } from './default-value';
-import { VT, type Value } from './value';
+import { VT, vStr, type Value } from './value';
 
 /** The bounds of one array dimension, both inclusive (`Dim a(lo To hi)`). */
 export interface Bound {
@@ -25,6 +25,8 @@ export interface ArrayOptions {
 	readonly fixed?: boolean;
 	/** Builds a fresh element (UDT element types). Defaults to `defaultFor(elemVt)`. */
 	readonly init?: () => Value;
+	/** Width of each element declared as String * n. */
+	readonly fixedStringLength?: number;
 	/** Regional settings for element coercion and the size limits. */
 	readonly env?: VbaEnv;
 	/**
@@ -62,6 +64,7 @@ export class VbaArray implements CopySlots {
 	readonly counting: boolean;
 	private readonly init: () => Value;
 	private readonly env: VbaEnv;
+	readonly fixedStringLength: number | undefined;
 
 	/** @param elemVt the element's declared type: a `VT.*` scalar, `VT.Variant`, `VT.Object` or `VT.UserDefinedType`. */
 	constructor(
@@ -72,7 +75,15 @@ export class VbaArray implements CopySlots {
 		this.fixed = options.fixed ?? false;
 		this.counting = options.counting ?? false;
 		this.env = options.env ?? DEFAULT_ENV;
-		this.init = options.init ?? (() => defaultFor(elemVt));
+		this.fixedStringLength = options.fixedStringLength;
+		if (this.fixedStringLength !== undefined) {
+			const width = this.fixedStringLength;
+			if (elemVt !== VT.String || !Number.isInteger(width) || width < 1 || width > 65_526)
+				throw new VbaRuntimeError(5);
+			checkStringLength(width, this.env.limits);
+			let initial: string | undefined;
+			this.init = () => vStr((initial ??= fixedInit(width)));
+		} else this.init = options.init ?? (() => defaultFor(elemVt));
 		this.bounds = [];
 		this.data = [];
 		if (bounds.length > 0) this.allocate(bounds);
@@ -173,7 +184,12 @@ export class VbaArray implements CopySlots {
 			if (value.vt !== 36) throw new VbaRuntimeError(13);
 			return copyValue(value);
 		}
-		return letAs(vt, value, this.env);
+		const converted = letAs(vt, value, this.env);
+		if (converted.vt === VT.String && this.fixedStringLength !== undefined) {
+			chargeWork(this.env, this.fixedStringLength);
+			return vStr(fixLen(converted.v, this.fixedStringLength));
+		}
+		return converted;
 	}
 
 	/** `LBound(a, dim)`: error 9 for an unallocated array or a bad dimension. */
@@ -253,7 +269,14 @@ export class VbaArray implements CopySlots {
 		chargeWork(this.env, this.data.length);
 		// The copy does not count: its objects may now outlive this array's references.
 		if (this.counting) for (const v of this.data) escape(v);
-		const out = new VbaArray(this.elemVt, [], { init: this.init, env: this.env, fixed });
+		const out = new VbaArray(this.elemVt, [], {
+			init: this.init,
+			env: this.env,
+			fixed,
+			...(this.fixedStringLength !== undefined
+				? { fixedStringLength: this.fixedStringLength }
+				: {}),
+		});
 		out.bounds = this.bounds.map((b) => ({ ...b }));
 		out.data = this.data.slice();
 		return out;

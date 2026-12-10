@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { VbaArray } from './array';
-import { arrayOf } from './array-build';
+import { arrayOf, assignArray } from './array-build';
 import { collectionObject } from './collection';
 import { copyValue } from './copy';
 import { VbaRuntimeError } from './errors';
@@ -20,6 +20,22 @@ const code = (f: () => unknown): number | undefined => {
 };
 
 describe('VbaArray', () => {
+	it('retains fixed string element widths in copies without converting ordinary string arrays', () => {
+		const source = new VbaArray(VT.String, [{ lo: 0, hi: 0 }], {
+			fixed: true,
+			fixedStringLength: 3,
+		});
+		source.set1(0, vStr('ab'));
+		const copy = assignArray(VT.String, vArr(source), undefined, 3);
+		copy.set1(0, vStr('wxyz'));
+		expect(source.get1(0)).toEqual(vStr('ab '));
+		expect(copy.get1(0)).toEqual(vStr('wxy'));
+		expect(code(() => assignArray(VT.String, vArr(source)))).toBe(13);
+		expect(code(() => assignArray(VT.String, vArr(source), undefined, 4))).toBe(13);
+		source.erase();
+		expect(source.get1(0)).toEqual(vStr('\0\0\0'));
+	});
+
 	it('stores column-major with arbitrary lower bounds', () => {
 		const a = new VbaArray(VT.Long, [
 			{ lo: 1, hi: 2 },

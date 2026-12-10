@@ -143,7 +143,7 @@ export class ArrayCell implements Ref {
 	set(v: Value): void {
 		const current = (this.value as { v: VbaArray }).v;
 		if (current.fixed) throw new VbaRuntimeError(13, "Can't assign to array");
-		const next = vArr(assignArray(current.elemVt, v, this.env));
+		const next = vArr(assignArray(current.elemVt, v, this.env, current.fixedStringLength));
 		current.releaseAll();
 		this.value = next;
 	}
@@ -162,18 +162,6 @@ export class UdtCell implements Ref {
 		if (v.vt !== 36 || v.v.type !== this.type) throw new VbaRuntimeError(13);
 		this.value = copyValue(v);
 	}
-}
-
-/** Builds a fresh array of an element type (a declared `Dim a(1 To 3) As Long`). */
-export function newArray(
-	elemVt: number,
-	bounds: readonly { lo: number; hi: number }[],
-	fixed: boolean,
-	env: VbaEnv,
-	init?: () => Value,
-	counting = false,
-): VbaArray {
-	return new VbaArray(elemVt, bounds, { fixed, env, counting, ...(init ? { init } : {}) });
 }
 
 /** An element of an array, as a ByRef argument or the target of a store. */

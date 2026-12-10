@@ -25,7 +25,12 @@ export function arrayOf(values: readonly Value[], lo = 0, env: VbaEnv = DEFAULT_
  * Let-assignment of a whole array to a resizable array variable ([MS-VBAL] 5.5.1.2.6-7): a copy
  * when the element types match, a String's bytes for a Byte array, else error 13.
  */
-export function assignArray(elemVt: number, v: Value, env: VbaEnv = DEFAULT_ENV): VbaArray {
+export function assignArray(
+	elemVt: number,
+	v: Value,
+	env: VbaEnv = DEFAULT_ENV,
+	fixedStringLength?: number,
+): VbaArray {
 	if (v.vt === 8 && elemVt === VT.Byte) {
 		checkArraySize(v.v.length * 2, 1, env.limits);
 		const a = new VbaArray(VT.Byte, [], { env });
@@ -37,6 +42,10 @@ export function assignArray(elemVt: number, v: Value, env: VbaEnv = DEFAULT_ENV)
 		return a;
 	}
 	if (v.vt !== 8192) throw new VbaRuntimeError(13);
-	if (elemVt !== VT.Variant && v.v.elemVt !== elemVt) throw new VbaRuntimeError(13);
+	if (
+		(elemVt !== VT.Variant && v.v.elemVt !== elemVt) ||
+		v.v.fixedStringLength !== fixedStringLength
+	)
+		throw new VbaRuntimeError(13);
 	return v.v.copy(true);
 }

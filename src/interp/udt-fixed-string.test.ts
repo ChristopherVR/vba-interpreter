@@ -28,3 +28,41 @@ it.each(['Width', '(Width + 0)'])(
 		expect(await recordSize(width)).toMatchObject(literal);
 	},
 );
+
+it('pads and truncates fixed-length array elements for direct and ByRef assignment', async () => {
+	const result = await createInterpreter({
+		modules: [
+			{
+				name: 'Module1',
+				kind: 'standard',
+				source: `Option Explicit
+Private Const Width As Long = 5
+Private Type Sample
+    Codes(1 To 2, 1 To 2) As String * Width
+End Type
+Sub PutCode(ByRef target As String)
+    target = 14
+End Sub
+Function Main() As String
+    Dim item As Sample
+    Dim duplicate As Sample
+    Dim labels(0 To 2) As String * 3
+    Dim normal(0 To 0) As String
+    item.Codes(1, 1) = "ab"
+    item.Codes(2, 1) = "1234567"
+    PutCode item.Codes(1, 2)
+    duplicate = item
+    duplicate.Codes(2, 1) = "Q"
+    labels(0) = "A"
+    labels(1) = "BCDE"
+    normal(0) = "BCDE"
+    Main = "[" & item.Codes(1, 1) & "][" & item.Codes(2, 1) & "][" & item.Codes(1, 2) & "][" & duplicate.Codes(2, 1) & "][" & labels(0) & "][" & labels(1) & "][" & normal(0) & "]"
+End Function`,
+			},
+		],
+	}).run('Main');
+	expect(result).toMatchObject({
+		ok: true,
+		value: { vt: 8, v: '[ab   ][12345][14   ][Q    ][A  ][BCD][BCDE]' },
+	});
+});

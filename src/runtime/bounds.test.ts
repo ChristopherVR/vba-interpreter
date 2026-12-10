@@ -47,6 +47,18 @@ function timed(f: () => unknown): { result: string; ms: number } {
 }
 
 describe('allocation limits', () => {
+	it('rejects a fixed string array element wider than the configured string limit', () => {
+		expect(
+			outcome(
+				() =>
+					new VbaArray(VT.String, [{ lo: 0, hi: 0 }], {
+						fixedStringLength: 1001,
+						env: small,
+					}),
+			),
+		).toBe('error 14');
+	});
+
 	it('a string longer than the limit raises error 14 before it is built', () => {
 		expect(outcome(() => space(vLng(1001), small))).toBe('error 14');
 		expect(outcome(() => string(vLng(1001), vInt(-128), small))).toBe('error 14');
