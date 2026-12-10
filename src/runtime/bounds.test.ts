@@ -96,6 +96,23 @@ describe('allocation limits', () => {
 		expect(ms).toBeLessThan(500);
 	});
 
+	it('Replace honors a cooperative cancellation during ordinary string substitution', () => {
+		const replaceItems = (items: string, env = DEFAULT_ENV) =>
+			replace(vStr(items), vStr('item'), vStr('entry'), undefined, undefined, undefined, 0, env);
+		const items = 'item;'.repeat(2048);
+		const cancelled = makeEnv({
+			meter: {
+				charge() {},
+				poll() {
+					throw new VbaAbort('cancel', 'Cancelled by test host');
+				},
+			},
+		});
+		expect(toStr(replaceItems('item;', cancelled))).toBe('entry;');
+		expect(toStr(replaceItems(items))).toBe('entry;'.repeat(2048));
+		expect(outcome(() => replaceItems(items, cancelled))).toBe('abort cancel');
+	});
+
 	it('an array larger than the limit raises error 7; too many dimensions raise 9', () => {
 		expect(outcome(() => new VbaArray(VT.Long, [{ lo: 0, hi: 1000 }], { env: small }))).toBe(
 			'error 7',

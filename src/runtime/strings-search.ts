@@ -6,7 +6,7 @@ import { VbaArray } from './array';
 import { scalar, toBool, toLng, toStr } from './coerce';
 import { strCompare } from './compare';
 import { compareArg, type CompareMode } from './compare-mode';
-import { DEFAULT_ENV, chargeWork, type VbaEnv } from './env';
+import { DEFAULT_ENV, chargeWork, pollWork, WORK_REPORT_MIN, type VbaEnv } from './env';
 import { VbaRuntimeError } from './errors';
 import { checkArraySize, checkStringLength } from './limits';
 import { SearchText } from './text-search';
@@ -138,6 +138,7 @@ export function replace(
 		checkStringLength(out.length, env.limits);
 		at = hit.end;
 		done++;
+		if (done % WORK_REPORT_MIN === 0) pollWork(env);
 	}
 	out += source.slice(at);
 	checkStringLength(out.length, env.limits);
