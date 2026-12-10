@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
 // The source anchor is the commit tagged v0.2.2, which predates automatic patch releases.
-export const BASE_COMMIT = 'd7b91e9d931771fde67a954f55a17268a0e85201';
+export const BASE_COMMIT = '3db05df3749ed751a845094665a03362fa8455b4';
 const git = (args, cwd) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 
 export function releaseTag(cwd, baseCommit = BASE_COMMIT) {
