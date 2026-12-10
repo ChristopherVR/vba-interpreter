@@ -120,7 +120,8 @@ function bindModuleLevel(binder: ExpressionBinder, m: BoundModule): void {
 				if (b.lower) binder.value(b.lower);
 				binder.value(b.upper);
 			}
-			if (f.type.kind === 'scalar' && f.type.fixedLength) binder.value(f.type.fixedLength);
+			const type = f.type.kind === 'array' ? f.type.element : f.type;
+			if (type.kind === 'scalar' && type.fixedLength) binder.value(type.fixedLength);
 		}
 	}
 	for (const p of m.procedures)
