@@ -33,7 +33,8 @@ function startArg(v: Value, env: VbaEnv): number {
 
 /**
  * `InStr([start, ]s1, s2[, compare])`: the 1-based position of `s2` in `s1` from `start`, 0 when
- * absent, Null when either string is Null. Executors pass `undefined` for an omitted start.
+ * absent, Null when either string is Null. Empty or Null strings bypass the positive-start check.
+ * Executors pass `undefined` for an omitted start.
  */
 export function inStr(
 	start: Value | undefined,
@@ -43,11 +44,7 @@ export function inStr(
 	optionCompare: CompareMode = 0,
 	env: VbaEnv = DEFAULT_ENV,
 ): Value {
-	let from = 1;
-	if (given(start)) {
-		from = startArg(start, env);
-		if (from < 1) invalid();
-	}
+	const from = given(start) ? startArg(start, env) : 1;
 	const mode = compareArg(compare, optionCompare, env);
 	const a = strOrNull(s1, env);
 	const b = strOrNull(s2, env);
@@ -55,6 +52,7 @@ export function inStr(
 	chargeWork(env, a.length);
 	if (a === '') return vLng(0);
 	if (b === '') return vLng(from);
+	if (from < 1) invalid();
 	if (from > a.length) return vLng(0);
 	return vLng(SearchText.of(a, mode).indexOf(SearchText.of(b, mode), from - 1) + 1);
 }
@@ -243,7 +241,8 @@ export function inStrB(
 	optionCompare: CompareMode = 0,
 	env: VbaEnv = DEFAULT_ENV,
 ): Value {
-	const from = given(start) ? vLng(Math.floor((toLng(scalar(start), env) - 1) / 2) + 1) : undefined;
-	const r = inStr(from, s1, s2, compare, optionCompare, env);
+	const from = given(start) ? Math.floor((toLng(scalar(start), env) - 1) / 2) + 1 : undefined;
+	if (from !== undefined && from < 1) invalid();
+	const r = inStr(from === undefined ? undefined : vLng(from), s1, s2, compare, optionCompare, env);
 	return r.vt === 3 && r.v > 0 ? vLng(r.v * 2 - 1) : r;
 }
