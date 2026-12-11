@@ -1,6 +1,6 @@
 // VBA.DateTime ([MS-VBAL] 6.1.2.4): the clock, DateSerial/TimeSerial/DateValue/TimeValue, the
 // part readers (Year ... Second, Weekday) and the names (WeekdayName, MonthName).
-import { scalar, toDate, toInt, toBool } from './coerce';
+import { scalar, toDate, toInt, toLng, toBool } from './coerce';
 import { dateParts, isDateResult, partsToSerial, splitSerial } from './date-serial';
 import { parseDate, windowYear } from './date-text';
 import { VbaRuntimeError } from './errors';
@@ -122,19 +122,20 @@ export function weekdayName(
 	firstDay?: Value,
 	env: VbaEnv = DEFAULT_ENV,
 ): Value {
-	const n = toInt(weekdayNo, env);
-	if (n < 1 || n > 7) throw new VbaRuntimeError(5);
-	const first = dayOfWeekArg(firstDay, 0, env) || 1;
-	const index = (n - 1 + first - 1) % 7;
+	// VBA coerces arguments from right to left before checking the supported calendar ranges.
+	const first = given(firstDay) ? toLng(firstDay, env) : 0;
 	const short = given(abbreviate) && toBool(abbreviate, env);
+	const n = toLng(weekdayNo, env);
+	if (n < 1 || n > 7 || first < 0 || first > 7) throw new VbaRuntimeError(5);
+	const index = (n - 1 + (first || 1) - 1) % 7;
 	return vStr((short ? env.locale.dayAbbr : env.locale.dayNames)[index] ?? '');
 }
 
 /** `MonthName(month, [abbreviate])`. */
 export function monthName(monthNo: Value, abbreviate?: Value, env: VbaEnv = DEFAULT_ENV): Value {
-	const n = toInt(monthNo, env);
-	if (n < 1 || n > 12) throw new VbaRuntimeError(5);
 	const short = given(abbreviate) && toBool(abbreviate, env);
+	const n = toLng(monthNo, env);
+	if (n < 1 || n > 12) throw new VbaRuntimeError(5);
 	return vStr((short ? env.locale.monthAbbr : env.locale.monthNames)[n - 1] ?? '');
 }
 
