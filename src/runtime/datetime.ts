@@ -49,17 +49,20 @@ export function dayOfWeekArg(
 	fallback: number,
 	env: VbaEnv = DEFAULT_ENV,
 ): number {
-	if (!given(v)) return fallback;
-	const n = toInt(v, env);
+	return given(v) ? checkedDayOfWeek(toInt(v, env)) : fallback;
+}
+
+function checkedDayOfWeek(n: number): number {
 	if (n < 0 || n > 7) throw new VbaRuntimeError(5);
 	return n;
 }
 
 /** `Weekday(date, [firstdayofweek = vbSunday])`. */
 export function weekday(v: Value, firstDay?: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	// Native VBA coerces the optional Long first, but a Null date skips its enum range check.
+	const first = given(firstDay) ? toLng(firstDay, env) : 1;
 	const d = dateArg(v, env);
-	if (d === undefined) return NULL;
-	return vInt(weekdayOf(d, dayOfWeekArg(firstDay, 1, env)));
+	return d === undefined ? NULL : vInt(weekdayOf(d, checkedDayOfWeek(first)));
 }
 
 /**
