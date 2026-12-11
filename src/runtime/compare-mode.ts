@@ -15,19 +15,20 @@ export const BINARY_COMPARE: CompareMode = 0;
 export const TEXT_COMPARE: CompareMode = 1;
 
 /**
- * Resolves a library function's Compare argument. Omitted, or vbUseCompareOption (-1), takes the
- * calling module's Option Compare (`moduleCompare`); 2 (vbDatabaseCompare) exists only in Access
- * and raises error 5 here, as does any other number.
+ * Resolves a library function's Compare argument. Omitted Compare uses the module mode.
+ * Most functions also accept explicit vbUseCompareOption (-1), unlike InStrRev in Excel.
+ * Additional numeric modes are not implemented.
  */
 export function compareArg(
 	compare: Value | undefined,
 	moduleCompare: CompareMode,
 	env: VbaEnv,
+	{ allowExplicitModuleMode = true }: { allowExplicitModuleMode?: boolean } = {},
 ): CompareMode {
 	if (compare === undefined || (compare.vt === 10 && compare.v === MISSING_CODE))
 		return moduleCompare;
 	const c = toLng(compare, env);
-	if (c === -1) return moduleCompare;
+	if (c === -1 && allowExplicitModuleMode) return moduleCompare;
 	if (c === 0 || c === 1) return c;
 	throw new VbaRuntimeError(5);
 }

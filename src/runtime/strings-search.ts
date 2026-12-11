@@ -68,7 +68,7 @@ export function inStrRev(
 	optionCompare: CompareMode = 0,
 	env: VbaEnv = DEFAULT_ENV,
 ): Value {
-	const mode = compareArg(compare, optionCompare, env);
+	const mode = compareArg(compare, optionCompare, env, { allowExplicitModuleMode: false });
 	let from = -1;
 	if (given(start)) {
 		from = startArg(start, env);
