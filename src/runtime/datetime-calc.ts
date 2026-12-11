@@ -1,9 +1,8 @@
 // DateAdd, DateDiff and DatePart ([MS-VBAL] 6.1.2.4.1.1-3).
 import { toDbl, toLng, toStr } from './coerce';
 import { combine, dateParts, isDateResult, partsToSerial, serialDay } from './date-serial';
-import { dateArg, dayOfWeekArg } from './datetime';
+import { dateArg } from './datetime';
 import { VbaRuntimeError } from './errors';
-import { roundEven } from './fixed';
 import { DEFAULT_ENV, type VbaEnv } from './env';
 import { NULL, VT, vDate, vDbl, vInt, vLng, type Value, given } from './value';
 import { weekdayOf, weekOfYear } from './week';
@@ -16,8 +15,6 @@ function parseInterval(name: string): Interval {
 	if (!INTERVALS.has(s)) throw new VbaRuntimeError(5);
 	return s as Interval;
 }
-
-const intervalArg = (v: Value, env: VbaEnv): Interval => parseInterval(toStr(v, env));
 
 /** A serial as a continuous count of days (the time always moves forward). */
 export const linear = (serial: number): number => {
@@ -96,13 +93,16 @@ export function dateDiff(
 	firstWeek?: Value,
 	env: VbaEnv = DEFAULT_ENV,
 ): Value {
-	const unit = intervalArg(interval, env);
-	// The week arguments are only read (and checked) for the intervals that use them.
-	const fd = unit === 'ww' ? dayOfWeekArg(firstDay, 1, env) || 1 : 1;
-	if (unit === 'ww') weekArg(firstWeek, env);
+	// Office coerces the optional Long arguments even when the interval ignores them.
+	if (given(firstWeek)) toLng(firstWeek, env);
+	const fd = given(firstDay) ? toLng(firstDay, env) : 1;
+	const name = toStr(interval, env);
+	if (date1.vt === VT.Null || date2.vt === VT.Null) return NULL;
 	const a = dateArg(date1, env);
 	const b = dateArg(date2, env);
 	if (a === undefined || b === undefined) return NULL;
+	const unit = parseInterval(name);
+	if (unit === 'ww' && (fd < 0 || fd > 7)) throw new VbaRuntimeError(5);
 	const pa = dateParts(a);
 	const pb = dateParts(b);
 	let r: number;
@@ -128,7 +128,7 @@ export function dateDiff(
 			break;
 		case 'ww': {
 			// Count the first days of the week passed: weeks starting on `fd`.
-			const shift = (x: number): number => Math.floor((dayOf(x) - weekStartOffset(fd)) / 7);
+			const shift = (x: number): number => Math.floor((dayOf(x) - weekStartOffset(fd || 1)) / 7);
 			r = shift(b) - shift(a);
 			break;
 		}
@@ -147,13 +147,6 @@ export function dateDiff(
 
 /** A serial day that falls on weekday `fd` (1 = Sunday): serial 1 is a Sunday. */
 const weekStartOffset = (fd: number): number => fd;
-
-function weekArg(v: Value | undefined, env: VbaEnv): number {
-	if (!given(v)) return 1;
-	const n = roundEven(toDbl(v, env));
-	if (n < 0 || n > 3) throw new VbaRuntimeError(5);
-	return n;
-}
 
 /** `DatePart(interval, date, [firstdayofweek], [firstweekofyear])`: an Integer. */
 export function datePart(
