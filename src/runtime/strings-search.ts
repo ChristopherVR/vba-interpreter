@@ -5,7 +5,7 @@
 import { VbaArray } from './array';
 import { scalar, toBool, toLng, toStr } from './coerce';
 import { strCompare } from './compare';
-import { compareArg, type CompareMode } from './compare-mode';
+import { compareArg, compareCode, resolveCompareCode, type CompareMode } from './compare-mode';
 import { DEFAULT_ENV, chargeWork, pollWork, WORK_REPORT_MIN, type VbaEnv } from './env';
 import { VbaRuntimeError } from './errors';
 import { checkArraySize, checkStringLength } from './limits';
@@ -92,10 +92,11 @@ export function strComp(
 	optionCompare: CompareMode = 0,
 	env: VbaEnv = DEFAULT_ENV,
 ): Value {
-	const mode = compareArg(compare, optionCompare, env);
+	const code = compareCode(compare, env);
 	const a = strOrNull(s1, env);
 	const b = strOrNull(s2, env);
 	if (a === undefined || b === undefined) return NULL;
+	const mode = resolveCompareCode(code, optionCompare, false);
 	chargeWork(env, a.length);
 	return vInt(strCompare(a, b, mode));
 }

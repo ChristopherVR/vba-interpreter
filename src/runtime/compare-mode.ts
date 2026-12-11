@@ -16,7 +16,7 @@ export const TEXT_COMPARE: CompareMode = 1;
 
 /**
  * Resolves a library function's Compare argument. Omitted Compare uses the module mode.
- * Most functions also accept explicit vbUseCompareOption (-1), unlike InStrRev in Excel.
+ * Some functions also accept explicit vbUseCompareOption (-1).
  * Additional numeric modes are not implemented.
  */
 export function compareArg(
@@ -25,10 +25,22 @@ export function compareArg(
 	env: VbaEnv,
 	{ allowExplicitModuleMode = true }: { allowExplicitModuleMode?: boolean } = {},
 ): CompareMode {
-	if (compare === undefined || (compare.vt === 10 && compare.v === MISSING_CODE))
-		return moduleCompare;
-	const c = toLng(compare, env);
-	if (c === -1 && allowExplicitModuleMode) return moduleCompare;
+	return resolveCompareCode(compareCode(compare, env), moduleCompare, allowExplicitModuleMode);
+}
+
+/** Coerce Compare to a Long before the caller applies its validation rules. */
+export function compareCode(compare: Value | undefined, env: VbaEnv): number | undefined {
+	if (compare === undefined || (compare.vt === 10 && compare.v === MISSING_CODE)) return undefined;
+	return toLng(compare, env);
+}
+
+/** Validate a coerced Compare value, which may need to wait until after other operands. */
+export function resolveCompareCode(
+	c: number | undefined,
+	moduleCompare: CompareMode,
+	allowExplicitModuleMode: boolean,
+): CompareMode {
+	if (c === undefined || (c === -1 && allowExplicitModuleMode)) return moduleCompare;
 	if (c === 0 || c === 1) return c;
 	throw new VbaRuntimeError(5);
 }
