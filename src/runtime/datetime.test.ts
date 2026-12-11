@@ -79,6 +79,37 @@ describe('DateAdd, DateDiff and DatePart bounds', () => {
 		expect(datePart(vStr('d'), NULL)).toBe(NULL);
 		expect(weekday(NULL)).toBe(NULL);
 	});
+	it.each([
+		['s', 1, 0.000001, 0.0000125740740740741],
+		['s', 0, 0.000001, 0.000001],
+		['h', 1, 0.000001, 0.0416676666666667],
+		['n', 1, 0.000001, 0.000695444444444444],
+		['s', -1, -1.999999, -1.99998742592593],
+		['s', 1, -1.999999, 0.0000105740740741563],
+	] as const)('keeps fractional seconds in DateAdd(%s, %s, %s)', (unit, n, start, want) => {
+		const value = dateAdd(vStr(unit), vInt(n), vDate(start));
+		expect(value.vt).toBe(7);
+		expect(num(value)).toBeCloseTo(want, 13);
+	});
+
+	it('truncates DateAdd counts before enforcing the signed Long range', () => {
+		const date = vDate(partsToSerial(2024, 1, 1));
+		expect(num(dateAdd(vStr('s'), vDbl(2_147_483_647.9), date))).toBeCloseTo(70_147.1348032407, 9);
+		expect(num(dateAdd(vStr('s'), vDbl(-2_147_483_648.9), date))).toBeCloseTo(20_436.8651851852, 9);
+		for (const n of [2_147_483_648, -2_147_483_649]) {
+			for (const unit of ['s', 'd', 'm']) {
+				expect(code(() => dateAdd(vStr(unit), vDbl(n), date))).toBe(6);
+			}
+		}
+	});
+
+	it('coerces DateAdd arguments before validating the interval name', () => {
+		expect(dateAdd(vStr('invalid'), vInt(1), NULL)).toBe(NULL);
+		expect(code(() => dateAdd(vStr('invalid'), vInt(1), vStr('invalid')))).toBe(13);
+		expect(code(() => dateAdd(vStr('invalid'), vDbl(2_147_483_648), NULL))).toBe(6);
+		expect(code(() => dateAdd(NULL, vInt(1), NULL))).toBe(94);
+	});
+
 	it('returns a Double past the Long range', () => {
 		const r = dateDiff(
 			vStr('s'),

@@ -11,11 +11,13 @@ import { weekdayOf, weekOfYear } from './week';
 type Interval = 'yyyy' | 'q' | 'm' | 'y' | 'd' | 'w' | 'ww' | 'h' | 'n' | 's';
 const INTERVALS = new Set<string>(['yyyy', 'q', 'm', 'y', 'd', 'w', 'ww', 'h', 'n', 's']);
 
-function intervalArg(v: Value, env: VbaEnv): Interval {
-	const s = toStr(v, env).toLowerCase();
+function parseInterval(name: string): Interval {
+	const s = name.toLowerCase();
 	if (!INTERVALS.has(s)) throw new VbaRuntimeError(5);
 	return s as Interval;
 }
+
+const intervalArg = (v: Value, env: VbaEnv): Interval => parseInterval(toStr(v, env));
 
 /** A serial as a continuous count of days (the time always moves forward). */
 export const linear = (serial: number): number => {
@@ -44,12 +46,13 @@ export function dateAdd(
 	date: Value,
 	env: VbaEnv = DEFAULT_ENV,
 ): Value {
-	const unit = intervalArg(interval, env);
-	const n0 = toDbl(number, env);
+	const name = toStr(interval, env);
+	// Excel truncates the Double count before checking the signed Long range.
+	const n = Math.trunc(toDbl(number, env));
+	if (!Number.isFinite(n) || n < -2_147_483_648 || n > 2_147_483_647) throw new VbaRuntimeError(6);
 	const d = dateArg(date, env);
 	if (d === undefined) return NULL;
-	if (!Number.isFinite(n0)) throw new VbaRuntimeError(6);
-	const n = Math.trunc(n0);
+	const unit = parseInterval(name);
 	if (unit === 'yyyy' || unit === 'q' || unit === 'm') {
 		const months = n * (unit === 'yyyy' ? 12 : unit === 'q' ? 3 : 1);
 		const p = dateParts(d);
@@ -62,21 +65,15 @@ export function dateAdd(
 		const time = linear(d) - Math.floor(linear(d));
 		return checkResult(combine(serialDay(y, m, dayNo), time));
 	}
-	const perDay: Record<string, number> = {
-		y: 1,
-		d: 1,
-		w: 1,
-		ww: 7,
-		h: 1 / 24,
-		n: 1 / 1440,
-		s: 1 / 86_400,
-	};
 	if (unit === 'h' || unit === 'n' || unit === 's') {
-		const step = unit === 'h' ? 3600 : unit === 'n' ? 60 : 1;
-		const total = seconds(d) + n * step;
-		return checkResult(fromLinear(total / 86_400));
+		// Shift the time fraction without rounding the base date to whole seconds.
+		const unitsPerDay = unit === 'h' ? 24 : unit === 'n' ? 1440 : 86_400;
+		const day = Math.trunc(d);
+		const time = Math.abs(d - day) + (n % unitsPerDay) / unitsPerDay;
+		const carry = Math.floor(time);
+		return checkResult(combine(day + Math.trunc(n / unitsPerDay) + carry, time - carry));
 	}
-	return checkResult(fromLinear(linear(d) + n * (perDay[unit] ?? 1)));
+	return checkResult(fromLinear(linear(d) + n * (unit === 'ww' ? 7 : 1)));
 }
 
 /**
