@@ -68,9 +68,10 @@ export function weekday(v: Value, firstDay?: Value, env: VbaEnv = DEFAULT_ENV): 
  * is in year 100, and a negative year counts back from 2000).
  */
 export function dateSerial(y: Value, m: Value, d: Value, env: VbaEnv = DEFAULT_ENV): Value {
-	const yy = toInt(y, env);
-	const mm = toInt(m, env);
+	// VBA coerces these arguments from right to left, which decides the error when several are invalid.
 	const dd = toInt(d, env);
+	const mm = toInt(m, env);
+	const yy = toInt(y, env);
 	const carried = yy + Math.floor((mm - 1) / 12);
 	const month = ((((mm - 1) % 12) + 12) % 12) + 1;
 	const serial = partsToSerial(windowYear(carried), month, dd);
@@ -84,9 +85,9 @@ export function dateSerial(y: Value, m: Value, d: Value, env: VbaEnv = DEFAULT_E
  * counts forward).
  */
 export function timeSerial(h: Value, n: Value, s: Value, env: VbaEnv = DEFAULT_ENV): Value {
-	const hh = toInt(h, env);
-	const nn = toInt(n, env);
 	const ss = toInt(s, env);
+	const nn = toInt(n, env);
+	const hh = toInt(h, env);
 	const serial = (hh * 3600 + nn * 60 + ss) / 86_400;
 	if (!isDateResult(serial)) throw new VbaRuntimeError(5);
 	return vDate(serial);

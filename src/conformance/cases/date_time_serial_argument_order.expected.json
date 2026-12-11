@@ -1,0 +1,19 @@
+{
+    "output":  [
+                   "D 6",
+                   "T 6",
+                   "Dr 94",
+                   "Tr 94",
+                   "D3 13",
+                   "T3 13",
+                   "D2 13",
+                   "T2 13",
+                   "date values YMD 2024 2 29",
+                   "time values HMS 1 1 1",
+                   "minimum year 100 1 1",
+                   "maximum year 9999 12 31"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}
