@@ -125,6 +125,48 @@ describe('DateAdd, DateDiff and DatePart bounds', () => {
 	});
 });
 
+describe('DatePart Excel argument handling', () => {
+	const sunday = vDate(partsToSerial(2024, 1, 7));
+
+	it.each([
+		['yyyy', 2024],
+		['q', 1],
+		['m', 1],
+		['y', 7],
+		['d', 7],
+		['h', 0],
+		['n', 0],
+		['s', 0],
+	] as const)('ignores out-of-range calendar selections for %s', (interval, expected) => {
+		expect(datePart(vStr(interval), sunday, vDbl(2_147_483_647), vDbl(-2_147_483_648))).toEqual(
+			vInt(expected),
+		);
+	});
+
+	it('only uses the week-of-year selection for ww', () => {
+		expect(datePart(vStr('w'), sunday, vInt(1), vInt(9))).toEqual(vInt(1));
+		expect(datePart(vStr('w'), sunday, vDbl(3.5), vInt(9))).toEqual(vInt(5));
+		expect(code(() => datePart(vStr('w'), sunday, vDbl(7.5), vInt(1)))).toBe(5);
+		expect(code(() => datePart(vStr('ww'), sunday, vInt(1), vDbl(3.5)))).toBe(5);
+	});
+
+	it('coerces both calendar arguments as Long, last first, even when unused', () => {
+		expect(code(() => datePart(vStr('m'), sunday, vStr('bad'), NULL))).toBe(94);
+		expect(code(() => datePart(vStr('m'), sunday, NULL, vStr('bad')))).toBe(13);
+		expect(code(() => datePart(NULL, sunday, vStr('bad'), vInt(1)))).toBe(13);
+		expect(code(() => datePart(vStr('m'), sunday, vStr('0E10'), vInt(1)))).toBe(6);
+		expect(code(() => datePart(vStr('m'), sunday, vInt(1), vDbl(2_147_483_648)))).toBe(6);
+	});
+
+	it('handles Null and invalid base dates before validating calendar ranges', () => {
+		expect(datePart(vStr('bad'), NULL, vInt(8), vInt(9))).toBe(NULL);
+		expect(datePart(vStr('ww'), NULL, vInt(8), vInt(9))).toBe(NULL);
+		expect(code(() => datePart(vStr('m'), NULL, NULL, vInt(9)))).toBe(94);
+		expect(code(() => datePart(vStr('bad'), vStr('bad'), vInt(8), vInt(9)))).toBe(5);
+		expect(code(() => datePart(vStr('w'), vStr('bad'), vInt(8), vInt(9)))).toBe(13);
+	});
+});
+
 describe('weekOfYear', () => {
 	it('puts the days before next year week 1 into week 1 under the four-day rule', () => {
 		expect(weekOfYear(partsToSerial(2024, 12, 30), 2, 2)).toBe(1);

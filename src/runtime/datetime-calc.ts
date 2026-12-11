@@ -1,11 +1,11 @@
 // DateAdd, DateDiff and DatePart ([MS-VBAL] 6.1.2.4.1.1-3).
-import { toDbl, toStr } from './coerce';
+import { toDbl, toLng, toStr } from './coerce';
 import { combine, dateParts, isDateResult, partsToSerial, serialDay } from './date-serial';
 import { dateArg, dayOfWeekArg } from './datetime';
 import { VbaRuntimeError } from './errors';
 import { roundEven } from './fixed';
 import { DEFAULT_ENV, type VbaEnv } from './env';
-import { NULL, vDate, vDbl, vInt, vLng, type Value, given } from './value';
+import { NULL, VT, vDate, vDbl, vInt, vLng, type Value, given } from './value';
 import { weekdayOf, weekOfYear } from './week';
 
 type Interval = 'yyyy' | 'q' | 'm' | 'y' | 'd' | 'w' | 'ww' | 'h' | 'n' | 's';
@@ -163,11 +163,16 @@ export function datePart(
 	firstWeek?: Value,
 	env: VbaEnv = DEFAULT_ENV,
 ): Value {
-	const unit = intervalArg(interval, env);
-	const fd = dayOfWeekArg(firstDay, 1, env);
-	const fw = weekArg(firstWeek, env);
+	// Excel coerces both optional calendar values to Long before looking at the date.
+	const fw = given(firstWeek) ? toLng(firstWeek, env) : 1;
+	const fd = given(firstDay) ? toLng(firstDay, env) : 1;
+	const name = toStr(interval, env);
+	if (date.vt === VT.Null) return NULL;
+	const unit = parseInterval(name);
 	const d = dateArg(date, env);
 	if (d === undefined) return NULL;
+	if ((unit === 'w' || unit === 'ww') && (fd < 0 || fd > 7)) throw new VbaRuntimeError(5);
+	if (unit === 'ww' && (fw < 0 || fw > 3)) throw new VbaRuntimeError(5);
 	const p = dateParts(d);
 	switch (unit) {
 		case 'yyyy':
