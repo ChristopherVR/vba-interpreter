@@ -230,17 +230,25 @@ export function filter(
 	optionCompare: CompareMode = 0,
 	env: VbaEnv = DEFAULT_ENV,
 ): Value {
-	const mode = compareArg(compare, optionCompare, env);
-	const a = listOf(source);
-	const m = SearchText.of(strOrNull(match, env) ?? nullUse(), mode);
+	// Coerce the typed arguments before validating the array or comparison mode.
+	const code = compareCode(compare, env);
 	const keep = given(include) ? toBool(scalar(include), env) : true;
-	const items = a.values().map((item) => strOrNull(item, env) ?? nullUse());
+	const matchText = stringArg(match, env);
+	const items = listOf(source)
+		.values()
+		.map((item) => stringArg(item, env));
 	chargeWork(
 		env,
 		items.reduce((n, s) => n + s.length, 0),
 	);
+	// An empty match includes every item; empty source strings never match
+	// a nonempty needle. Neither path needs to validate the comparison mode.
+	if (matchText === '') return stringArray(keep ? items : [], env);
+	if (!items.some((item) => item !== '')) return stringArray(keep ? [] : items, env);
+	const mode = resolveCompareCode(code, optionCompare, false);
+	const needle = SearchText.of(matchText, mode);
 	return stringArray(
-		items.filter((s) => SearchText.of(s, mode).includes(m) === keep),
+		items.filter((item) => SearchText.of(item, mode).includes(needle) === keep),
 		env,
 	);
 }
