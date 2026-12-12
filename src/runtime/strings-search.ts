@@ -120,14 +120,15 @@ export function replace(
 	optionCompare: CompareMode = 0,
 	env: VbaEnv = DEFAULT_ENV,
 ): Value {
-	const mode = compareArg(compare, optionCompare, env);
-	const s = strOrNull(expression, env) ?? nullUse();
-	chargeWork(env, s.length);
-	const f = strOrNull(find, env) ?? nullUse();
-	const r = strOrNull(replacement, env) ?? nullUse();
-	const from = given(start) ? toLng(scalar(start), env) : 1;
+	const code = compareCode(compare, env);
 	const max = given(count) ? toLng(scalar(count), env) : -1;
+	const from = given(start) ? toLng(scalar(start), env) : 1;
+	const r = stringArg(replacement, env);
+	const f = stringArg(find, env);
+	const s = stringArg(expression, env);
+	chargeWork(env, s.length);
 	if (from < 1 || max < -1) invalid();
+	const mode = resolveCompareCode(code, optionCompare, false);
 	if (from > s.length) return EMPTY_STR;
 	const source = s.slice(from - 1);
 	if (f === '' || max === 0) return vStr(source);

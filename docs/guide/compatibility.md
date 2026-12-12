@@ -116,6 +116,10 @@ coerces the supplied comparison mode, then returns `Null` for a null string oper
 before enforcing supported numeric modes. Explicit binary (`0`) and text (`1`)
 comparisons are supported; additional numeric comparison modes and locale IDs are not implemented.
 
+Desktop Excel `Replace` coerces its typed arguments from right to left before checking the
+numeric options. It rejects explicit `Compare = -1`, even though omission honors the current
+module mode. Null and Error string operands raise errors 94 and 13 respectively.
+
 The standard `Strings`, `DateTime`, `Conversion`, `Math`, `Financial`, and `Information` modules qualify their own supported procedures. The `Constants` module qualifies its text values and `vbObjectError`, not the predefined enum members. The `Interaction` qualifier supports `Choose`, `IIf`, `Partition` and `Switch`; host-dependent operations are unchanged.
 For example, `VBA.Strings.Chr$(65)`, `DateTime.DateSerial(2026, 1, 1)`, and
 `VBA.Conversion.Hex$(255)` are valid. A module qualifier does not expose other modules' functions.
