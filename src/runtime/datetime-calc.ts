@@ -190,7 +190,7 @@ export function datePart(
 		case 'w':
 			return vInt(weekdayOf(d, fd));
 		case 'ww':
-			return vInt(weekOfYear(d, fd, fw));
+			return vInt(weekOfYear(splitSerial(d).day, fd, fw));
 		case 'h':
 			return vInt(p.hour);
 		case 'n':
