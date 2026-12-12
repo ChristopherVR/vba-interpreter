@@ -207,3 +207,12 @@ describe('review regressions: injected clock and time zone', () => {
 		expect(jsDateToSerial(instant, 0)).toBeCloseTo(partsToSerial(2024, 1, 1, 23, 30, 0), 9);
 	});
 });
+
+describe('DateAdd mixed argument errors', () => {
+	it('reports a malformed count ahead of a Null interval, as Excel does', () => {
+		const base = vDate(partsToSerial(2024, 1, 2));
+		expect(code(() => dateAdd(NULL, vStr('abc'), base))).toBe(13);
+		expect(code(() => dateAdd(NULL, vInt(1), base))).toBe(94);
+		expect(code(() => dateAdd(NULL, vDbl(2_147_483_648), base))).toBe(94);
+	});
+});

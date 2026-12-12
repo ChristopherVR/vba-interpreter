@@ -43,9 +43,9 @@ export function dateAdd(
 	date: Value,
 	env: VbaEnv = DEFAULT_ENV,
 ): Value {
-	const name = toStr(interval, env);
 	// Excel truncates the Double count before checking the signed Long range.
 	const n = Math.trunc(toDbl(number, env));
+	const name = toStr(interval, env);
 	if (!Number.isFinite(n) || n < -2_147_483_648 || n > 2_147_483_647) throw new VbaRuntimeError(6);
 	const d = dateArg(date, env);
 	if (d === undefined) return NULL;
