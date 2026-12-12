@@ -21,7 +21,9 @@ const nullUse = (): never => {
 /** A string argument: Null gives `undefined` (the caller returns Null or raises 94). */
 function str(v: Value, env: VbaEnv): string | undefined {
 	v = scalar(v);
-	return v.vt === 1 ? undefined : toStr(v, env);
+	// Explicit CStr can format Error values, but implicit text arguments cannot.
+	if (v.vt === VT.Error) throw new VbaRuntimeError(13);
+	return v.vt === VT.Null ? undefined : toStr(v, env);
 }
 
 /** A Long argument that may not be negative. */
@@ -88,12 +90,6 @@ const midBStart = (start: Value, env: VbaEnv): Value => {
 	return vLng(Math.floor((st - 1) / 2) + 1);
 };
 
-function substringSource(v: Value): Value {
-	const source = scalar(v);
-	if (source.vt === VT.Error) throw new VbaRuntimeError(13);
-	return source;
-}
-
 /** The Long argument is coerced before the text, but range validation follows it. */
 function sliceEdge(
 	v: Value,
@@ -102,7 +98,7 @@ function sliceEdge(
 	slice: (text: string, size: number) => string,
 ): Value {
 	const size = toLng(scalar(n), env);
-	return wrapV(substringSource(v), env, (text) => {
+	return wrapV(v, env, (text) => {
 		if (size < 0) invalid();
 		return slice(text, size);
 	});
@@ -130,7 +126,7 @@ export const rightS = (v: Value, n: Value, env: VbaEnv = DEFAULT_ENV): Value =>
  */
 export function mid(v: Value, start: Value, length?: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	const position = toLng(scalar(start), env);
-	return wrapV(substringSource(v), env, (text) => {
+	return wrapV(v, env, (text) => {
 		const size = given(length) ? count(length, env) : undefined;
 		if (position < 1) invalid();
 		const offset = position - 1;
