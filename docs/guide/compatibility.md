@@ -109,7 +109,9 @@ A `$` suffix selects the String-returning form when VBA defines one (for example
 `VBA.Left$`). Without the suffix, `Left(Null, 2)` returns Null; `Left$(Null, 2)` raises error 94.
 
 In desktop Excel, `InStrRev` and `StrComp` use the module comparison mode when `Compare`
-is omitted; an explicit numeric `-1` is not the same as omission. `StrComp` first
+is omitted; an explicit numeric `-1` is not the same as omission. `InStrRev` coerces
+typed arguments from right to left before checking the numeric options. A null string
+argument raises error 94, and an Error value raises error 13. `StrComp` first
 coerces the supplied comparison mode, then returns `Null` for a null string operand
 before enforcing supported numeric modes. Explicit binary (`0`) and text (`1`)
 comparisons are supported; additional numeric comparison modes and locale IDs are not implemented.

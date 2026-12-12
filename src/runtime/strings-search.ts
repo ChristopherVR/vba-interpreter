@@ -24,6 +24,14 @@ function strOrNull(v: Value, env: VbaEnv): string | undefined {
 	return v.vt === 1 ? undefined : toStr(v, env);
 }
 
+function stringArg(input: Value, env: VbaEnv): string {
+	const v = scalar(input);
+	// A String argument does not accept the Error values that an explicit CStr formats.
+	if (v.vt === VT.Error) throw new VbaRuntimeError(13);
+	if (v.vt === VT.Null) return nullUse();
+	return toStr(v, env);
+}
+
 /** A Start argument: a Long, Null raising 94. */
 function startArg(v: Value, env: VbaEnv): number {
 	const st = scalar(v);
@@ -66,15 +74,13 @@ export function inStrRev(
 	optionCompare: CompareMode = 0,
 	env: VbaEnv = DEFAULT_ENV,
 ): Value {
-	const mode = compareArg(compare, optionCompare, env, { allowExplicitModuleMode: false });
-	let from = -1;
-	if (given(start)) {
-		from = startArg(start, env);
-		if (from === 0 || from < -1) invalid();
-	}
-	const a = strOrNull(s1, env);
-	const b = strOrNull(s2, env);
-	if (a === undefined || b === undefined) return NULL;
+	// Coerce typed parameters right to left before validating the numeric options.
+	const code = compareCode(compare, env);
+	let from = given(start) ? startArg(start, env) : -1;
+	const b = stringArg(s2, env);
+	const a = stringArg(s1, env);
+	if (from === 0 || from < -1) invalid();
+	const mode = resolveCompareCode(code, optionCompare, false);
 	chargeWork(env, a.length);
 	if (from === -1) from = a.length;
 	if (from > a.length) return vLng(0);
@@ -166,17 +172,10 @@ export function split(
 	// below -1 fails before the delimiter is read, but not before the source.
 	const code = compareCode(compare, env);
 	const max = given(limit) ? toLng(scalar(limit), env) : -1;
-	const stringArg = (input: Value) => {
-		const v = scalar(input);
-		// A String argument does not accept the Error values that an explicit CStr formats.
-		if (v.vt === VT.Error) throw new VbaRuntimeError(13);
-		if (v.vt === VT.Null) return nullUse();
-		return toStr(v, env);
-	};
-	const s = stringArg(expression);
+	const s = stringArg(expression, env);
 	chargeWork(env, s.length);
 	if (max < -1 || (code !== undefined && code < 0)) invalid();
-	const d = given(delimiter) ? stringArg(delimiter) : ' ';
+	const d = given(delimiter) ? stringArg(delimiter, env) : ' ';
 	// Excel returns the original one-element array for an empty delimiter,
 	// even with an empty source or limit zero. These cases do not compare text.
 	if (d === '') return stringArray([s], env);

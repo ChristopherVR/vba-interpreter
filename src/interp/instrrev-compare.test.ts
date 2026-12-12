@@ -28,3 +28,40 @@ End Function`;
 		expect(outcome).toMatchObject({ ok: true, value: { vt: 8, v: expected } });
 	},
 );
+
+// These results are captured from Excel 16. The cases deliberately combine invalid operands
+// to distinguish coercion in argument order from validation of already-coerced values.
+it.each([
+	['InStrRev("abc","b")', 2],
+	['InStrRev(Null,"b")', 'ERROR:94'],
+	['InStrRev("abc",Null)', 'ERROR:94'],
+	['InStrRev(Null,Null)', 'ERROR:94'],
+	['InStrRev(Null,"b",0)', 'ERROR:94'],
+	['InStrRev(Null,"b",CVErr(2001))', 'ERROR:13'],
+	['InStrRev("abc",Null,CVErr(2001))', 'ERROR:13'],
+	['InStrRev(Null,"b",-1,CVErr(2001))', 'ERROR:13'],
+	['InStrRev(CVErr(2001),Null)', 'ERROR:94'],
+	['InStrRev(Null,CVErr(2001))', 'ERROR:13'],
+	['InStrRev(Null,"b",-1,7)', 'ERROR:94'],
+	['InStrRev("abc","b",0,7)', 'ERROR:5'],
+	['InStrRev(CVErr(2001),"b",0)', 'ERROR:13'],
+	['InStrRev(CVErr(2001),"b",-1,7)', 'ERROR:13'],
+	['InStrRev("abc","b",2147483648#)', 'ERROR:6'],
+	['InStrRev("abc","b",1,2147483648#)', 'ERROR:6'],
+	['InStrRev("",Null)', 'ERROR:94'],
+])('matches native InStrRev coercion for %s', async (expression, expected) => {
+	const source = `Public Function Main() As Variant
+    On Error GoTo BadValue
+    Main = ${expression}
+    Exit Function
+BadValue:
+    Main = "ERROR:" & CStr(Err.Number)
+End Function`;
+	const outcome = await createInterpreter({
+		modules: [{ name: 'Module1', kind: 'standard', source }],
+	}).run('Main');
+	expect(outcome).toMatchObject({
+		ok: true,
+		value: { vt: typeof expected === 'number' ? 3 : 8, v: expected },
+	});
+});
