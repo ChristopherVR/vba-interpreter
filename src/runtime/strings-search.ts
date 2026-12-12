@@ -53,13 +53,21 @@ export function inStr(
 	env: VbaEnv = DEFAULT_ENV,
 ): Value {
 	const from = given(start) ? startArg(start, env) : 1;
-	const mode = compareArg(compare, optionCompare, env);
-	const a = strOrNull(s1, env);
-	const b = strOrNull(s2, env);
-	if (a === undefined || b === undefined) return NULL;
+	const code = compareCode(compare, env);
+	const first = scalar(s1);
+	const second = scalar(s2);
+	if (first.vt === VT.Null || second.vt === VT.Null) return NULL;
+	const a = stringArg(first, env);
+	const b = stringArg(second, env);
+	// Empty text returns before range and comparison-mode validation.
 	chargeWork(env, a.length);
 	if (a === '') return vLng(0);
 	if (b === '') return vLng(from);
+	const mode = resolveCompareCode(code, optionCompare, false);
+	return searchForward(a, b, from, mode);
+}
+
+function searchForward(a: string, b: string, from: number, mode: CompareMode): Value {
 	if (from < 1) invalid();
 	if (from > a.length) return vLng(0);
 	return vLng(SearchText.of(a, mode).indexOf(SearchText.of(b, mode), from - 1) + 1);
@@ -267,6 +275,14 @@ export function inStrB(
 ): Value {
 	const from = given(start) ? Math.floor((toLng(scalar(start), env) - 1) / 2) + 1 : undefined;
 	if (from !== undefined && from < 1) invalid();
-	const r = inStr(from === undefined ? undefined : vLng(from), s1, s2, compare, optionCompare, env);
+	const mode = compareArg(compare, optionCompare, env);
+	const a = strOrNull(s1, env);
+	const b = strOrNull(s2, env);
+	if (a === undefined || b === undefined) return NULL;
+	chargeWork(env, a.length);
+	const startCharacter = from ?? 1;
+	if (a === '') return vLng(0);
+	if (b === '') return vLng(startCharacter * 2 - 1);
+	const r = searchForward(a, b, startCharacter, mode);
 	return r.vt === 3 && r.v > 0 ? vLng(r.v * 2 - 1) : r;
 }
