@@ -9,7 +9,7 @@ import { DEFAULT_ENV, chargeWork, type VbaEnv } from './env';
 import { ansiChar, ansiCode } from './ansi';
 import { toLower, toUpper } from './text-case';
 import { udtMemoryBytes } from './udt-memory';
-import { EMPTY_STR, NULL, vInt, vLng, vStr, type Value, given } from './value';
+import { EMPTY_STR, NULL, VT, vInt, vLng, vStr, type Value, given } from './value';
 
 const invalid = (): never => {
 	throw new VbaRuntimeError(5);
@@ -73,15 +73,6 @@ export function lenOfType(vt: number): Value {
 	return vLng(size);
 }
 
-function leftOf(s: string, n: Value, env: VbaEnv): string {
-	return s.slice(0, count(n, env));
-}
-
-function rightOf(s: string, n: Value, env: VbaEnv): string {
-	const k = count(n, env);
-	return k === 0 ? '' : s.slice(-k);
-}
-
 function midOf(s: string, start: Value, length: Value | undefined, env: VbaEnv): string {
 	const st = toLng(scalar(start), env);
 	if (st < 1) invalid();
@@ -97,51 +88,80 @@ const midBStart = (start: Value, env: VbaEnv): Value => {
 	return vLng(Math.floor((st - 1) / 2) + 1);
 };
 
+function substringSource(v: Value): Value {
+	const source = scalar(v);
+	if (source.vt === VT.Error) throw new VbaRuntimeError(13);
+	return source;
+}
+
+/** The Long argument is coerced before the text, but range validation follows it. */
+function sliceEdge(
+	v: Value,
+	n: Value,
+	env: VbaEnv,
+	slice: (text: string, size: number) => string,
+): Value {
+	const size = toLng(scalar(n), env);
+	return wrapV(substringSource(v), env, (text) => {
+		if (size < 0) invalid();
+		return slice(text, size);
+	});
+}
+
+const takeLeft = (text: string, size: number): string => text.slice(0, size);
+const takeRight = (text: string, size: number): string => (size === 0 ? '' : text.slice(-size));
+const requireSliceString = (v: Value): Value => (v.vt === VT.Null ? nullUse() : v);
+
 /** VBA's `Left` function: the first `n` characters. Null gives Null; a negative `n` is error 5. */
 export const left = (v: Value, n: Value, env: VbaEnv = DEFAULT_ENV): Value =>
-	wrapV(v, env, (s) => leftOf(s, n, env));
+	sliceEdge(v, n, env, takeLeft);
 /** VBA's `Left$` function: as {@link left}, but Null raises error 94. */
 export const leftS = (v: Value, n: Value, env: VbaEnv = DEFAULT_ENV): Value =>
-	wrapS(v, env, (s) => leftOf(s, n, env));
+	requireSliceString(left(v, n, env));
 /** VBA's `Right` function: the last `n` characters. Null gives Null; a negative `n` is error 5. */
 export const right = (v: Value, n: Value, env: VbaEnv = DEFAULT_ENV): Value =>
-	wrapV(v, env, (s) => rightOf(s, n, env));
+	sliceEdge(v, n, env, takeRight);
 /** VBA's `Right$` function: as {@link right}, but Null raises error 94. */
 export const rightS = (v: Value, n: Value, env: VbaEnv = DEFAULT_ENV): Value =>
-	wrapS(v, env, (s) => rightOf(s, n, env));
+	requireSliceString(right(v, n, env));
 /**
  * VBA's `Mid` function: `length` characters (or the rest) from the 1-based `start`. Null gives
  * Null; a `start` less than 1 or a negative `length` raises error 5.
  */
-export const mid = (v: Value, start: Value, length?: Value, env: VbaEnv = DEFAULT_ENV): Value =>
-	wrapV(v, env, (s) => midOf(s, start, length, env));
+export function mid(v: Value, start: Value, length?: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	const position = toLng(scalar(start), env);
+	return wrapV(substringSource(v), env, (text) => {
+		const size = given(length) ? count(length, env) : undefined;
+		if (position < 1) invalid();
+		const offset = position - 1;
+		return text.slice(offset, size === undefined ? undefined : offset + size);
+	});
+}
 /** VBA's `Mid$` function: as {@link mid}, but Null raises error 94. */
 export const midS = (v: Value, start: Value, length?: Value, env: VbaEnv = DEFAULT_ENV): Value =>
-	wrapS(v, env, (s) => midOf(s, start, length, env));
+	requireSliceString(mid(v, start, length, env));
+
 /**
  * VBA's `LeftB` function: the first `n` bytes of the UTF-16LE form, rounded down to whole
  * characters. Null gives Null.
  */
 export const leftB = (v: Value, n: Value, env: VbaEnv = DEFAULT_ENV): Value =>
-	wrapV(v, env, (s) => leftOf(s, halve(n, env), env));
+	wrapV(v, env, (s) => takeLeft(s, Math.floor(count(n, env) / 2)));
 /** VBA's `RightB` function: the last `n` bytes, rounded down to whole characters. */
 export const rightB = (v: Value, n: Value, env: VbaEnv = DEFAULT_ENV): Value =>
-	wrapV(v, env, (s) => rightOf(s, halve(n, env), env));
+	wrapV(v, env, (s) => takeRight(s, Math.floor(count(n, env) / 2)));
 /** VBA's `MidB` function: `Mid` on byte positions, kept to whole characters. */
 export const midB = (v: Value, start: Value, length?: Value, env: VbaEnv = DEFAULT_ENV): Value =>
 	wrapV(v, env, (s) =>
 		midOf(s, midBStart(start, env), given(length) ? halve(length, env) : undefined, env),
 	);
 
-/** A byte slice's Variant result may be Null, but its String twin cannot return it. */
-const byteSliceString = (v: Value): Value => (v.vt === 1 ? nullUse() : v);
-
 export const leftBS = (v: Value, n: Value, env: VbaEnv = DEFAULT_ENV): Value =>
-	byteSliceString(leftB(v, n, env));
+	requireSliceString(leftB(v, n, env));
 export const rightBS = (v: Value, n: Value, env: VbaEnv = DEFAULT_ENV): Value =>
-	byteSliceString(rightB(v, n, env));
+	requireSliceString(rightB(v, n, env));
 export const midBS = (v: Value, start: Value, length?: Value, env: VbaEnv = DEFAULT_ENV): Value =>
-	byteSliceString(midB(v, start, length, env));
+	requireSliceString(midB(v, start, length, env));
 
 /**
  * The `Mid(target, start[, length]) = replacement` statement: returns the new target. Replaces at
