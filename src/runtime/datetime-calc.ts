@@ -1,6 +1,13 @@
 // DateAdd, DateDiff and DatePart ([MS-VBAL] 6.1.2.4.1.1-3).
 import { toDbl, toLng, toStr } from './coerce';
-import { combine, dateParts, isDateResult, partsToSerial, serialDay } from './date-serial';
+import {
+	combine,
+	dateParts,
+	isDateResult,
+	partsToSerial,
+	serialDay,
+	splitSerial,
+} from './date-serial';
 import { dateArg } from './datetime';
 import { VbaRuntimeError } from './errors';
 import { DEFAULT_ENV, type VbaEnv } from './env';
@@ -81,8 +88,9 @@ export function dateAdd(
 const clockUnits = (serial: number, size: number): number =>
 	Math.floor(seconds(serial) / size) - (serial > -1 && serial < 0 ? 1 : 0);
 
-/** The serial day (the date part) of a serial. */
-const dayOf = (serial: number): number => Math.floor(linear(serial));
+/** DateDiff day and seven-day intervals round the magnitude before reapplying the sign. */
+const diffDay = (serial: number): number =>
+	serial < 0 ? -splitSerial(-serial).day : splitSerial(serial).day;
 
 /** `DateDiff(interval, date1, date2, [firstdayofweek], [firstweekofyear])`: a Long. */
 export function dateDiff(
@@ -121,14 +129,15 @@ export function dateDiff(
 			break;
 		case 'y':
 		case 'd':
-			r = dayOf(b) - dayOf(a);
+			r = diffDay(b) - diffDay(a);
 			break;
 		case 'w':
-			r = Math.trunc((dayOf(b) - dayOf(a)) / 7);
+			r = Math.trunc((diffDay(b) - diffDay(a)) / 7);
 			break;
 		case 'ww': {
 			// Count the first days of the week passed: weeks starting on `fd`.
-			const shift = (x: number): number => Math.floor((dayOf(x) - weekStartOffset(fd || 1)) / 7);
+			const shift = (x: number): number =>
+				Math.floor((splitSerial(x).day - weekStartOffset(fd || 1)) / 7);
 			r = shift(b) - shift(a);
 			break;
 		}
@@ -175,7 +184,7 @@ export function datePart(
 		case 'm':
 			return vInt(p.month);
 		case 'y':
-			return vInt(dayOf(d) - serialDay(p.year, 1, 1) + 1);
+			return vInt(splitSerial(d).day - serialDay(p.year, 1, 1) + 1);
 		case 'd':
 			return vInt(p.day);
 		case 'w':
