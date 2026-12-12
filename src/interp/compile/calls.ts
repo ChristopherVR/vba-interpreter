@@ -5,6 +5,7 @@ import type { Argument, Expression, Statement } from '../../lang/index';
 import {
 	VbaRuntimeError,
 	lenOfType,
+	letAs,
 	notSupported,
 	type Ref,
 	type Value,
@@ -156,8 +157,17 @@ function indexCall(
 	}
 	// Storing into an element of a declared array evaluates the right-hand side before the
 	// indexes; a Variant holding an array evaluates the indexes first (as Office does).
-	const rhsFirst = value !== undefined && x.ctx.typeOf(target).kind === 'array';
-	return indexed(x, x.value(target), args, access, value, rhsFirst);
+	const type = x.ctx.typeOf(target);
+	const rhsFirst = value !== undefined && type.kind === 'array';
+	if (value && access === 'let' && type.kind === 'array' && type.element.kind === 'scalar') {
+		// A failed scalar conversion (including a default member read) also precedes the
+		// subscripts. The eventual element store receives a value of the declared scalar type.
+		const vt = type.element.vt;
+		const converted: Eval = (f) =>
+			andThen(value(f), (rhs) => andThen(scalarOf(rhs), (v) => letAs(vt, v, f.session)));
+		return indexed(x, base, args, access, converted, true);
+	}
+	return indexed(x, base, args, access, value, rhsFirst);
 }
 
 function dynamicCall(

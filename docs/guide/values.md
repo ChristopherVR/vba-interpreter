@@ -89,6 +89,10 @@ field, `Collection.Add`) copies an array or record for you, so an executor never
 `copyValue` itself, and a host that stores a value it received can keep it without aliasing the
 macro's variable.
 
+For a declared scalar array, `Let` converts the right-hand side to the element type before
+evaluating the subscripts. A failed conversion therefore raises its own error and skips all
+subscript expressions. A `Variant` holding an array evaluates subscripts before the right-hand side.
+
 <div class="pair">
 
 <<< @/examples/vba/copy-on-assign.bas [copy-on-assign.bas]
