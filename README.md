@@ -4,8 +4,14 @@
 [![CI](https://github.com/ChristopherVR/vba-interpreter/actions/workflows/ci.yml/badge.svg)](https://github.com/ChristopherVR/vba-interpreter/actions/workflows/ci.yml)
 [![Docs](https://github.com/ChristopherVR/vba-interpreter/actions/workflows/docs.yml/badge.svg)](https://christophervr.github.io/vba-interpreter/)
 
-Read, check and run VBA macros in JavaScript, without Office and without giving them access to
-the machine.
+[![Run VBA macros without Office](https://raw.githubusercontent.com/ChristopherVR/vba-interpreter/main/.github/assets/home.png)](https://christophervr.github.io/vba-interpreter/)
+
+Inspect and run VBA macros in a browser, Node.js or Bun without installing Office. You choose
+which objects a macro can use and how long it can run.
+
+[Try the invoice macro](https://christophervr.github.io/vba-interpreter/) in your browser.
+Choose **Run** to see which item is over budget, then **Edit in playground** to change the
+prices and run it again.
 
 **[Documentation](https://christophervr.github.io/vba-interpreter/)** | [Your first macro](https://christophervr.github.io/vba-interpreter/guide/getting-started) |
 [Playground](https://christophervr.github.io/vba-interpreter/playground) | [API reference](https://christophervr.github.io/vba-interpreter/api/)

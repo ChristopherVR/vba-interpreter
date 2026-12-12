@@ -101,7 +101,7 @@ export default defineConfig({
 	srcExclude: ['_generated/**', 'examples/**', 'README.md'],
 	head: [
 		['link', { rel: 'icon', type: 'image/svg+xml', href: '/vba-interpreter/favicon.svg' }],
-		['meta', { name: 'theme-color', content: '#12307a' }],
+		['meta', { name: 'theme-color', content: '#102143' }],
 	],
 	markdown: {
 		languageAlias: { vba: 'vb', bas: 'vb', cls: 'vb' },

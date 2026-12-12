@@ -1,26 +1,19 @@
-/*
- * vba-interpreter documentation theme.
- *
- * The look borrows from the VBA editor rather than from a product page: a white code window on
- * cool grey chrome, a deep editor blue for the title bars and links, keywords in blue and
- * comments in green, and the editor's navy selection. IBM Plex Sans for text, IBM Plex Mono for
- * code; both are bundled with the site, so pages make no font requests to anyone.
- */
+/* The site's daytime and night palettes. IBM Plex is served locally. */
 
 :root {
-	--vi-paper: #ffffff;
-	--vi-chrome: #eef1f6;
-	--vi-rule: #dde2ea;
-	--vi-rule-strong: #c3cbd8;
-	--vi-ink: #1b2333;
-	--vi-ink-2: #4a5468;
-	--vi-ink-3: #6b7486;
-	--vi-navy: #12307a;
-	--vi-navy-hover: #1c3f96;
-	--vi-navy-soft: rgba(18, 48, 122, 0.05);
+	--vi-paper: #fcfdff;
+	--vi-chrome: #eaf3fa;
+	--vi-rule: #d4e2ed;
+	--vi-rule-strong: #b0c5db;
+	--vi-ink: #102143;
+	--vi-ink-2: #40506d;
+	--vi-ink-3: #586d86;
+	--vi-navy: #144e85;
+	--vi-navy-hover: #103862;
+	--vi-navy-soft: rgba(20, 78, 133, 0.05);
 	--vi-on-navy: #ffffff;
 	--vi-titlebar: #2b4fa8;
-	--vi-link: #1c47b0;
+	--vi-link: #14528f;
 	--vi-green: #2f8a3c;
 	--vi-red: #b3261e;
 
@@ -32,19 +25,19 @@
 }
 
 .dark {
-	--vi-paper: #1a1f29;
-	--vi-chrome: #222835;
-	--vi-rule: #2e3545;
-	--vi-rule-strong: #404a5e;
-	--vi-ink: #dfe4ee;
-	--vi-ink-2: #a9b2c4;
-	--vi-ink-3: #8790a3;
-	--vi-navy: #8fb0ff;
-	--vi-navy-hover: #a9c2ff;
-	--vi-navy-soft: rgba(143, 176, 255, 0.06);
-	--vi-on-navy: #0e1730;
+	--vi-paper: #10192e;
+	--vi-chrome: #1b2b46;
+	--vi-rule: #2a4062;
+	--vi-rule-strong: #43628b;
+	--vi-ink: #edf6ff;
+	--vi-ink-2: #b7cae1;
+	--vi-ink-3: #96aec8;
+	--vi-navy: #81e1df;
+	--vi-navy-hover: #a5eee9;
+	--vi-navy-soft: rgba(129, 225, 223, 0.06);
+	--vi-on-navy: #0d172c;
 	--vi-titlebar: #24375f;
-	--vi-link: #9dbaff;
+	--vi-link: #8edde6;
 	--vi-green: #63b56f;
 	--vi-red: #ff8a80;
 
@@ -63,10 +56,10 @@
 	--vp-c-brand-1: var(--vi-link);
 	--vp-c-brand-2: var(--vi-navy-hover);
 	--vp-c-brand-3: var(--vi-navy);
-	--vp-c-brand-soft: rgba(18, 48, 122, 0.1);
+	--vp-c-brand-soft: rgba(20, 78, 133, 0.1);
 
 	--vp-c-bg: var(--vi-paper);
-	--vp-c-bg-alt: #f6f8fb;
+	--vp-c-bg-alt: #f3f8fc;
 	--vp-c-bg-soft: var(--vi-chrome);
 	--vp-c-bg-elv: var(--vi-paper);
 	--vp-c-text-1: var(--vi-ink);
@@ -107,11 +100,11 @@
 }
 
 .dark {
-	--vp-c-bg-alt: #161b24;
-	--vp-c-brand-soft: rgba(143, 176, 255, 0.14);
+	--vp-c-bg-alt: #0b1427;
+	--vp-c-brand-soft: rgba(129, 225, 223, 0.14);
 	--vp-c-tip-soft: rgba(99, 181, 111, 0.1);
-	--vp-code-color: #b8cbff;
-	--vp-local-search-highlight-text: #0e1730;
+	--vp-code-color: #8edde6;
+	--vp-local-search-highlight-text: #0d172c;
 }
 
 /* The VBA editor selects in navy. */
@@ -133,10 +126,11 @@ body {
 .vp-doc h2,
 .vp-doc h3 {
 	font-weight: 600;
-	letter-spacing: -0.012em;
+	letter-spacing: -0.032em;
 }
 .vp-doc h1 {
-	font-size: 2.05rem;
+	font-weight: 700;
+	font-size: clamp(2rem, 3.4vw, 2.65rem);
 	line-height: 1.2;
 }
 .vp-doc h2 {
@@ -170,7 +164,7 @@ body {
 /* Code blocks: a white editor window with a hairline frame. */
 .vp-doc div[class*='language-'] {
 	border: 1px solid var(--vi-rule-strong);
-	border-radius: 5px;
+	border-radius: 10px;
 }
 .vp-doc div[class*='language-'] > span.lang {
 	color: var(--vi-ink-3);
@@ -179,7 +173,7 @@ body {
 .vp-doc .vp-code-group .tabs {
 	border: 1px solid var(--vi-rule-strong);
 	border-bottom: 0;
-	border-radius: 5px 5px 0 0;
+	border-radius: 10px 10px 0 0;
 	box-shadow: none;
 }
 .vp-doc .vp-code-group div[class*='language-'] {
@@ -243,10 +237,10 @@ body {
 
 /* The navigation bar: a quiet rule under it, the logo a little smaller than the default. */
 .VPNavBar .logo {
-	height: 26px;
+	height: 32px;
 }
 .VPNavBarTitle .title {
-	font-weight: 600;
+	font: 500 17px var(--vp-font-family-mono);
 	letter-spacing: -0.01em;
 }
 .VPSidebarItem.level-0 > .item > .text {

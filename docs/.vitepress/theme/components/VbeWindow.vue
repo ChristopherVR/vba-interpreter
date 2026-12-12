@@ -1,121 +1,167 @@
 <script setup lang="ts">
-// A module window in the style of the VBA editor: the code, coloured by the library's own
-// highlighter, and the Immediate pane with what the macro printed.
-import type { HeroSegment } from '../hero.data';
+import { onUnmounted, ref } from 'vue';
+import { data as hero } from '../hero.data';
+import { VbaWorkerClient } from '../playground/client';
 
-defineProps<{
-	title: string;
-	procedure: string;
-	lines: readonly (readonly HeroSegment[])[];
-	output: readonly string[];
-}>();
+const client = new VbaWorkerClient();
+const output = ref(hero.output.join('\n'));
+const running = ref(false);
+const runs = ref(0);
+let timer: ReturnType<typeof setTimeout>;
+
+async function run() {
+	running.value = true;
+	timer = setTimeout(() => client.stop(), 15000);
+	try {
+		const lines: string[] = [];
+		const result = await client.run(hero.source, 'Main', {
+			print: (line) => lines.push(line),
+			ask: async () => null,
+		});
+		output.value =
+			result.status === 'completed' ? lines.join('\n') : result.detail || result.status;
+	} catch {
+		output.value = 'Unable to run this example. Try opening it in the playground.';
+	} finally {
+		clearTimeout(timer);
+		running.value = false;
+		runs.value++;
+	}
+}
+
+onUnmounted(() => {
+	clearTimeout(timer);
+	client.stop();
+});
 </script>
 
 <template>
-	<figure class="vbe" aria-label="A VBA module and what it printed">
-		<div class="vbe-title">
-			<span>{{ title }}</span>
-			<span class="vbe-controls" aria-hidden="true"><i /><i /><i /></span>
+	<figure class="example" aria-label="A VBA invoice macro and its output">
+		<div class="module">
+			<header>
+				<strong>Module1.bas</strong>
+				<button class="run" type="button" :disabled="running" @click="run">
+					<svg viewBox="0 0 12 14" width="12" height="14" fill="currentColor" aria-hidden="true">
+						<path d="M1 1v12l10-6z" />
+					</svg>
+					{{ running ? 'Running…' : 'Run' }}
+				</button>
+			</header>
+			<pre
+				tabindex="0"
+				aria-label="VBA source"
+			><code><span v-for="(line, n) in hero.lines" :key="n" class="source-line"><span v-for="(part, j) in line" :key="j" :class="`vba-${part.kind}`">{{part.text}}</span></span></code></pre>
 		</div>
-		<div class="vbe-combos" aria-hidden="true">
-			<span class="vbe-combo">(General)</span>
-			<span class="vbe-combo">{{ procedure }}</span>
+
+		<div class="output">
+			<header><strong>Immediate</strong><span v-if="runs && !running">Run {{ runs }}</span></header>
+			<div role="status"><pre :key="runs" class="result">{{ output }}</pre></div>
 		</div>
-		<pre
-			class="vbe-code"
-		><code><span v-for="(line, i) in lines" :key="i" class="vbe-line"><span v-for="(part, j) in line" :key="j" :class="`vba-${part.kind}`">{{ part.text }}</span></span></code></pre>
-		<div class="vbe-pane-title">Immediate</div>
-		<pre
-			class="vbe-immediate"
-		><code><span v-for="(line, i) in output" :key="i" class="vbe-line">{{ line }}</span></code></pre>
 	</figure>
 </template>
-
 <style scoped>
-.vbe {
+.example {
 	margin: 0;
-	border: 1px solid var(--vi-rule-strong);
-	border-radius: 6px;
-	background: var(--vi-chrome);
+	display: grid;
+	grid-template-columns: 1.55fr 1fr;
+	border: 1px solid var(--vp-c-border);
+	border-radius: 14px;
 	overflow: hidden;
-	box-shadow:
-		0 1px 0 var(--vi-rule),
-		0 18px 40px -24px rgba(18, 48, 122, 0.45);
-	font-size: 13px;
+	background: var(--vp-c-bg);
+	box-shadow: 0 4px 0 var(--vp-c-divider);
 }
-.vbe-title {
+.example > div {
+	min-width: 0;
+}
+header {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	padding: 6px 10px;
-	background: var(--vi-titlebar);
-	color: #fff;
-	font-weight: 500;
-	font-size: 12.5px;
+	gap: 10px;
+	padding: 0 18px;
+	height: 56px;
+	background: var(--vp-c-bg-soft);
+	border-bottom: 1px solid var(--vp-c-divider);
+	font: 500 14px var(--vp-font-family-mono);
 }
-.vbe-controls {
+strong {
+	font-weight: 500;
+}
+button {
+	font: 600 14px var(--vp-font-family-base);
+	border-radius: 7px;
+	padding: 7px 14px;
+}
+button:focus-visible,
+pre:focus-visible,
+.listing:focus-visible {
+	outline: 2px solid var(--vp-c-brand-1);
+	outline-offset: -2px;
+}
+.run {
 	display: flex;
-	gap: 5px;
+	align-items: center;
+	gap: 8px;
+	background: var(--vp-c-brand-3);
+	color: var(--vp-button-brand-text);
 }
-.vbe-controls i {
-	display: block;
-	width: 11px;
-	height: 11px;
-	border: 1px solid rgba(255, 255, 255, 0.55);
-	border-radius: 2px;
+.run:hover {
+	background: var(--vp-c-brand-2);
 }
-.vbe-combos {
-	display: grid;
-	grid-template-columns: 1fr 1fr;
-	gap: 6px;
-	padding: 6px;
-	border-bottom: 1px solid var(--vi-rule);
+.run:disabled {
+	opacity: 0.7;
 }
-.vbe-combo {
-	position: relative;
-	padding: 2px 22px 2px 6px;
-	border: 1px solid var(--vi-rule-strong);
-	background: var(--vi-paper);
-	color: var(--vi-ink);
-	font-size: 12px;
-	white-space: nowrap;
-	overflow: hidden;
-}
-.vbe-combo::after {
-	content: '';
-	position: absolute;
-	right: 6px;
-	top: 50%;
-	margin-top: -2px;
-	border: 4px solid transparent;
-	border-top-color: var(--vi-ink-2);
-}
-.vbe-code,
-.vbe-immediate {
+pre {
+	padding: 20px;
 	margin: 0;
-	padding: 10px 12px;
-	background: var(--vi-paper);
-	color: var(--vi-ink);
-	font-family: var(--vp-font-family-mono);
-	font-size: 12.5px;
-	line-height: 1.6;
-	overflow-x: auto;
+	overflow: auto;
+	font: 14px/1.75 var(--vp-font-family-mono);
+	tab-size: 2;
 }
-.vbe-line {
+.source-line {
 	display: block;
-	min-height: 1.6em;
-	white-space: pre;
+	min-height: 1.75em;
+	counter-increment: row;
 }
-.vbe-pane-title {
-	padding: 4px 10px;
-	border-top: 1px solid var(--vi-rule-strong);
-	background: var(--vi-chrome);
-	color: var(--vi-ink-2);
-	font-size: 12px;
-	font-weight: 500;
+.source-line:before {
+	content: counter(row);
+	display: inline-block;
+	text-align: right;
+	color: var(--vp-c-text-3);
+	width: 2ch;
+	margin-right: 22px;
 }
-.vbe-immediate {
-	min-height: 4.2em;
-	border-top: 1px solid var(--vi-rule);
+.output {
+	border-left: 1px solid var(--vp-c-divider);
+}
+.result {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	animation: reveal 0.38s ease-out;
+}
+@keyframes reveal {
+	from {
+		opacity: 0.3;
+		transform: translateY(5px);
+	}
+}
+@media (max-width: 900px) {
+	.example {
+		grid-template-columns: 1fr;
+	}
+	.output {
+		border-left: none;
+		border-top: 1px solid var(--vp-c-divider);
+	}
+	pre {
+		font-size: 13px;
+		padding: 14px;
+	}
+	header {
+		padding: 0 12px;
+	}
+	.source-line:before {
+		margin-right: 12px;
+	}
 }
 </style>
