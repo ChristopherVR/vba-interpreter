@@ -4,6 +4,7 @@
 // or an exhausted heap.
 import { describe, expect, it } from 'vitest';
 import { VbaArray } from './array';
+import { arrayOf } from './array-build';
 import { cat } from './arith';
 import { collectionObject } from './collection';
 import { letAs, scalar, toDbl, toStr } from './coerce';
@@ -21,7 +22,7 @@ import { DEFAULT_ENV, makeEnv } from './env';
 import { createSession } from './session';
 import { lCase, midBAssign, space, string, stringS, uCase } from './strings';
 import { strConv } from './strings-conv';
-import { replace, split } from './strings-search';
+import { join, replace, split } from './strings-search';
 import { fromJs, VT, vArr, vDbl, vInt, vLng, vObj, vStr } from './value';
 
 const small = {
@@ -77,6 +78,14 @@ describe('allocation limits', () => {
 		const result = midBAssign(target, vLng(2), vLng(2_000_000_000), target, env);
 		expect(toStr(result)).toHaveLength(1001);
 		expect(work).toBeGreaterThan(1001);
+	});
+
+	it('Join caps the combined contents and delimiters at the string limit', () => {
+		const source = vArr(arrayOf([vStr('a'.repeat(400)), vStr('b'.repeat(400))]));
+		expect(join(source, vStr(' '.repeat(200)), small)).toEqual(
+			vStr('a'.repeat(400) + ' '.repeat(200) + 'b'.repeat(400)),
+		);
+		expect(outcome(() => join(source, vStr(' '.repeat(201)), small))).toBe('error 14');
 	});
 
 	it('Replace stops growing at the string limit', () => {

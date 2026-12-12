@@ -209,14 +209,17 @@ function listOf(v: Value): VbaArray {
 
 /** `Join(sourceArray[, delimiter])`. */
 export function join(source: Value, delimiter?: Value, env: VbaEnv = DEFAULT_ENV): Value {
-	const a = listOf(source);
-	const d = given(delimiter) ? (strOrNull(delimiter, env) ?? nullUse()) : ' ';
+	const items = listOf(source).values();
+	// An empty array returns before VBA attempts to coerce the delimiter.
+	if (items.length === 0) return EMPTY_STR;
+	const d = given(delimiter) ? stringArg(delimiter, env) : ' ';
 	let out = '';
-	a.values().forEach((item, i) => {
-		const s = strOrNull(item, env) ?? nullUse();
+	items.forEach((item, i) => {
+		const s = stringArg(item, env);
+		const separator = i > 0 ? d : '';
 		chargeWork(env, s.length);
-		out += (i > 0 ? d : '') + s;
-		checkStringLength(out.length, env.limits);
+		checkStringLength(out.length + separator.length + s.length, env.limits);
+		out += separator + s;
 	});
 	return out === '' ? EMPTY_STR : vStr(out);
 }
