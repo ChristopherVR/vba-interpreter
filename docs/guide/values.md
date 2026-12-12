@@ -64,6 +64,12 @@ The calling convention, the same for every function in the runtime:
 <<< @/examples/values.output.txt [output]
 :::
 
+`Split` coerces its numeric options before checking the strings. An empty delimiter returns a
+one-element String array containing the entire source, including when the source is empty or
+`limit` is zero. With a nonempty delimiter, a zero limit returns an empty array. An omitted
+`compare` uses the module's setting; an explicit negative comparison mode is invalid.
+The runtime supports binary and text comparison for an actual delimiter search.
+
 The same rules seen from VBA, and what the module prints (the corpus cases `op_*` and `coerce_*`
 check these rules against Excel):
 

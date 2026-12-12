@@ -162,14 +162,27 @@ export function split(
 	optionCompare: CompareMode = 0,
 	env: VbaEnv = DEFAULT_ENV,
 ): Value {
-	const mode = compareArg(compare, optionCompare, env);
-	const s = strOrNull(expression, env) ?? nullUse();
-	chargeWork(env, s.length);
-	const d = given(delimiter) ? (strOrNull(delimiter, env) ?? nullUse()) : ' ';
+	// Excel coerces the numeric options first, then the source. A negative limit
+	// below -1 fails before the delimiter is read, but not before the source.
+	const code = compareCode(compare, env);
 	const max = given(limit) ? toLng(scalar(limit), env) : -1;
-	if (max < -1) invalid();
+	const stringArg = (input: Value) => {
+		const v = scalar(input);
+		// A String argument does not accept the Error values that an explicit CStr formats.
+		if (v.vt === VT.Error) throw new VbaRuntimeError(13);
+		if (v.vt === VT.Null) return nullUse();
+		return toStr(v, env);
+	};
+	const s = stringArg(expression);
+	chargeWork(env, s.length);
+	if (max < -1 || (code !== undefined && code < 0)) invalid();
+	const d = given(delimiter) ? stringArg(delimiter) : ' ';
+	// Excel returns the original one-element array for an empty delimiter,
+	// even with an empty source or limit zero. These cases do not compare text.
+	if (d === '') return stringArray([s], env);
 	if (s === '' || max === 0) return stringArray([], env);
-	if (d === '' || max === 1) return stringArray([s], env);
+	if (max === 1) return stringArray([s], env);
+	const mode = resolveCompareCode(code, optionCompare, false);
 	const hay = SearchText.of(s, mode);
 	const needle = SearchText.of(d, mode);
 	const parts: string[] = [];
