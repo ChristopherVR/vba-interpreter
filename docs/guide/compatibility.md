@@ -132,6 +132,12 @@ input gives an empty String from `Join` or an unallocated String array from `Fil
 `Filter(Array(), "x")` has no bounds (error 9), while no matches in a nonempty valid array
 gives bounds 0 to -1, as does filtering the allocated empty array from `Split("")`.
 
+`FormatNumber`, `FormatCurrency` and `FormatPercent` coerce optional arguments to Long from
+right to left before checking their ranges and formatting the expression. The leading-digit,
+parentheses and digit-grouping options accept `-2` (default), `-1` (true) and `0` (false);
+other values raise error 5. A Null or Empty expression returns an empty String only after those
+checks pass.
+
 `Val` checks the precision and range implied by decimal suffixes before returning a Double.
 Integer (`%`), Long (`&`) and LongLong (`^`) suffixes reject fractional values; Currency (`@`)
 accepts up to four decimal places. An implicit Error value raises type mismatch rather than

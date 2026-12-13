@@ -12,7 +12,9 @@ import { currencyText, exactOf, numberBody, roundsToZero } from './format-named'
 import { shift, type Exact } from './format-number';
 import { DEFAULT_ENV, type VbaEnv } from './env';
 import { checkStringLength } from './limits';
-import { EMPTY_STR, vStr, type Value, given } from './value';
+import { EMPTY_STR, VT, vStr, type Value, given } from './value';
+
+type TriState = -2 | -1 | 0;
 
 interface NumberArgs {
 	readonly e: Exact;
@@ -21,16 +23,14 @@ interface NumberArgs {
 	/** The decimal symbol is shown (even with no decimals). */
 	readonly point: boolean;
 	readonly leading: boolean;
-	readonly parens: number;
+	readonly parens: TriState;
 	readonly grouped: boolean;
 }
 
-function tristate(v: Value | undefined, env: VbaEnv): number {
-	if (!given(v)) return -2;
-	const n = toInt(v, env);
-	if (n !== -1 && n !== 0 && n !== -2) return n === 0 ? 0 : -1;
-	return n;
-}
+const optionLong = (v: Value | undefined, fallback: number, env: VbaEnv): number =>
+	given(v) ? toLng(v, env) : fallback;
+
+const isTriState = (n: number): n is TriState => n === -2 || n === -1 || n === 0;
 
 /** Reads the shared arguments; undefined for Null or Empty (the result is then ""). */
 function readArgs(
@@ -43,22 +43,27 @@ function readArgs(
 	env: VbaEnv,
 	maxDigits = Number.POSITIVE_INFINITY,
 ): NumberArgs | undefined {
-	const v = expr.vt === 9 ? scalar(expr) : expr;
-	if (v.vt === 0 || v.vt === 1) return undefined;
+	// Excel coerces the optional Long arguments right to left, then validates them
+	// before converting the Variant expression or returning "" for Null or Empty.
+	const group = optionLong(grouped, -2, env);
+	const negative = optionLong(parens, -2, env);
+	const lead = optionLong(leading, -2, env);
+	let d = optionLong(digits, -1, env);
+	if (d < -1 || d > maxDigits || !isTriState(group) || !isTriState(negative) || !isTriState(lead))
+		throw new VbaRuntimeError(5);
+	if (expr.vt === VT.Object && expr.v === null) throw new VbaRuntimeError(13);
+	const v = expr.vt === VT.Object ? scalar(expr) : expr;
+	if (v.vt === VT.Empty || v.vt === VT.Null) return undefined;
 	const e = exactOf(v, env);
 	if (!e) throw new VbaRuntimeError(13);
-	let d = given(digits) ? toLng(digits, env) : -1;
-	if (d < -1 || d > maxDigits) throw new VbaRuntimeError(5);
 	if (d === -1) d = defaultDigits;
 	checkStringLength(d % 256, env.limits);
-	const lead = tristate(leading, env);
-	const group = tristate(grouped, env);
 	return {
 		e,
 		digits: d % 256,
 		point: d > 0,
 		leading: lead === -2 ? env.locale.leadingZero : lead === -1,
-		parens: tristate(parens, env),
+		parens: negative,
 		grouped: group !== 0,
 	};
 }
