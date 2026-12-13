@@ -5,12 +5,14 @@
 // regional default, below that error 5; FormatNumber and FormatPercent keep it modulo 256 and show
 // the decimal symbol for any positive count (FormatNumber(1.5, 256) is "2."), FormatCurrency
 // raises 5 from 256 up.
-import { scalar, toDate, toInt, toLng } from './coerce';
+import { scalar, toDate, toDbl, toLng } from './coerce';
+import { checkDate } from './date-serial';
+import { parseDate } from './date-text';
 import { VbaRuntimeError } from './errors';
 import { generalDate, longDate, longTime, renderDate, shortDate } from './format-date';
 import { currencyText, exactOf, numberBody, roundsToZero } from './format-named';
 import { shift, type Exact } from './format-number';
-import { DEFAULT_ENV, type VbaEnv } from './env';
+import { currentYear, DEFAULT_ENV, type VbaEnv } from './env';
 import { checkStringLength } from './limits';
 import { EMPTY_STR, VT, vStr, type Value, given } from './value';
 
@@ -119,13 +121,30 @@ export function formatPercent(
 	return vStr(a.parens === -1 ? `(${text})` : `-${text}`);
 }
 
+/** Variant datetime expressions try a parameterless default property after the format is valid. */
+function dateFormatValue(expr: Value): Value {
+	if (expr.vt !== VT.Object) return expr;
+	if (expr.v === null) throw new VbaRuntimeError(13);
+	try {
+		return scalar(expr);
+	} catch (e) {
+		// A parameterized default property cannot supply a date without arguments.
+		if (e instanceof VbaRuntimeError && e.number === 450) throw new VbaRuntimeError(438);
+		throw e;
+	}
+}
+
 /** `FormatDateTime(date, [namedFormat])`: 0 general, 1 long date, 2 short date, 3 long time, 4 short time. */
 export function formatDateTime(expr: Value, namedFormat?: Value, env: VbaEnv = DEFAULT_ENV): Value {
-	const v = expr.vt === 9 ? scalar(expr) : expr;
-	const kind = given(namedFormat) ? toInt(namedFormat, env) : 0;
+	const kind = optionLong(namedFormat, 0, env);
 	if (kind < 0 || kind > 4) throw new VbaRuntimeError(5);
-	if (v.vt === 0 || v.vt === 1) return EMPTY_STR;
-	const serial = toDate(v, env);
+	const v = dateFormatValue(expr);
+	if (v.vt === VT.Null) return EMPTY_STR;
+	// A calendar date or a numeric serial (including numeric text); overflows are error 6.
+	const serial =
+		v.vt === VT.String
+			? (parseDate(v.v, env.locale, currentYear(env)) ?? checkDate(toDbl(v, env)))
+			: toDate(v, env, true);
 	const loc = env.locale;
 	switch (kind) {
 		case 1:
