@@ -59,6 +59,19 @@ describe('createInterpreter', () => {
 		},
 	);
 
+	it.each([
+		['VBA.Strings.LeftB(Null, "bad")', 13],
+		['Strings.RightB$(Null, 2147483648#)', 6],
+		['MidB(Null, Null, 2)', 94],
+		['MidB$("abc", 0, "bad")', 5],
+		['MidB("abc", 999, Null)', 94],
+	])('preserves native byte slice argument precedence for %s', async (expression, number) => {
+		const { p } = program([
+			std(`Function Main() As Variant\n  Main = ${expression}\nEnd Function`),
+		]);
+		expect(await p.run('Main')).toMatchObject({ ok: false, error: { number } });
+	});
+
 	it.each(['LeftB', 'RightB', 'MidB'])(
 		'propagates Null in the Variant-returning byte slice %s',
 		(name) => {

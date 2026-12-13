@@ -68,7 +68,10 @@ Also not covered:
   other than one-dimensional Byte arrays (error 13).
   On ordinary strings, `MidB` assignment preserves byte offsets; the `LeftB`, `RightB`, and
   `MidB` functions still round slices to whole UTF-16 code units.
-  The Variant slice functions propagate `Null`, while their `$` String forms raise error 94.
+  Like desktop Excel, the byte slice functions coerce the required Long size or start before
+  handling the String operand. With a valid Long argument, a Null String operand propagates
+  as Null in the Variant form and raises error 94 in the `$` form. For non-Null `MidB` text,
+  a start less than 1 raises error 5 before the optional length is converted.
 
 - UserForms are not drawn; form modules run as code, and showing a form is the host's job.
 - p-code and the performance cache in Office files are never read: only source runs.

@@ -75,21 +75,6 @@ export function lenOfType(vt: number): Value {
 	return vLng(size);
 }
 
-function midOf(s: string, start: Value, length: Value | undefined, env: VbaEnv): string {
-	const st = toLng(scalar(start), env);
-	if (st < 1) invalid();
-	if (!given(length)) return s.slice(st - 1);
-	return s.slice(st - 1, st - 1 + count(length, env));
-}
-
-/** Byte positions of the UTF-16LE form, kept to whole characters. */
-const halve = (n: Value, env: VbaEnv): Value => vLng(Math.floor(count(n, env) / 2));
-const midBStart = (start: Value, env: VbaEnv): Value => {
-	const st = toLng(scalar(start), env);
-	if (st < 1) invalid();
-	return vLng(Math.floor((st - 1) / 2) + 1);
-};
-
 /** The Long argument is coerced before the text, but range validation follows it. */
 function sliceEdge(
 	v: Value,
@@ -142,15 +127,22 @@ export const midS = (v: Value, start: Value, length?: Value, env: VbaEnv = DEFAU
  * characters. Null gives Null.
  */
 export const leftB = (v: Value, n: Value, env: VbaEnv = DEFAULT_ENV): Value =>
-	wrapV(v, env, (s) => takeLeft(s, Math.floor(count(n, env) / 2)));
+	sliceEdge(v, n, env, (s, size) => takeLeft(s, Math.floor(size / 2)));
 /** VBA's `RightB` function: the last `n` bytes, rounded down to whole characters. */
 export const rightB = (v: Value, n: Value, env: VbaEnv = DEFAULT_ENV): Value =>
-	wrapV(v, env, (s) => takeRight(s, Math.floor(count(n, env) / 2)));
+	sliceEdge(v, n, env, (s, size) => takeRight(s, Math.floor(size / 2)));
 /** VBA's `MidB` function: `Mid` on byte positions, kept to whole characters. */
-export const midB = (v: Value, start: Value, length?: Value, env: VbaEnv = DEFAULT_ENV): Value =>
-	wrapV(v, env, (s) =>
-		midOf(s, midBStart(start, env), given(length) ? halve(length, env) : undefined, env),
-	);
+export function midB(v: Value, start: Value, length?: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	// The required Long position coerces before the Variant text. Only non-null text
+	// reaches the range check; an invalid start takes precedence over the optional length.
+	const position = toLng(scalar(start), env);
+	return wrapV(v, env, (text) => {
+		if (position < 1) invalid();
+		const offset = Math.floor((position - 1) / 2);
+		const size = given(length) ? Math.floor(count(length, env) / 2) : undefined;
+		return text.slice(offset, size === undefined ? undefined : offset + size);
+	});
+}
 
 export const leftBS = (v: Value, n: Value, env: VbaEnv = DEFAULT_ENV): Value =>
 	requireSliceString(leftB(v, n, env));
