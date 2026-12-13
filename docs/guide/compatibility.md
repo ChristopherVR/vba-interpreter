@@ -129,6 +129,12 @@ input gives an empty String from `Join` or an unallocated String array from `Fil
 `Filter(Array(), "x")` has no bounds (error 9), while no matches in a nonempty valid array
 gives bounds 0 to -1, as does filtering the allocated empty array from `Split("")`.
 
+`Val` checks the precision and range implied by decimal suffixes before returning a Double.
+Integer (`%`), Long (`&`) and LongLong (`^`) suffixes reject fractional values; Currency (`@`)
+accepts up to four decimal places. An implicit Error value raises type mismatch rather than
+being formatted as text. The locale-independent decimal point and radix rules are unchanged.
+Some zero values with a large written exponent still differ from Excel.
+
 `Partition` accepts signed 64-bit ranges, using exact arithmetic for integral inputs and rounding
 fractional inputs half to even. It preserves desktop Excel's overflow error for oversized
 floating inputs, and the signed display arithmetic used at the limits of the range.

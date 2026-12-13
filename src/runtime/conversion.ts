@@ -191,6 +191,42 @@ function radixValue(u: bigint, suffix: string | undefined): bigint {
 	}
 }
 
+type ValDecimalSuffix = '%' | '&' | '^' | '@';
+
+const VAL_DECIMAL_WIDTH = {
+	'%': { bits: 16, places: 0 },
+	'&': { bits: 32, places: 0 },
+	'^': { bits: 64, places: 0 },
+	'@': { bits: 64, places: 4 },
+} as const;
+
+/** Validate decimal precision and range before binary conversion can round away the evidence. */
+function valDecimalInteger(mantissa: string, exponent: number, suffix: ValDecimalSuffix): bigint {
+	const { bits, places } = VAL_DECIMAL_WIDTH[suffix];
+	const negative = mantissa.startsWith('-');
+	const unsigned = mantissa.replace(/^[+-]/, '');
+	const point = unsigned.indexOf('.');
+	const decimals = point < 0 ? 0 : unsigned.length - point - 1;
+	const digits = unsigned.replace('.', '').replace(/^0+/, '');
+	const shift = exponent + places - decimals;
+	const end = digits.length + Math.min(shift, 0);
+	if (end < 0 || /[1-9]/.test(digits.slice(end))) throw new VbaRuntimeError(13);
+	if (digits === '') return 0n;
+
+	const padding = Math.max(shift, 0);
+	// Even the unsigned 64-bit magnitude has at most 20 decimal digits; do not build a larger BigInt.
+	if (end + padding > 20) throw new VbaRuntimeError(6);
+	const absolute = BigInt(digits.slice(0, end) + '0'.repeat(padding));
+	const limit = 1n << BigInt(bits - 1);
+	// Desktop VBA accepts a negative unsigned 64-bit magnitude for a '^' suffix, then wraps it.
+	if (negative && suffix === '^') {
+		if (absolute >= limit * 2n) throw new VbaRuntimeError(6);
+		return BigInt.asIntN(bits, -absolute);
+	}
+	if (negative ? absolute > limit : absolute >= limit) throw new VbaRuntimeError(6);
+	return negative ? -absolute : absolute;
+}
+
 /**
  * `Val(s)`: the number at the start of a string, ignoring blanks, tabs and line feeds anywhere;
  * "." is always the decimal symbol; `&H`/`&O` prefixes are read, with an optional type
@@ -198,7 +234,8 @@ function radixValue(u: bigint, suffix: string | undefined): bigint {
  */
 export function val(s: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	const v = scalar(s);
-	if (v.vt === 1) throw new VbaRuntimeError(94);
+	if (v.vt === VT.Null) throw new VbaRuntimeError(94);
+	if (v.vt === VT.Error) throw new VbaRuntimeError(13);
 	const raw = toStr(v, env);
 	checkStringLength(raw.length, env.limits);
 	const text = raw.replace(VAL_SKIP, '');
@@ -220,7 +257,16 @@ export function val(s: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	const mantissa = m?.[0] ?? '';
 	if (!/\d/.test(mantissa)) return vDbl(0);
 	const exp = /^[EeDd]([+-]?\d+)/.exec(text.slice(mantissa.length));
+	const exponent = Number(exp?.[1] ?? 0);
+	const suffix = text[mantissa.length + (exp?.[0].length ?? 0)];
+	const fixedWidth = suffix === '%' || suffix === '&' || suffix === '^' || suffix === '@';
+	// Excel abandons a fixed-width number when its written exponent cannot fit a signed Long.
+	if (fixedWidth && (exponent < -2_147_483_648 || exponent > 2_147_483_647)) return vDbl(0);
 	const x = Number.parseFloat(`${mantissa.replace(/\.$/, '')}${exp ? `e${exp[1]}` : ''}`);
 	if (!Number.isFinite(x)) throw new VbaRuntimeError(6);
-	return vDbl(x === 0 ? 0 : x);
+	if (fixedWidth) {
+		const integer = valDecimalInteger(mantissa, exponent, suffix);
+		return vDbl(suffix === '@' ? (integer === 0n ? 0 : x) : Number(integer));
+	}
+	return vDbl(x);
 }
