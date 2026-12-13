@@ -142,6 +142,11 @@ checks pass.
 interval raises type mismatch (error 13), even if a date argument is Null. Explicitly converting
 that Error with `CStr` produces text instead and follows the usual interval validation.
 
+For `FV`, `PV`, `Pmt`, `NPer`, `Rate`, `IPmt` and `PPmt`, the optional payment timing is
+converted to a signed 16-bit Integer before selecting the end of a period (zero) or the beginning
+(nonzero). Fractions round to the nearest Integer, with ties to even. An out-of-range value raises
+overflow (error 6).
+
 `Val` checks the precision and range implied by decimal suffixes before returning a Double.
 Integer (`%`), Long (`&`) and LongLong (`^`) suffixes reject fractional values; Currency (`@`)
 accepts up to four decimal places. An implicit Error value raises type mismatch rather than

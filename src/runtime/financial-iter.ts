@@ -3,6 +3,7 @@
 import { scalar, toDbl } from './coerce';
 import { VbaRuntimeError } from './errors';
 import { fin, num } from './financial';
+import { dueArg } from './financial-due';
 import { DEFAULT_ENV, type VbaEnv } from './env';
 import { given } from './value';
 import type { Value } from './value';
@@ -128,7 +129,7 @@ export function rate(
 	const p = num(pmt, env);
 	const v = num(pv, env);
 	const f = given(fv) ? num(fv, env) : 0;
-	const d = given(due) && num(due, env) !== 0 ? 1 : 0;
+	const d = dueArg(due, env);
 	const g = given(guess) ? num(guess, env) : 0.1;
 	if (n <= 0) return invalid();
 	return fin(newton((r) => rateGap(r, n, p, v, d, f), g));

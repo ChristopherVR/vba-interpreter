@@ -4,6 +4,7 @@
 import { toDbl } from './coerce';
 import { VbaRuntimeError } from './errors';
 import { DEFAULT_ENV, type VbaEnv } from './env';
+import { dueArg } from './financial-due';
 import { vDbl, type Value, given } from './value';
 
 const invalid = (): never => {
@@ -27,8 +28,6 @@ export function growth(rate: number, nper: number): number {
 /** A financial argument as a JS number (a Double coercion). An internal helper. */
 export const num = (v: Value, env: VbaEnv): number => toDbl(v, env);
 const opt = (v: Value | undefined, env: VbaEnv): number => (given(v) ? toDbl(v, env) : 0);
-/** `Due`: 0 at the end of the period, anything else at the beginning. */
-const dueArg = (v: Value | undefined, env: VbaEnv): number => (opt(v, env) !== 0 ? 1 : 0);
 
 /**
  * The future value behind `FV`, on plain numbers. `due` is 0 for payments at the end of each
