@@ -1,6 +1,5 @@
 // VBA.Financial ([MS-VBAL] 6.1.2.6): annuities (FV, PV, Pmt, IPmt, PPmt, NPer, Rate), cash-flow
-// measures (NPV, IRR, MIRR) and depreciation (DDB, SLN, SYD). Every result is a Double; invalid
-// arguments raise error 5.
+// measures (NPV, IRR, MIRR) and depreciation (DDB, SLN, SYD). Every result is a Double.
 import { toDbl } from './coerce';
 import { VbaRuntimeError } from './errors';
 import { DEFAULT_ENV, type VbaEnv } from './env';
@@ -183,8 +182,10 @@ export function nper(
 /** `SLN(cost, salvage, life)`. */
 export function sln(cost: Value, salvage: Value, life: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	const l = num(life, env);
+	const s = num(salvage, env);
+	const c = num(cost, env);
 	if (l === 0) return invalid();
-	return fin((num(cost, env) - num(salvage, env)) / l);
+	return fin((c - s) / l);
 }
 
 /** `SYD(cost, salvage, life, period)`. */
@@ -195,10 +196,10 @@ export function syd(
 	period: Value,
 	env: VbaEnv = DEFAULT_ENV,
 ): Value {
-	const c = num(cost, env);
-	const s = num(salvage, env);
-	const l = num(life, env);
 	const p = num(period, env);
+	const l = num(life, env);
+	const s = num(salvage, env);
+	const c = num(cost, env);
 	if (l <= 0 || p <= 0 || p > l || s < 0) return invalid();
 	return fin(((c - s) * (l - p + 1) * 2) / (l * (l + 1)));
 }
@@ -212,16 +213,24 @@ export function ddb(
 	factor?: Value,
 	env: VbaEnv = DEFAULT_ENV,
 ): Value {
-	const c = num(cost, env);
-	const s = num(salvage, env);
-	const l = num(life, env);
+	// Required Double arguments convert right to left, before the optional Variant factor.
 	const p = num(period, env);
+	const l = num(life, env);
+	const s = num(salvage, env);
+	const c = num(cost, env);
 	const f = given(factor) ? num(factor, env) : 2;
-	if (f <= 0 || l <= 0 || p <= 0 || p > l || s < 0 || c < 0) return invalid();
+	if (f <= 0 || l <= 0 || p <= 0 || p > l || s < 0) return invalid();
+	if (c <= 0) return fin(0);
+	// Excel VBA writes off assets with a life below two in one step. At exactly two,
+	// only the first period receives that amount.
+	if (l <= 2) return fin(l < 2 || p <= 1 ? c - s : 0);
 	const rate = f / l;
-	if (rate >= 1) return fin(p === 1 ? Math.max(c - s, 0) : 0);
+	// A fractional period up to one uses the full first-period amount, including negative
+	// depreciation when salvage exceeds cost.
+	if (p <= 1) return fin(Math.min(c * rate, c - s));
+	// Later fractional powers of a negative balance multiplier overflow in VBA.
+	if (rate > 1 && !Number.isInteger(p)) throw new VbaRuntimeError(6);
 	const before = c * (1 - rate) ** (p - 1);
 	const after = c * (1 - rate) ** p;
-	const limit = Math.max(before - s, 0);
-	return fin(Math.min(before - after, limit));
+	return fin(Math.max(0, Math.min(before - after, before - s)));
 }
