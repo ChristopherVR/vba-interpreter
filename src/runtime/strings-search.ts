@@ -5,11 +5,12 @@
 import { VbaArray } from './array';
 import { scalar, toBool, toLng, toStr } from './coerce';
 import { strCompare } from './compare';
-import { compareArg, compareCode, resolveCompareCode, type CompareMode } from './compare-mode';
+import { compareCode, resolveCompareCode, type CompareMode } from './compare-mode';
 import { DEFAULT_ENV, chargeWork, pollWork, WORK_REPORT_MIN, type VbaEnv } from './env';
 import { VbaRuntimeError } from './errors';
 import { checkArraySize, checkStringLength } from './limits';
 import { SearchText } from './text-search';
+import { indexOfUtf16LeBytes } from './utf16-byte-search';
 import { EMPTY_STR, given, NULL, VT, vArr, vInt, vLng, vStr, type Value } from './value';
 
 const invalid = (): never => {
@@ -264,25 +265,25 @@ export function filter(
 	);
 }
 
-/** `InStrB`: byte positions in the UTF-16LE form (matches start on character boundaries). */
+/** `InStrB`: 1-based byte positions in the UTF-16LE form, including between code units. */
 export function inStrB(
 	start: Value | undefined,
 	s1: Value,
 	s2: Value,
 	compare?: Value,
-	optionCompare: CompareMode = 0,
+	_optionCompare: CompareMode = 0,
 	env: VbaEnv = DEFAULT_ENV,
 ): Value {
-	const from = given(start) ? Math.floor((toLng(scalar(start), env) - 1) / 2) + 1 : undefined;
-	if (from !== undefined && from < 1) invalid();
-	const mode = compareArg(compare, optionCompare, env);
-	const a = strOrNull(s1, env);
-	const b = strOrNull(s2, env);
-	if (a === undefined || b === undefined) return NULL;
-	chargeWork(env, a.length);
-	const startCharacter = from ?? 1;
-	if (a === '') return vLng(0);
-	if (b === '') return vLng(startCharacter * 2 - 1);
-	const r = searchForward(a, b, startCharacter, mode);
-	return r.vt === 3 && r.v > 0 ? vLng(r.v * 2 - 1) : r;
+	const from = given(start) ? startArg(start, env) : 1;
+	// VBA coerces Compare, but byte comparison does not fold text or apply a module mode.
+	compareCode(compare, env);
+	const first = scalar(s1);
+	const second = scalar(s2);
+	if (first.vt === VT.Null || second.vt === VT.Null) return NULL;
+	const a = stringArg(first, env);
+	const b = stringArg(second, env);
+	if (from < 1) invalid();
+	if (from > a.length * 2) return vLng(0);
+	if (b === '') return vLng(from);
+	return vLng(indexOfUtf16LeBytes(a, b, from - 1, env) + 1);
 }
