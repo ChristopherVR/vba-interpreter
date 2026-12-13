@@ -116,12 +116,13 @@ export function qbColor(color: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	return vLng(c);
 }
 
-/** `RGB(r, g, b)`: components are clamped to 0..255; the result is &HBBGGRR. */
+/** `RGB(r, g, b)`: nonnegative Integer components saturate at 255; the result is &HBBGGRR. */
 export function rgb(r: Value, g: Value, b: Value, env: VbaEnv = DEFAULT_ENV): Value {
-	const c = (v: Value): number => {
-		const x = toInt(v, env);
-		if (x < 0) throw new VbaRuntimeError(5);
-		return Math.min(255, x);
-	};
-	return vLng(c(r) + c(g) * 256 + c(b) * 65_536);
+	// Coerce all three channels right to left before validating their signs.
+	const blue = toInt(b, env);
+	const green = toInt(g, env);
+	const red = toInt(r, env);
+	if (blue < 0 || green < 0 || red < 0) throw new VbaRuntimeError(5);
+	const channel = (n: number): number => Math.min(255, n);
+	return vLng((channel(blue) << 16) | (channel(green) << 8) | channel(red));
 }
