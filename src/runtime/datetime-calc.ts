@@ -1,5 +1,5 @@
 // DateAdd, DateDiff and DatePart ([MS-VBAL] 6.1.2.4.1.1-3).
-import { toDbl, toLng, toStr } from './coerce';
+import { scalar, toDbl, toLng, toStr } from './coerce';
 import {
 	combine,
 	dateParts,
@@ -16,6 +16,13 @@ import { weekdayOf, weekOfYear } from './week';
 
 type Interval = 'yyyy' | 'q' | 'm' | 'y' | 'd' | 'w' | 'ww' | 'h' | 'n' | 's';
 const INTERVALS = new Set<string>(['yyyy', 'q', 'm', 'y', 'd', 'w', 'ww', 'h', 'n', 's']);
+
+/** Implicit String arguments do not accept the Error values that an explicit CStr formats. */
+function intervalText(value: Value, env: VbaEnv): string {
+	const resolved = scalar(value);
+	if (resolved.vt === VT.Error) throw new VbaRuntimeError(13);
+	return toStr(resolved, env);
+}
 
 function parseInterval(name: string): Interval {
 	const s = name.toLowerCase();
@@ -52,7 +59,7 @@ export function dateAdd(
 ): Value {
 	// Excel truncates the Double count before checking the signed Long range.
 	const n = Math.trunc(toDbl(number, env));
-	const name = toStr(interval, env);
+	const name = intervalText(interval, env);
 	if (!Number.isFinite(n) || n < -2_147_483_648 || n > 2_147_483_647) throw new VbaRuntimeError(6);
 	const d = dateArg(date, env);
 	if (d === undefined) return NULL;
@@ -104,7 +111,7 @@ export function dateDiff(
 	// Office coerces the optional Long arguments even when the interval ignores them.
 	if (given(firstWeek)) toLng(firstWeek, env);
 	const fd = given(firstDay) ? toLng(firstDay, env) : 1;
-	const name = toStr(interval, env);
+	const name = intervalText(interval, env);
 	if (date1.vt === VT.Null || date2.vt === VT.Null) return NULL;
 	const a = dateArg(date1, env);
 	const b = dateArg(date2, env);
@@ -168,7 +175,7 @@ export function datePart(
 	// Excel coerces both optional calendar values to Long before looking at the date.
 	const fw = given(firstWeek) ? toLng(firstWeek, env) : 1;
 	const fd = given(firstDay) ? toLng(firstDay, env) : 1;
-	const name = toStr(interval, env);
+	const name = intervalText(interval, env);
 	if (date.vt === VT.Null) return NULL;
 	const unit = parseInterval(name);
 	const d = dateArg(date, env);

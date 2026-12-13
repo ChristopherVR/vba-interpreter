@@ -138,6 +138,10 @@ parentheses and digit-grouping options accept `-2` (default), `-1` (true) and `0
 other values raise error 5. A Null or Empty expression returns an empty String only after those
 checks pass.
 
+`DateAdd`, `DateDiff` and `DatePart` require a text interval. Passing a Variant/Error as the
+interval raises type mismatch (error 13), even if a date argument is Null. Explicitly converting
+that Error with `CStr` produces text instead and follows the usual interval validation.
+
 `Val` checks the precision and range implied by decimal suffixes before returning a Double.
 Integer (`%`), Long (`&`) and LongLong (`^`) suffixes reject fractional values; Currency (`@`)
 accepts up to four decimal places. An implicit Error value raises type mismatch rather than
