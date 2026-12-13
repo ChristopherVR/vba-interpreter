@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { printLine } from './debug';
 import { VbaRuntimeError } from './errors';
+import { makeEnv } from './env';
 import { curDir, kill, fileOpen } from './filesystem';
 import { collectionObject } from './collection';
 import type { VbaObject } from './host';
@@ -16,8 +17,9 @@ import {
 	partition,
 	shell,
 } from './interaction';
+import { makeLimits } from './limits';
 import { createSession } from './session';
-import { EMPTY, EMPTY_STR, NOTHING, NULL, vDbl, vInt, vObj, vStr } from './value';
+import { EMPTY, EMPTY_STR, NOTHING, NULL, vDbl, vInt, vLLng, vObj, vStr } from './value';
 
 const failure = (f: () => unknown): string => {
 	try {
@@ -71,6 +73,17 @@ describe('Interaction', () => {
 			partition(source('number', 5), NULL, source('stop', 99), source('interval', 10)),
 		).toEqual(NULL);
 		expect(calls).toEqual(['number']);
+	});
+
+	it('checks Partition display width even when signed end arithmetic wraps', () => {
+		const start = vLLng(4_000_000_000_000_000_000n);
+		const stop = vLLng(8_000_000_000_000_000_000n);
+		const interval = vLLng(9_000_000_000_000_000_000n);
+		const env = makeEnv({ limits: makeLimits({ maxStringLength: 39 }) });
+		expect(failure(() => partition(start, start, stop, interval, env))).toMatch(/^14 /);
+		expect(partition(start, start, stop, interval)).toEqual(
+			vStr('4000000000000000000:-5446744073709551617'),
+		);
 	});
 
 	it('reports MsgBox and InputBox honestly without a host UI', () => {

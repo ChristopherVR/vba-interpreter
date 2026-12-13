@@ -1,14 +1,15 @@
 // VBA.Interaction ([MS-VBAL] 6.1.2.8): IIf, Choose, Switch, Partition, Environ, CallByName,
 // MsgBox, InputBox, DoEvents, and honest errors for what a sandboxed runtime cannot do (Shell,
 // SendKeys, AppActivate, CreateObject/GetObject of external servers, the registry settings).
-import { scalar, toLng, toSng, toStr } from './coerce';
+import { scalar, toLLng, toLng, toSng, toStr } from './coerce';
 import { VbaRuntimeError, notSupported } from './errors';
+import { pow10, roundEven } from './fixed';
 import type { MaybePromise } from './host';
 import { cond } from './logical';
 import { DEFAULT_ENV, type VbaEnv } from './env';
 import { checkStringLength } from './limits';
 import { type VbaSession } from './session';
-import { EMPTY, EMPTY_STR, NULL, vInt, vObj, vStr, type Value, given } from './value';
+import { EMPTY, EMPTY_STR, NULL, VT, vInt, vObj, vStr, type Value, given } from './value';
 import { BUILTIN_OBJECTS } from './objects/index';
 
 /** `IIf(expr, truePart, falsePart)`: both parts are already evaluated, as in VBA. */
@@ -36,7 +37,25 @@ export function switchOf(pairs: readonly Value[], env: VbaEnv = DEFAULT_ENV): Va
 	return NULL;
 }
 
-/** `Partition(number, start, stop, interval)`: the range label, e.g. " 10: 19". */
+/** Excel's floating Partition path rejects values outside [-2^62, 2^62). */
+function partitionFloat(n: number): bigint {
+	const bound = 2 ** 62;
+	if (!Number.isFinite(n) || n < -bound || n >= bound) throw new VbaRuntimeError(6);
+	return BigInt(roundEven(n));
+}
+
+function partitionInteger(value: Value, env: VbaEnv): bigint {
+	if (value.vt === VT.Single || value.vt === VT.Double) return partitionFloat(value.v);
+	if (value.vt === VT.Decimal) {
+		// An integral Decimal stays exact. Excel rounds a fractional one through binary floating
+		// point, scaling its mantissa first rather than parsing a printed decimal.
+		const scale = pow10(value.s);
+		if (value.v % scale !== 0n) return partitionFloat(Number(value.v) / Number(scale));
+	}
+	return toLLng(value, env);
+}
+
+/** `Partition(number, start, stop, interval)`: labels over signed 64-bit integer ranges. */
 export function partition(
 	number: Value,
 	start: Value,
@@ -48,22 +67,33 @@ export function partition(
 	const args = [number, start, stop, interval] satisfies [Value, Value, Value, Value];
 	for (const index of [0, 1, 2, 3] as const) {
 		const value = scalar(args[index]);
-		if (value.vt === 1) return NULL;
+		if (value.vt === VT.Null) return NULL;
 		args[index] = value;
 	}
 	const [value, lower, upper, size] = args;
-	const n = toLng(value, env);
-	const lo = toLng(lower, env);
-	const hi = toLng(upper, env);
-	const step = toLng(size, env);
-	if (lo < 0 || hi <= lo || step < 1) throw new VbaRuntimeError(5);
-	const width = Math.max(String(hi + 1).length, String(lo - 1).length);
-	const pad = (x: number): string => String(x).padStart(width, ' ');
-	if (n < lo) return vStr(`${' '.repeat(width)}:${pad(lo - 1)}`);
-	if (n > hi) return vStr(`${pad(hi + 1)}:${' '.repeat(width)}`);
-	const first = lo + Math.floor((n - lo) / step) * step;
-	const last = Math.min(first + step - 1, hi);
-	return vStr(`${pad(first)}:${pad(last)}`);
+	const n = partitionInteger(value, env);
+	const lo = partitionInteger(lower, env);
+	const hi = partitionInteger(upper, env);
+	const step = partitionInteger(size, env);
+	if (lo < 0n || hi <= lo || step < 1n) throw new VbaRuntimeError(5);
+	const below = lo - 1n;
+	// Excel's internal signed arithmetic wraps when constructing a display boundary.
+	const above = BigInt.asIntN(64, hi + 1n);
+	const width = Math.max(String(above).length, String(below).length);
+	let left = '';
+	let right = '';
+	if (n < lo) {
+		right = String(below);
+	} else if (n > hi) {
+		left = String(above);
+	} else {
+		const first = lo + ((n - lo) / step) * step;
+		const end = BigInt.asIntN(64, first + step - 1n);
+		left = String(first);
+		right = String(end < hi ? end : hi);
+	}
+	checkStringLength(Math.max(width, left.length) + 1 + Math.max(width, right.length), env.limits);
+	return vStr(`${left.padStart(width)}:${right.padStart(width)}`);
 }
 
 /**

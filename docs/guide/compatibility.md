@@ -129,6 +129,10 @@ input gives an empty String from `Join` or an unallocated String array from `Fil
 `Filter(Array(), "x")` has no bounds (error 9), while no matches in a nonempty valid array
 gives bounds 0 to -1, as does filtering the allocated empty array from `Split("")`.
 
+`Partition` accepts signed 64-bit ranges, using exact arithmetic for integral inputs and rounding
+fractional inputs half to even. It preserves desktop Excel's overflow error for oversized
+floating inputs, and the signed display arithmetic used at the limits of the range.
+
 The standard `Strings`, `DateTime`, `Conversion`, `Math`, `Financial`, and `Information` modules qualify their own supported procedures. The `Constants` module qualifies its text values and `vbObjectError`, not the predefined enum members. The `Interaction` qualifier supports `Choose`, `IIf`, `Partition` and `Switch`; host-dependent operations are unchanged.
 For example, `VBA.Strings.Chr$(65)`, `DateTime.DateSerial(2026, 1, 1)`, and
 `VBA.Conversion.Hex$(255)` are valid. A module qualifier does not expose other modules' functions.
