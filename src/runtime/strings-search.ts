@@ -22,15 +22,13 @@ const nullUse = (): never => {
 
 function strOrNull(v: Value, env: VbaEnv): string | undefined {
 	v = scalar(v);
-	return v.vt === 1 ? undefined : toStr(v, env);
+	// A String argument does not accept the Error values that an explicit CStr formats.
+	if (v.vt === VT.Error) throw new VbaRuntimeError(13);
+	return v.vt === VT.Null ? undefined : toStr(v, env);
 }
 
 function stringArg(input: Value, env: VbaEnv): string {
-	const v = scalar(input);
-	// A String argument does not accept the Error values that an explicit CStr formats.
-	if (v.vt === VT.Error) throw new VbaRuntimeError(13);
-	if (v.vt === VT.Null) return nullUse();
-	return toStr(v, env);
+	return strOrNull(input, env) ?? nullUse();
 }
 
 /** A Start argument: a Long, Null raising 94. */
@@ -109,6 +107,9 @@ export function strComp(
 	const a = strOrNull(s1, env);
 	const b = strOrNull(s2, env);
 	if (a === undefined || b === undefined) return NULL;
+	// Database comparison is rejected by Excel even when there is no text to collate.
+	if (code === 2) invalid();
+	if (a === '' || b === '') return vInt(Math.sign(a.length - b.length));
 	const mode = resolveCompareCode(code, optionCompare, false);
 	chargeWork(env, a.length);
 	return vInt(strCompare(a, b, mode));

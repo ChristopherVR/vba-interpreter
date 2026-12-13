@@ -115,9 +115,12 @@ In desktop Excel, `InStrRev` and `StrComp` use the module comparison mode when `
 is omitted; an explicit numeric `-1` is not the same as omission. `InStrRev` coerces
 typed arguments from right to left before checking the numeric options. A null string
 argument raises error 94, and an Error value raises error 13. `StrComp` first
-coerces the supplied comparison mode, then returns `Null` for a null string operand
-before enforcing supported numeric modes. Explicit binary (`0`) and text (`1`)
-comparisons are supported; additional numeric comparison modes and locale IDs are not implemented.
+coerces the supplied comparison mode and then both string operands from left to right.
+An Error value in either operand raises error 13, even if the other is Null. If both
+operands coerce successfully and one is Null, it returns Null. With an empty string it
+compares lengths without collation, except that database comparison (`2`) raises error 5.
+For two nonempty strings, explicit binary (`0`) and text (`1`) comparisons are supported;
+additional numeric modes and locale IDs are not implemented.
 
 Desktop Excel `Replace` coerces its typed arguments from right to left before checking the
 numeric options. It rejects explicit `Compare = -1`, even though omission honors the current
