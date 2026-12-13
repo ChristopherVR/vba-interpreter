@@ -207,18 +207,20 @@ export function split(
 	return stringArray(parts, env);
 }
 
-/** The one-dimensional array argument of Join and Filter (error 13 otherwise). */
-function listOf(v: Value): VbaArray {
+/** Join and Filter accept String() and Variant(), or an unallocated array of any type. */
+function stringList(v: Value, invalidArray: 5 | 13): VbaArray {
 	v = scalar(v);
-	if (v.vt !== 8192) throw new VbaRuntimeError(13);
-	if (v.v.rank === 0) throw new VbaRuntimeError(9);
-	if (v.v.rank !== 1) throw new VbaRuntimeError(5);
-	return v.v;
+	if (v.vt !== VT.Array) throw new VbaRuntimeError(13);
+	const a = v.v;
+	if (a.rank !== 0 && (a.rank !== 1 || (a.elemVt !== VT.String && a.elemVt !== VT.Variant))) {
+		throw new VbaRuntimeError(invalidArray);
+	}
+	return a;
 }
 
 /** `Join(sourceArray[, delimiter])`. */
 export function join(source: Value, delimiter?: Value, env: VbaEnv = DEFAULT_ENV): Value {
-	const items = listOf(source).values();
+	const items = stringList(source, 5).values();
 	// An empty array returns before VBA attempts to coerce the delimiter.
 	if (items.length === 0) return EMPTY_STR;
 	const d = given(delimiter) ? stringArg(delimiter, env) : ' ';
@@ -246,9 +248,13 @@ export function filter(
 	const code = compareCode(compare, env);
 	const keep = given(include) ? toBool(scalar(include), env) : true;
 	const matchText = stringArg(match, env);
-	const items = listOf(source)
-		.values()
-		.map((item) => stringArg(item, env));
+	const array = stringList(source, 13);
+	// Empty Variant arrays and unallocated inputs return an unallocated String().
+	// An allocated empty String() (for example Split("")) keeps the empty bounds.
+	if (array.rank === 0 || (array.elemVt === VT.Variant && array.count === 0)) {
+		return vArr(new VbaArray(VT.String, [], { env }));
+	}
+	const items = array.values().map((item) => stringArg(item, env));
 	chargeWork(
 		env,
 		items.reduce((n, s) => n + s.length, 0),

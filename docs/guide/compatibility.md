@@ -123,6 +123,12 @@ Desktop Excel `Replace` coerces its typed arguments from right to left before ch
 numeric options. It rejects explicit `Compare = -1`, even though omission honors the current
 module mode. Null and Error string operands raise errors 94 and 13 respectively.
 
+In desktop Excel, `Join` and `Filter` accept allocated one-dimensional String and Variant arrays.
+Other array shapes or element types raise error 5 for `Join` and 13 for `Filter`. An unallocated
+input gives an empty String from `Join` or an unallocated String array from `Filter`.
+`Filter(Array(), "x")` has no bounds (error 9), while no matches in a nonempty valid array
+gives bounds 0 to -1, as does filtering the allocated empty array from `Split("")`.
+
 The standard `Strings`, `DateTime`, `Conversion`, `Math`, `Financial`, and `Information` modules qualify their own supported procedures. The `Constants` module qualifies its text values and `vbObjectError`, not the predefined enum members. The `Interaction` qualifier supports `Choose`, `IIf`, `Partition` and `Switch`; host-dependent operations are unchanged.
 For example, `VBA.Strings.Chr$(65)`, `DateTime.DateSerial(2026, 1, 1)`, and
 `VBA.Conversion.Hex$(255)` are valid. A module qualifier does not expose other modules' functions.
