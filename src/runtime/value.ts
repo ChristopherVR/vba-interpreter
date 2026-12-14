@@ -72,8 +72,8 @@ export type VCur = { readonly vt: 6; readonly v: bigint };
  * of day as the fraction).
  */
 export type VDate = { readonly vt: 7; readonly v: number };
-/** A String (`vt` 8): the text in `v`. */
-export type VStr = { readonly vt: 8; readonly v: string };
+/** A String (`vt` 8): full UTF-16 units in `v`, and the final byte of an odd-length BSTR. */
+export type VStr = { readonly vt: 8; readonly v: string; readonly tailByte?: number };
 /** An object reference (`vt` 9) in `v`; `null` is `Nothing`. */
 export type VObj = { readonly vt: 9; readonly v: VbaObject | null };
 /** An Error value (`vt` 10, `CVErr`): a standard error code in `v`, or an HRESULT for `Missing`. */

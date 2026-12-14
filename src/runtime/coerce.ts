@@ -2,6 +2,7 @@
 // assignment to a typed variable and the operand conversions of the operators; `convert` is the
 // C* functions, which differ only in reading Error values (CInt(CVErr(5)) is 5 where assigning
 // CVErr(5) to an Integer raises 13). The numeric conversions live in coerce-num.ts.
+import { fromByteArray } from './binary-string';
 import { checkDate, isDateSerial } from './date-serial';
 import { dateToStr, parseDate } from './date-text';
 import { currentYear, DEFAULT_ENV, type VbaEnv } from './env';
@@ -193,6 +194,7 @@ function coerceTo(vt: number, v: Value, env: VbaEnv, typed: boolean): Value {
 		case VT.Date:
 			return vDate(toDate(v, env, typed));
 		case VT.String: {
+			if (v.vt === VT.Array) return fromByteArray(v, env);
 			const s = toStr(v, env);
 			return s === '' ? EMPTY_STR : vStr(s);
 		}

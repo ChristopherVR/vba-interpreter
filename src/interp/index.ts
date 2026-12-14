@@ -6,4 +6,5 @@
  *
  * @module interp
  */
-export { createInterpreter } from './program';
+export { createInterpreter, type InterpreterOptions } from './program';
+export type { HostEvent } from './services';

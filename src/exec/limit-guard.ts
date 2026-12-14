@@ -50,6 +50,7 @@ export class LimitGuard implements WorkMeter {
 		private readonly now: () => number = Date.now,
 	) {
 		const start = now();
+		this.scheduleCheck();
 		this.lastCheck = start;
 		this.deadline = start + limits.maxMillis;
 		this.nextYield = cancel.yieldMillis ? start + cancel.yieldMillis : Infinity;
@@ -88,8 +89,16 @@ export class LimitGuard implements WorkMeter {
 		if (elapsed > CHECK_TARGET_MS) this.interval = Math.max(MIN_INTERVAL, this.interval >> 1);
 		else if (elapsed < CHECK_TARGET_MS / 4)
 			this.interval = Math.min(MAX_INTERVAL, this.interval * 2);
-		this.untilCheck = this.interval;
+		this.scheduleCheck();
 		return t >= this.nextYield;
+	}
+
+	// Clock checks can be adaptive, but the first statement beyond maxSteps
+	// must be checked even for a short run or a chain of asynchronous events.
+	private scheduleCheck(): void {
+		const remaining = Math.floor(this.limits.maxSteps) - this.steps;
+		if (remaining < this.interval) this.interval = Math.max(1, remaining + 1);
+		this.untilCheck = this.interval;
 	}
 
 	/** Raises the cancel abort when the signal or the host's callback says so. */

@@ -19,9 +19,16 @@ import { CompileGate } from '../exec/compile-gate';
 import { InterpreterCore } from './core';
 import type { RunContext } from './run-context';
 import type { RunScheduler } from './scheduler';
+import type { HostEvent } from './services';
 import { TempCell } from './storage';
 
 const DEFAULT_YIELD_MILLIS = 100;
+
+export interface InterpreterOptions extends VbaProgramOptions {
+	/** Consume pending document events after an async statement completes, before
+	 * the next statement. The events share the caller's time and depth limits. */
+	readonly takeHostEvents?: () => readonly HostEvent[];
+}
 
 class Interpreter implements VbaProgram {
 	readonly diagnostics: readonly VbaProgramDiagnostic[];
@@ -29,7 +36,7 @@ class Interpreter implements VbaProgram {
 	private readonly core: InterpreterCore;
 	private readonly gate: CompileGate;
 
-	constructor(options: VbaProgramOptions) {
+	constructor(options: InterpreterOptions) {
 		const limits: VbaExecLimits = { ...DEFAULT_EXEC_LIMITS, ...options.limits };
 		this.bound = bindProgram(options.modules, {
 			...(options.constants ? { constants: options.constants } : {}),
@@ -61,6 +68,7 @@ class Interpreter implements VbaProgram {
 			session,
 			{
 				globals: normalizeDocumentObjects(options.globals),
+				...(options.takeHostEvents ? { takeHostEvents: options.takeHostEvents } : {}),
 				globalObject: options.globalObject,
 				documentObjects: normalizeDocumentObjects(options.documentObjects),
 			},
@@ -148,6 +156,6 @@ class Interpreter implements VbaProgram {
 }
 
 /** The tree-walking interpreter: binds `options.modules` and returns the runnable program. */
-export function createInterpreter(options: VbaProgramOptions): VbaProgram {
+export function createInterpreter(options: InterpreterOptions): VbaProgram {
 	return new Interpreter(options);
 }

@@ -2,13 +2,14 @@
 // (BINARY_COMPARE or TEXT_COMPARE). `typed` is true when at least one operand has a declared type
 // other than Variant: without it (both operands Variants) a number is always less than a string,
 // as VBA specifies; with it the string is converted to the other operand's type.
-import { scalar, toBool, toCur, toDate, toDbl, toDec, toLLng, toSng, toStr } from './coerce';
+import { byteAt, byteLength } from './binary-string';
+import { scalar, toBool, toCur, toDate, toDbl, toDec, toLLng, toSng } from './coerce';
 import type { CompareMode } from './compare-mode';
 import { DEFAULT_ENV, type VbaEnv } from './env';
 import { VbaRuntimeError } from './errors';
 import { decCmp } from './fixed';
 import { textCompare } from './text-collate';
-import { NULL, vBool, type Value } from './value';
+import { EMPTY_STR, NULL, vBool, type Value, type VStr } from './value';
 
 export { textCompare } from './text-collate';
 export { BINARY_COMPARE, TEXT_COMPARE, compareArg, type CompareMode } from './compare-mode';
@@ -21,6 +22,21 @@ export function binaryCompare(a: string, b: string): -1 | 0 | 1 {
 /** Compares two strings under a compare mode: -1, 0 or 1. */
 export const strCompare = (a: string, b: string, compare: CompareMode = 0): -1 | 0 | 1 =>
 	compare === 1 ? textCompare(a, b) : binaryCompare(a, b);
+
+/** Binary mode compares full units, then any last common byte, then byte lengths. */
+export function compareStrings(a: VStr, b: VStr, mode: CompareMode): -1 | 0 | 1 {
+	if (mode || (a.tailByte === undefined && b.tailByte === undefined))
+		return strCompare(a.v, b.v, mode);
+	const size = Math.min(byteLength(a), byteLength(b));
+	const units = Math.floor(size / 2);
+	const prefix = binaryCompare(a.v.slice(0, units), b.v.slice(0, units));
+	if (prefix) return prefix;
+	if (size % 2) {
+		const delta = byteAt(a, size - 1) - byteAt(b, size - 1);
+		if (delta) return sign(delta);
+	}
+	return sign(byteLength(a) - byteLength(b));
+}
 
 const RANK: Readonly<Record<number, number>> = {
 	17: 1,
@@ -101,7 +117,7 @@ export function cmp(
 	if (a.vt === 1 || b.vt === 1) return null;
 	// Strings (Empty reads as "") compare as strings.
 	if ((a.vt === 8 || a.vt === 0) && (b.vt === 8 || b.vt === 0) && (a.vt === 8 || b.vt === 8)) {
-		return strCompare(toStr(a, env), toStr(b, env), compare);
+		return compareStrings(a.vt === 8 ? a : EMPTY_STR, b.vt === 8 ? b : EMPTY_STR, compare);
 	}
 	if (!typed) {
 		if (a.vt === 8 && OTHER.has(b.vt)) return 1;

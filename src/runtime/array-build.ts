@@ -2,8 +2,9 @@
 // (`arrayOf`), and the Let-assignment of a whole array to a resizable array variable
 // (`assignArray`).
 import { VbaArray } from './array';
+import { byteLength } from './binary-string';
 import { copyValue } from './copy';
-import { DEFAULT_ENV, type VbaEnv } from './env';
+import { chargeWork, pollWork, DEFAULT_ENV, type VbaEnv } from './env';
 import { VbaRuntimeError } from './errors';
 import { checkArraySize } from './limits';
 import { VT, vByte, type Value } from './value';
@@ -32,13 +33,17 @@ export function assignArray(
 	fixedStringLength?: number,
 ): VbaArray {
 	if (v.vt === 8 && elemVt === VT.Byte) {
-		checkArraySize(v.v.length * 2, 1, env.limits);
+		const size = byteLength(v);
+		checkArraySize(size, 1, env.limits);
+		chargeWork(env, size);
 		const a = new VbaArray(VT.Byte, [], { env });
-		a.bounds = [{ lo: 0, hi: v.v.length * 2 - 1 }];
+		a.bounds = [{ lo: 0, hi: size - 1 }];
 		for (let i = 0; i < v.v.length; i++) {
+			if (i % 4096 === 0) pollWork(env);
 			const u = v.v.charCodeAt(i);
 			a.data.push(vByte(u & 0xff), vByte(u >> 8));
 		}
+		if (v.tailByte !== undefined) a.data.push(vByte(v.tailByte));
 		return a;
 	}
 	if (v.vt !== 8192) throw new VbaRuntimeError(13);

@@ -61,18 +61,6 @@ the test asks for its removal.
 
 Also not covered:
 
-- Odd-length binary strings are not represented separately from ordinary UTF-16 strings.
-  A one-dimensional Byte array passed to `StrConv` with `vbUnicode` preserves its exact
-  length, including any trailing NUL bytes, using the existing Windows-1252 mappings.
-  The supported modes reject mixed casing and byte-conversion flags (error 5) and arrays
-  other than one-dimensional Byte arrays (error 13).
-  On ordinary strings, `MidB` assignment preserves byte offsets; the `LeftB`, `RightB`, and
-  `MidB` functions still round slices to whole UTF-16 code units.
-  Like desktop Excel, the byte slice functions coerce the required Long size or start before
-  handling the String operand. With a valid Long argument, a Null String operand propagates
-  as Null in the Variant form and raises error 94 in the `$` form. For non-Null `MidB` text,
-  a start less than 1 raises error 5 before the optional length is converted.
-
 - UserForms are not drawn; form modules run as code, and showing a form is the host's job.
 - p-code and the performance cache in Office files are never read: only source runs.
 - There is no debugger: `Stop` halts the run, and `Debug.Assert` reports to the debug sink.
@@ -85,14 +73,14 @@ Also not covered:
 
 ### Priority for parity work
 
-| Area                        | Limit today                                                                                                                                                                               | What to verify next                                                                                                                                                                                            |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Binary strings              | The string value stores UTF-16 code units, not an independent byte count.                                                                                                                 | Capture odd-length `ChrB`, `LenB`, `LeftB`, `RightB`, `MidB`, `InStrB` and `StrConv` combinations against Excel. Agree on a byte-length representation both executors can carry before changing shared values. |
-| Date and numeric conversion | Two micro-probes remain marked as expected differences: a constant-folded date expression at a half-second boundary and `CDbl("0E308")`. The separate macro corpus has no known failures. | Compare constant folding and scientific notation across Office builds. Derive a general rule rather than special-casing a captured number.                                                                     |
-| Regional settings           | The corpus uses en-US and an ISO short date. ANSI byte conversions are not a general Windows code-page layer, and East Asian width/kana conversions raise an error.                       | Compare captures from representative date formats and code pages; document each added locale with expected outputs and tests.                                                                                  |
-| Forms and document objects  | The interpreter executes the language and binds host objects; it does not draw UserForms or implement Word, Excel, PowerPoint or Visio object models.                                     | Use host-side conformance fixtures for form lifecycle, Office document events and common read/write object members. Keep the language engine format-neutral.                                                   |
-| Interactive execution       | `DoEvents` yields to the host and returns 0. No debugger is exposed.                                                                                                                      | Define an opt-in host API with bounded scheduling, explicit pause/step/resume behaviour and deterministic tests.                                                                                               |
-| Macro discovery             | Visio uses generic rules for listing procedures.                                                                                                                                          | Compare benign representative projects with the Visio Macros dialog and record rules before implementing them.                                                                                                 |
+| Area                        | Limit today                                                                                                                                                                               | What to verify next                                                                                                                                          |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Binary strings              | A host that extracts plain JavaScript text sees complete UTF-16 units only.                                                                                                               | Verify odd-length values passed through host objects, dictionary keys and fixed-length fields.                                                               |
+| Date and numeric conversion | Two micro-probes remain marked as expected differences: a constant-folded date expression at a half-second boundary and `CDbl("0E308")`. The separate macro corpus has no known failures. | Compare constant folding and scientific notation across Office builds. Derive a general rule rather than special-casing a captured number.                   |
+| Regional settings           | The corpus uses en-US and an ISO short date. ANSI byte conversions are not a general Windows code-page layer, and East Asian width/kana conversions raise an error.                       | Compare captures from representative date formats and code pages; document each added locale with expected outputs and tests.                                |
+| Forms and document objects  | The interpreter executes the language and binds host objects; it does not draw UserForms or implement Word, Excel, PowerPoint or Visio object models.                                     | Use host-side conformance fixtures for form lifecycle, Office document events and common read/write object members. Keep the language engine format-neutral. |
+| Interactive execution       | `DoEvents` yields to the host and returns 0. No debugger is exposed.                                                                                                                      | Define an opt-in host API with bounded scheduling, explicit pause/step/resume behaviour and deterministic tests.                                             |
+| Macro discovery             | Visio uses generic rules for listing procedures.                                                                                                                                          | Compare benign representative projects with the Visio Macros dialog and record rules before implementing them.                                               |
 
 Sandbox refusals and source-only execution are security boundaries, not parity work.
 
@@ -105,6 +93,28 @@ work: `Declare`d DLL calls (445), `CreateObject` of anything but the built-in `S
 [platform](./platforms) has files (445), the registry settings functions
 (445), and `MsgBox` or `InputBox` when the host gave no UI (445). The table and an example are on
 the [security page](./security#what-is-refused).
+
+## Binary strings
+
+VBA can store an odd number of bytes in a String. For example, `Len(ChrB(65))` is 0,
+`LenB(ChrB(65))` is 1 and `AscB(ChrB(65))` returns the Byte 65. Concatenating
+`ChrB(65) & ChrB(0)` produces the single character "A". The byte functions
+`LeftB`, `RightB`, `MidB` and `InStrB` use exact byte positions even when a
+slice or match starts inside a UTF-16 unit.
+
+The required Long length or start is converted before the String operand.
+With a valid Long argument, a Null String propagates as Null in the Variant
+form and raises error 94 in the `$` form. For non-Null `MidB` text, a start
+less than 1 raises error 5 before the optional length is converted.
+
+`StrConv` uses Windows-1252 for `vbFromUnicode` and `vbUnicode`, preserving the
+byte count and trailing NUL bytes. Mixed casing and byte-conversion flags
+raise error 5, and arrays other than one-dimensional Byte arrays raise error 13.
+
+When writing a host, keep the whole `VStr` value to preserve an odd final
+byte. Its `v` field holds complete UTF-16 units. Its optional `tailByte` field
+holds the last byte, including zero when present. Use `strToBytes(value)`
+to get a VBA Byte array and `letAs(VT.String, array)` to convert it back.
 
 ## Library functions
 

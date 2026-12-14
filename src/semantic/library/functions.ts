@@ -8,7 +8,7 @@ const NUM_FORMAT =
 /** Public functions of the standard Strings module (MS-VBAL 6.1.2.11). */
 export const STRINGS: readonly LibraryFunction[] = [
 	fn('Asc', 'asc', 'env', 'String', { returns: 'Integer' }),
-	fn('AscB', 'ascB', 'env', 'String', { returns: 'Integer' }),
+	fn('AscB', 'ascB', 'env', 'String', { returns: 'Byte' }),
 	fn('AscW', 'ascW', 'env', 'String', { returns: 'Integer' }),
 	...twin('Chr', 'chr', 'chr', 'env', 'CharCode'),
 	...twin('ChrB', 'chrB', 'chrB', 'env', 'CharCode'),

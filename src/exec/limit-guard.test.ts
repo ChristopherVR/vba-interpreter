@@ -22,6 +22,13 @@ function rejectLater(): Promise<never> {
 	return new Promise((_, reject) => setTimeout(() => reject(new Error('late host failure')), 1));
 }
 
+it.each([0, 1, 16, 2048, 2050, 8200])('checks the first statement beyond %i steps', (maxSteps) => {
+	const guard = new LimitGuard({ ...DEFAULT_EXEC_LIMITS, maxSteps });
+	for (let i = 0; i < maxSteps; i++) guard.step();
+	expect(guard.executed).toBe(maxSteps);
+	expect(() => guard.step()).toThrow(/step limit/i);
+});
+
 describe('LimitGuard.wait', () => {
 	it('handles the pending Promise when a cancelled signal stops the wait', async () => {
 		const controller = new AbortController();

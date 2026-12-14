@@ -17,7 +17,15 @@ import type { ClassInstance } from './objects/class-instance';
 import type { ModuleState } from './module-state';
 import type { RunContext, Terminable } from './run-context';
 
+/** A document notification produced by an asynchronous host statement. */
+export interface HostEvent {
+	readonly module: string;
+	readonly event: string;
+	readonly args: readonly Value[];
+}
+
 export interface HostScope {
+	readonly takeHostEvents?: () => readonly HostEvent[];
 	/** `options.globals`, by lower-case name. */
 	readonly globals: ReadonlyMap<string, VbaObject>;
 	readonly globalObject: VbaObject | undefined;

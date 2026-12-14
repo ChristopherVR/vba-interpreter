@@ -3,8 +3,10 @@
 // (`optionCompare`), which applies when Compare is omitted; text compare follows text-search.ts
 // (InStr, Replace, Split, Filter) and text-collate.ts (StrComp).
 import { VbaArray } from './array';
-import { scalar, toBool, toLng, toStr } from './coerce';
-import { strCompare } from './compare';
+import { stringValue } from './string-argument';
+import { scalar, toBool, toLng } from './coerce';
+import { byteLength } from './binary-string';
+import { compareStrings } from './compare';
 import { compareCode, resolveCompareCode, type CompareMode } from './compare-mode';
 import { DEFAULT_ENV, chargeWork, pollWork, WORK_REPORT_MIN, type VbaEnv } from './env';
 import { VbaRuntimeError } from './errors';
@@ -20,15 +22,8 @@ const nullUse = (): never => {
 	throw new VbaRuntimeError(94);
 };
 
-function strOrNull(v: Value, env: VbaEnv): string | undefined {
-	v = scalar(v);
-	// A String argument does not accept the Error values that an explicit CStr formats.
-	if (v.vt === VT.Error) throw new VbaRuntimeError(13);
-	return v.vt === VT.Null ? undefined : toStr(v, env);
-}
-
 function stringArg(input: Value, env: VbaEnv): string {
-	return strOrNull(input, env) ?? nullUse();
+	return stringValue(input, env)?.v ?? nullUse();
 }
 
 /** A Start argument: a Long, Null raising 94. */
@@ -104,15 +99,16 @@ export function strComp(
 	env: VbaEnv = DEFAULT_ENV,
 ): Value {
 	const code = compareCode(compare, env);
-	const a = strOrNull(s1, env);
-	const b = strOrNull(s2, env);
-	if (a === undefined || b === undefined) return NULL;
+	const x = stringValue(s1, env);
+	const y = stringValue(s2, env);
+	if (x === undefined || y === undefined) return NULL;
 	// Database comparison is rejected by Excel even when there is no text to collate.
 	if (code === 2) invalid();
-	if (a === '' || b === '') return vInt(Math.sign(a.length - b.length));
+	if ((x.v === '' || y.v === '') && x.tailByte === undefined && y.tailByte === undefined)
+		return vInt(Math.sign(x.v.length - y.v.length));
 	const mode = resolveCompareCode(code, optionCompare, false);
-	chargeWork(env, a.length);
-	return vInt(strCompare(a, b, mode));
+	chargeWork(env, x.v.length);
+	return vInt(compareStrings(x, y, mode));
 }
 
 /**
@@ -287,10 +283,10 @@ export function inStrB(
 	const first = scalar(s1);
 	const second = scalar(s2);
 	if (first.vt === VT.Null || second.vt === VT.Null) return NULL;
-	const a = stringArg(first, env);
-	const b = stringArg(second, env);
+	const a = stringValue(first, env) ?? nullUse();
+	const b = stringValue(second, env) ?? nullUse();
 	if (from < 1) invalid();
-	if (from > a.length * 2) return vLng(0);
-	if (b === '') return vLng(from);
+	if (from > byteLength(a)) return vLng(0);
+	if (byteLength(b) === 0) return vLng(from);
 	return vLng(indexOfUtf16LeBytes(a, b, from - 1, env) + 1);
 }

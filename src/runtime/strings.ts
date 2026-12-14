@@ -1,15 +1,17 @@
 // VBA.Strings, part 1 ([MS-VBAL] 6.1.2.11): length, slicing, case, trimming, padding and
 // character codes. Each Variant function returns Null for a Null string argument; its `$` twin
 // (suffix `S`) returns a String and raises error 94 instead.
+import { binaryString, byteAt, byteLength, replaceBytes, sliceBytes } from './binary-string';
+import { stringValue } from './string-argument';
 import { encodeRecord } from './files/binary';
-import { scalar, toInt, toLng, toStr } from './coerce';
+import { scalar, toInt, toLng } from './coerce';
 import { VbaRuntimeError } from './errors';
 import { checkStringLength } from './limits';
 import { DEFAULT_ENV, chargeWork, type VbaEnv } from './env';
 import { ansiChar, ansiCode } from './ansi';
 import { toLower, toUpper } from './text-case';
 import { udtMemoryBytes } from './udt-memory';
-import { EMPTY_STR, NULL, VT, vInt, vLng, vStr, type Value, given } from './value';
+import { EMPTY_STR, NULL, VT, vByte, vInt, vLng, vStr, type Value, given } from './value';
 
 const invalid = (): never => {
 	throw new VbaRuntimeError(5);
@@ -18,12 +20,8 @@ const nullUse = (): never => {
 	throw new VbaRuntimeError(94);
 };
 
-/** A string argument: Null gives `undefined` (the caller returns Null or raises 94). */
 function str(v: Value, env: VbaEnv): string | undefined {
-	v = scalar(v);
-	// Explicit CStr can format Error values, but implicit text arguments cannot.
-	if (v.vt === VT.Error) throw new VbaRuntimeError(13);
-	return v.vt === VT.Null ? undefined : toStr(v, env);
+	return stringValue(v, env)?.v;
 }
 
 /** A Long argument that may not be negative. */
@@ -63,8 +61,8 @@ export function len(v: Value, env: VbaEnv = DEFAULT_ENV): Value {
 /** `LenB(s)`: UTF-16 string size or the padded in-memory size of a UDT. */
 export function lenB(v: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	if (v.vt === 36) return vLng(udtMemoryBytes(v.v, env));
-	const s = str(v, env);
-	return s === undefined ? NULL : vLng(s.length * 2);
+	const s = stringValue(v, env);
+	return s === undefined ? NULL : vLng(byteLength(s));
 }
 
 /** The storage size `Len` reports for a variable of a declared non-Variant type. */
@@ -76,32 +74,29 @@ export function lenOfType(vt: number): Value {
 }
 
 /** The Long argument is coerced before the text, but range validation follows it. */
-function sliceEdge(
-	v: Value,
-	n: Value,
-	env: VbaEnv,
-	slice: (text: string, size: number) => string,
-): Value {
-	const size = toLng(scalar(n), env);
-	return wrapV(v, env, (text) => {
-		if (size < 0) invalid();
-		return slice(text, size);
-	});
+function sliceEdge(v: Value, n: Value, env: VbaEnv, right: boolean, width: 1 | 2): Value {
+	const nUnits = toLng(scalar(n), env);
+	const s = stringValue(v, env);
+	if (s === undefined) return NULL;
+	const size = nUnits * width;
+	// VBA converts the character count to a signed Long byte count before clipping.
+	if (size < 0 || size > 0x7fffffff) invalid();
+	const length = byteLength(s);
+	checkStringLength(Math.ceil(length / 2), env.limits);
+	return sliceBytes(s, right ? Math.max(0, length - size) : 0, size, env);
 }
 
-const takeLeft = (text: string, size: number): string => text.slice(0, size);
-const takeRight = (text: string, size: number): string => (size === 0 ? '' : text.slice(-size));
 const requireSliceString = (v: Value): Value => (v.vt === VT.Null ? nullUse() : v);
 
 /** VBA's `Left` function: the first `n` characters. Null gives Null; a negative `n` is error 5. */
 export const left = (v: Value, n: Value, env: VbaEnv = DEFAULT_ENV): Value =>
-	sliceEdge(v, n, env, takeLeft);
+	sliceEdge(v, n, env, false, 2);
 /** VBA's `Left$` function: as {@link left}, but Null raises error 94. */
 export const leftS = (v: Value, n: Value, env: VbaEnv = DEFAULT_ENV): Value =>
 	requireSliceString(left(v, n, env));
 /** VBA's `Right` function: the last `n` characters. Null gives Null; a negative `n` is error 5. */
 export const right = (v: Value, n: Value, env: VbaEnv = DEFAULT_ENV): Value =>
-	sliceEdge(v, n, env, takeRight);
+	sliceEdge(v, n, env, true, 2);
 /** VBA's `Right$` function: as {@link right}, but Null raises error 94. */
 export const rightS = (v: Value, n: Value, env: VbaEnv = DEFAULT_ENV): Value =>
 	requireSliceString(right(v, n, env));
@@ -110,39 +105,38 @@ export const rightS = (v: Value, n: Value, env: VbaEnv = DEFAULT_ENV): Value =>
  * Null; a `start` less than 1 or a negative `length` raises error 5.
  */
 export function mid(v: Value, start: Value, length?: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	return middle(v, start, length, env, 2);
+}
+
+function middle(
+	v: Value,
+	start: Value,
+	length: Value | undefined,
+	env: VbaEnv,
+	width: 1 | 2,
+): Value {
 	const position = toLng(scalar(start), env);
-	return wrapV(v, env, (text) => {
-		const size = given(length) ? count(length, env) : undefined;
-		if (position < 1) invalid();
-		const offset = position - 1;
-		return text.slice(offset, size === undefined ? undefined : offset + size);
-	});
+	const s = stringValue(v, env);
+	if (s === undefined) return NULL;
+	// MidB validates the start before coercing the optional length. Mid does the reverse.
+	if (width === 1 && position < 1) invalid();
+	const size = given(length) ? count(length, env) * width : byteLength(s);
+	const offset = (position - 1) * width;
+	if (offset < 0 || offset > 0x7fffffff || size > 0x7fffffff) invalid();
+	checkStringLength(Math.ceil(byteLength(s) / 2), env.limits);
+	return sliceBytes(s, offset, size, env);
 }
 /** VBA's `Mid$` function: as {@link mid}, but Null raises error 94. */
 export const midS = (v: Value, start: Value, length?: Value, env: VbaEnv = DEFAULT_ENV): Value =>
 	requireSliceString(mid(v, start, length, env));
 
-/**
- * VBA's `LeftB` function: the first `n` bytes of the UTF-16LE form, rounded down to whole
- * characters. Null gives Null.
- */
+/** Take the first or last n bytes, including a possible unmatched byte. */
 export const leftB = (v: Value, n: Value, env: VbaEnv = DEFAULT_ENV): Value =>
-	sliceEdge(v, n, env, (s, size) => takeLeft(s, Math.floor(size / 2)));
-/** VBA's `RightB` function: the last `n` bytes, rounded down to whole characters. */
+	sliceEdge(v, n, env, false, 1);
 export const rightB = (v: Value, n: Value, env: VbaEnv = DEFAULT_ENV): Value =>
-	sliceEdge(v, n, env, (s, size) => takeRight(s, Math.floor(size / 2)));
-/** VBA's `MidB` function: `Mid` on byte positions, kept to whole characters. */
-export function midB(v: Value, start: Value, length?: Value, env: VbaEnv = DEFAULT_ENV): Value {
-	// The required Long position coerces before the Variant text. Only non-null text
-	// reaches the range check; an invalid start takes precedence over the optional length.
-	const position = toLng(scalar(start), env);
-	return wrapV(v, env, (text) => {
-		if (position < 1) invalid();
-		const offset = Math.floor((position - 1) / 2);
-		const size = given(length) ? Math.floor(count(length, env) / 2) : undefined;
-		return text.slice(offset, size === undefined ? undefined : offset + size);
-	});
-}
+	sliceEdge(v, n, env, true, 1);
+export const midB = (v: Value, start: Value, length?: Value, env: VbaEnv = DEFAULT_ENV): Value =>
+	middle(v, start, length, env, 1);
 
 export const leftBS = (v: Value, n: Value, env: VbaEnv = DEFAULT_ENV): Value =>
 	requireSliceString(leftB(v, n, env));
@@ -162,16 +156,9 @@ export function midAssign(
 	replacement: Value,
 	env: VbaEnv = DEFAULT_ENV,
 ): Value {
-	const s = str(target, env) ?? nullUse();
-	const r = str(replacement, env) ?? nullUse();
-	const st = toLng(scalar(start), env);
-	if (st < 1 || st > s.length) invalid();
-	let n = given(length) ? count(length, env) : r.length;
-	n = Math.min(n, r.length, s.length - st + 1);
-	return out(s.slice(0, st - 1) + r.slice(0, n) + s.slice(st - 1 + n));
+	return overwrite(target, start, length, replacement, env, 2);
 }
 
-/** `MidB(target, start[, length]) = replacement`, using 1-based UTF-16LE byte offsets. */
 export function midBAssign(
 	target: Value,
 	start: Value,
@@ -179,36 +166,24 @@ export function midBAssign(
 	replacement: Value,
 	env: VbaEnv = DEFAULT_ENV,
 ): Value {
-	const s = str(target, env) ?? nullUse();
-	const r = str(replacement, env) ?? nullUse();
-	const offset = toLng(scalar(start), env) - 1;
-	if (offset < 0 || offset >= s.length * 2) invalid();
-	const size = Math.min(
-		given(length) ? count(length, env) : r.length * 2,
-		r.length * 2,
-		s.length * 2 - offset,
-	);
-	checkStringLength(s.length, env.limits);
-	if (size === 0) return out(s);
-	chargeWork(env, s.length + size);
-	const end = offset + size;
-	const firstUnit = Math.floor(offset / 2);
-	const lastUnit = Math.ceil(end / 2);
-	if (offset % 2 === 0 && size % 2 === 0)
-		return out(s.slice(0, firstUnit) + r.slice(0, size / 2) + s.slice(lastUnit));
+	return overwrite(target, start, length, replacement, env, 1);
+}
 
-	// Preserve the other half of a UTF-16 code unit when only one of its bytes is replaced.
-	const byte = (position: number): number => {
-		const i = position - offset;
-		const inReplacement = i >= 0 && i < size;
-		const index = inReplacement ? i : position;
-		const source = inReplacement ? r : s;
-		return (source.charCodeAt(Math.floor(index / 2)) >>> ((index % 2) * 8)) & 0xff;
-	};
-	let edited = '';
-	for (let i = firstUnit * 2; i < lastUnit * 2; i += 2)
-		edited += String.fromCharCode(byte(i) | (byte(i + 1) << 8));
-	return out(s.slice(0, firstUnit) + edited + s.slice(lastUnit));
+function overwrite(
+	target: Value,
+	start: Value,
+	length: Value | undefined,
+	replacement: Value,
+	env: VbaEnv,
+	width: 1 | 2,
+): Value {
+	const s = stringValue(target, env) ?? nullUse();
+	const r = stringValue(replacement, env) ?? nullUse();
+	const offset = (toLng(scalar(start), env) - 1) * width;
+	if (offset < 0 || offset >= byteLength(s)) invalid();
+	const requested = given(length) ? count(length, env) * width : byteLength(r);
+	const size = Math.min(requested, byteLength(r), byteLength(s) - offset);
+	return replaceBytes(s, offset, size, r, env);
 }
 
 /** VBA's `LCase` function. Null gives Null. */
@@ -298,9 +273,9 @@ export function ascW(v: Value, env: VbaEnv = DEFAULT_ENV): Value {
 
 /** `AscB(s)`: the first byte of the UTF-16LE form. */
 export function ascB(v: Value, env: VbaEnv = DEFAULT_ENV): Value {
-	const s = str(v, env) ?? nullUse();
-	if (s === '') invalid();
-	return vInt(s.charCodeAt(0) & 0xff);
+	const s = stringValue(v, env) ?? nullUse();
+	if (byteLength(s) === 0) invalid();
+	return vByte(byteAt(s, 0));
 }
 
 /** `Chr(n)` / `Chr$`: an ANSI code 0..255 (error 5 otherwise). */
@@ -317,9 +292,10 @@ export function chrW(n: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	return vStr(String.fromCharCode(code < 0 ? code + 65_536 : code));
 }
 
-/** `ChrB(n)`: one byte, which this runtime keeps as the character of that code. */
+/** `ChrB(n)`: a one-byte string. */
 export function chrB(n: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	const code = toLng(scalar(n), env);
 	if (code < 0 || code > 255) throw new VbaRuntimeError(6);
-	return vStr(String.fromCharCode(code));
+	checkStringLength(1, env.limits);
+	return binaryString('', code);
 }

@@ -1,23 +1,15 @@
+import { byteAt, byteLength } from './binary-string';
+import type { VStr } from './value';
 import { chargeWork, pollWork, type VbaEnv } from './env';
 import { checkArraySize, checkStringLength } from './limits';
 
-function byteAt(text: string, offset: number): number {
-	const unit = text.charCodeAt(Math.floor(offset / 2));
-	return (offset % 2 === 0 ? unit : unit >>> 8) & 0xff;
-}
-
 /** Search the virtual UTF-16LE byte streams without allocating either stream. */
-export function indexOfUtf16LeBytes(
-	text: string,
-	pattern: string,
-	start: number,
-	env: VbaEnv,
-): number {
-	const end = text.length * 2;
-	const size = pattern.length * 2;
+export function indexOfUtf16LeBytes(text: VStr, pattern: VStr, start: number, env: VbaEnv): number {
+	const end = byteLength(text);
+	const size = byteLength(pattern);
 	if (size > end - start) return -1;
-	checkStringLength(text.length, env.limits);
-	checkStringLength(pattern.length, env.limits);
+	checkStringLength(Math.ceil(end / 2), env.limits);
+	checkStringLength(Math.ceil(size / 2), env.limits);
 	checkArraySize(size, 1, env.limits);
 	chargeWork(env, end - start + size);
 	const prefix = new Uint32Array(size);

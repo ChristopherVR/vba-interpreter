@@ -2,7 +2,9 @@
 // Promise moves the rest of the activation onto an async loop (and its callers with it, as their
 // call expressions then see a Promise). An error goes to the frame's On Error state, which either
 // gives the instruction to continue at or rethrows to the caller.
-import { collectTerminations, toVbaError } from '../runtime/index';
+import { collectTerminations, toVbaError, VbaRuntimeError } from '../runtime/index';
+import { TempCell } from './storage';
+import type { HostEvent } from './services';
 import type { MaybePromise } from './async';
 import { nextOf } from './error-handler';
 import type { Frame } from './frame';
@@ -103,6 +105,29 @@ async function resume(f: Frame, pc: number): Promise<void> {
 	return execute(f, pc);
 }
 
+// No separate run or re-entrant call while the host is still busy. Each
+// nested edit drains its own notifications before the outer handler resumes.
+async function deliverEvents(run: RunContext, events: readonly HostEvent[]): Promise<void> {
+	const limit = Math.min(64, run.guard.limits.maxArrayElements);
+	if (events.length > limit) throw new VbaRuntimeError(7);
+	const { host, program } = run.services;
+	for (const e of events) {
+		if (e.args.length > limit) throw new VbaRuntimeError(7);
+		const owner = host.documentObjects.get(e.module.toLowerCase());
+		const module = program.module(e.module);
+		if (!owner || module?.kind !== 'document') continue;
+		const proc = module.handler(owner.typeName(), e.event);
+		if (!proc) continue;
+		const args = e.args.slice(0, proc.params.length).map((value) => new TempCell(value));
+		try {
+			await run.services.invoke(proc, args, [], null, run);
+		} catch (error) {
+			if (error && typeof error === 'object') run.untrappable.set(error, null);
+			throw error;
+		}
+	}
+}
+
 async function continueAsync(
 	f: Frame,
 	at: number,
@@ -116,6 +141,10 @@ async function continueAsync(
 	for (;;) {
 		try {
 			const next = r instanceof Promise ? await run.park(guard.wait(r)) : r;
+			if (r instanceof Promise && run.services.host.takeHostEvents) {
+				const events = run.services.host.takeHostEvents();
+				if (events.length) await deliverEvents(run, events);
+			}
 			if (run.terminations.size > 0) await collectGarbage(run, f.depth, f.since);
 			pc = next === undefined ? pc + 1 : next;
 		} catch (e) {

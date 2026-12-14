@@ -106,6 +106,19 @@ call fails with error 51.
 
 ## Events
 
+An asynchronous host member can queue notifications for a bound document module.
+Pass `takeHostEvents: () => pending.splice(0)` to `createInterpreter`, where
+`pending` is a `HostEvent[]` imported from `vba-interpreter/interp`. Append an
+entry such as `{ module: 'Sheet1', event: 'Change', args: [target] }` after a
+successful host edit. Each argument is a runtime `Value`.
+
+The interpreter consumes the queue after a successful asynchronous statement,
+before the next statement. Each handler runs under the current step, time and
+call-depth limits. A batch and each argument list are limited to 64 entries
+or `maxArrayElements`, whichever is smaller. An unhandled error in the handler
+ends the run. Clear pending events on failure or cancellation. For an event
+that needs to return an updated argument, use the top-level API below.
+
 `fireEvent(objectName, event, args)` runs a document module's event handler: for the module
 `ThisWorkbook` whose host object's `typeName()` is `Workbook`, `fireEvent('ThisWorkbook', 'Open',
 [])` runs `Workbook_Open`. `args` are references (`Ref`), so a handler can answer through them,
