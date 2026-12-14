@@ -20,7 +20,7 @@ operating system. This page says what is supported, what is known to differ, and
 
 The [conformance corpus](./conformance) is a set of macros whose output was captured from Excel
 through its documented COM automation; each case must match exactly. The runtime is checked
-separately against about 3,450 values captured from Excel (conversions, `Format`, dates, string
+separately against 6,056 values captured from Excel (conversions, `Format`, dates, string
 and financial functions).
 
 ## The language
@@ -73,14 +73,14 @@ Also not covered:
 
 ### Priority for parity work
 
-| Area                        | Limit today                                                                                                                                                                               | What to verify next                                                                                                                                          |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Binary strings              | A host that extracts plain JavaScript text sees complete UTF-16 units only.                                                                                                               | Verify odd-length values passed through host objects, dictionary keys and fixed-length fields.                                                               |
-| Date and numeric conversion | Two micro-probes remain marked as expected differences: a constant-folded date expression at a half-second boundary and `CDbl("0E308")`. The separate macro corpus has no known failures. | Compare constant folding and scientific notation across Office builds. Derive a general rule rather than special-casing a captured number.                   |
-| Regional settings           | The corpus uses en-US and an ISO short date. ANSI byte conversions are not a general Windows code-page layer, and East Asian width/kana conversions raise an error.                       | Compare captures from representative date formats and code pages; document each added locale with expected outputs and tests.                                |
-| Forms and document objects  | The interpreter executes the language and binds host objects; it does not draw UserForms or implement Word, Excel, PowerPoint or Visio object models.                                     | Use host-side conformance fixtures for form lifecycle, Office document events and common read/write object members. Keep the language engine format-neutral. |
-| Interactive execution       | `DoEvents` yields to the host and returns 0. No debugger is exposed.                                                                                                                      | Define an opt-in host API with bounded scheduling, explicit pause/step/resume behaviour and deterministic tests.                                             |
-| Macro discovery             | Visio uses generic rules for listing procedures.                                                                                                                                          | Compare benign representative projects with the Visio Macros dialog and record rules before implementing them.                                               |
+| Area                       | Limit today                                                                                                                                                         | What to verify next                                                                                                                                          |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Binary strings             | A host that extracts plain JavaScript text sees complete UTF-16 units only.                                                                                         | Verify odd-length values passed through host objects, dictionary keys and fixed-length fields.                                                               |
+| Numeric precision          | Constant folding covers literal Double arithmetic. Expressions containing variables still use binary64 for intermediate results.                                    | Compare expressions mixing typed variables and literals across Office builds.                                                                                |
+| Regional settings          | The corpus uses en-US and an ISO short date. ANSI byte conversions are not a general Windows code-page layer, and East Asian width/kana conversions raise an error. | Compare captures from representative date formats and code pages; document each added locale with expected outputs and tests.                                |
+| Forms and document objects | The interpreter executes the language and binds host objects; it does not draw UserForms or implement Word, Excel, PowerPoint or Visio object models.               | Use host-side conformance fixtures for form lifecycle, Office document events and common read/write object members. Keep the language engine format-neutral. |
+| Interactive execution      | `DoEvents` yields to the host and returns 0. No debugger is exposed.                                                                                                | Define an opt-in host API with bounded scheduling, explicit pause/step/resume behaviour and deterministic tests.                                             |
+| Macro discovery            | Visio uses generic rules for listing procedures.                                                                                                                    | Compare benign representative projects with the Visio Macros dialog and record rules before implementing them.                                               |
 
 Sandbox refusals and source-only execution are security boundaries, not parity work.
 
@@ -161,7 +161,17 @@ overflow (error 6).
 Integer (`%`), Long (`&`) and LongLong (`^`) suffixes reject fractional values; Currency (`@`)
 accepts up to four decimal places. An implicit Error value raises type mismatch rather than
 being formatted as text. The locale-independent decimal point and radix rules are unchanged.
-Some zero values with a large written exponent still differ from Excel.
+
+For an all-zero decimal mantissa, Excel 16.0 uses the written exponent minus the number of
+fractional digits. In floating conversions such as `CDbl` and unsuffixed `Val`, an effective
+exponent from 256 through 308 yields 2⁻⁷⁶⁷ with the sign of the text. From −350 through −256 the
+magnitude is 2¹⁰²⁵ times ten raised to the effective exponent. Smaller exponents yield zero.
+The integer and fixed-point conversions retain a zero mantissa and their own range checks.
+
+For literal Double arithmetic with `+`, `-`, `*` and `/`, the interpreter preserves 64 binary
+digits between operations. This matters at half-second boundaries. Excel and the interpreter
+return 10 for `Second(CDate(0.5 / 86400 + 10 / 86400))`. Storing each quotient in a Double
+variable first rounds the two terms separately and gives 11.
 
 `Partition` accepts signed 64-bit ranges, using exact arithmetic for integral inputs and rounding
 fractional inputs half to even. It preserves desktop Excel's overflow error for oversized

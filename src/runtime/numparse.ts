@@ -21,6 +21,8 @@ export interface ParsedNum {
 	 * though it is zero.
 	 */
 	readonly order: number;
+	/** A minus sign on an all-zero decimal mantissa, which BigInt cannot retain. */
+	readonly negativeZero?: true;
 	/** `&H`/`&O` text: `m` is the unsigned value, which each destination wraps to its width. */
 	readonly radix?: boolean;
 	/** `&H`/`&O` text wider than 64 bits. */
@@ -132,7 +134,10 @@ function scanDigits(text: string, loc: VbaLocale, neg: boolean): ParsedNum | und
 		if (expNeg) exp = -exp;
 	}
 	if (i !== text.length) return undefined;
-	if (first === undefined) return { m: 0n, s: 0, order: 1 + exp - fracDigits };
+	if (first === undefined) {
+		const order = 1 + exp - fracDigits;
+		return neg ? { m: 0n, s: 0, order, negativeZero: true } : { m: 0n, s: 0, order };
+	}
 	let digits = kept;
 	let lastPlace = last;
 	if (sticky) {
@@ -183,10 +188,26 @@ export function parseNum(input: string, loc: VbaLocale): ParsedNum | undefined {
 	return scanDigits(text, loc, neg);
 }
 
+/**
+ * Excel scales an all-zero decimal mantissa differently once the effective exponent
+ * reaches 256 in either direction. The scaling depends on the fractional digit count
+ * too. Only floating destinations see these values. Integer and fixed-point conversions
+ * still use the exact mantissa. Exponents above 308 are rejected by the caller.
+ */
+export function floatingZero(exponent: number, negative: boolean): number {
+	const sign = negative ? -1 : 1;
+	if (exponent >= 256 && exponent <= 308) return sign * 2 ** -767;
+	if (exponent <= -256 && exponent >= -350) {
+		// Scale exactly before rounding. The unscaled 2^1025 exceeds Double's range.
+		return sign * Number.parseFloat(`${1n << 1025n}e${exponent}`);
+	}
+	return negative ? -0 : 0;
+}
+
 /** The nearest double to a parsed number (radix text as a signed 32- or 64-bit value). */
 export function parsedToNumber(p: ParsedNum): number {
 	if (p.radix) return Number(radixSigned(p.m));
-	if (p.m === 0n) return 0;
+	if (p.m === 0n) return floatingZero(p.order - 1, p.negativeZero === true);
 	return Number.parseFloat(`${p.m}e${-p.s}`);
 }
 

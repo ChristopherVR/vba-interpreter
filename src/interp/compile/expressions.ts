@@ -29,7 +29,7 @@ import {
 	type Value,
 	type VbaSession,
 } from '../../runtime/index';
-import { isVariant, type StaticType } from '../../semantic/index';
+import { DoubleConstants, isVariant, type StaticType } from '../../semantic/index';
 import type { MaybeValue } from '../async';
 import { binaryOperator, scalarOf, unaryOperator } from '../ops';
 import { typeOfTest } from '../objects/type-of';
@@ -101,6 +101,8 @@ const HANDLERS: Table = {
 		};
 	},
 	Binary: (x, e) => {
+		const folded = x.constants.fold(e);
+		if (folded !== undefined) return constant(vDbl(folded));
 		const lt = x.ctx.typeOf(e.left);
 		const rt = x.ctx.typeOf(e.right);
 		const op = binaryOperator(e.operator, {
@@ -149,6 +151,7 @@ function binaryRest(
 
 export class ExpressionCompiler implements RefCompiler {
 	readonly dynamics: DynamicNames;
+	readonly constants = new DoubleConstants();
 
 	constructor(readonly ctx: CompileContext) {
 		this.dynamics = new DynamicNames(ctx);

@@ -1,0 +1,80 @@
+// Excel 16 keeps 64 significant binary digits between arithmetic operations in
+// a Double constant expression. The literals themselves have Double precision.
+// Keep m * 2^e normalised to 64 bits after each operation, rounding ties to even.
+export interface Extended {
+	readonly m: bigint;
+	readonly e: number;
+}
+
+const ZERO: Extended = { m: 0n, e: 0 };
+const abs = (n: bigint): bigint => (n < 0n ? -n : n);
+
+function roundRatio(n: bigint, d: bigint): bigint {
+	const q = n / d;
+	const twice = (n % d) * 2n;
+	return twice > d || (twice === d && q % 2n !== 0n) ? q + 1n : q;
+}
+
+// Round (numerator / denominator) * 2^e. Both inputs have at most 130 bits:
+// a product or a sum shifted only far enough to affect rounding.
+function normalise(numerator: bigint, denominator: bigint, e: number): Extended {
+	if (numerator === 0n) return ZERO;
+	const sign = numerator * denominator < 0n ? -1n : 1n;
+	const n = abs(numerator);
+	const d = abs(denominator);
+	let shift = 63 + d.toString(2).length - n.toString(2).length;
+	let a = n << BigInt(Math.max(0, shift));
+	const b = d << BigInt(Math.max(0, -shift));
+	if (a < b << 63n) {
+		a <<= 1n;
+		shift++;
+	}
+	const m = roundRatio(a, b);
+	if (m === 1n << 64n) return { m: sign * (m >> 1n), e: e - shift + 1 };
+	return { m: sign * m, e: e - shift };
+}
+
+/** Widen a finite binary64 literal exactly, including subnormals. */
+export function widen(value: number): Extended {
+	if (value === 0) return ZERO;
+	const bits = new DataView(new ArrayBuffer(8));
+	bits.setFloat64(0, Math.abs(value));
+	const raw = bits.getBigUint64(0);
+	const exponent = Number(raw >> 52n);
+	const fraction = raw & ((1n << 52n) - 1n);
+	const m = exponent === 0 ? fraction : fraction + (1n << 52n);
+	return normalise(value < 0 ? -m : m, 1n, Math.max(1, exponent) - 1075);
+}
+
+/** Round only the final value to a Double, using a fixed quantum below the normal range. */
+export function narrow({ m, e }: Extended): number {
+	if (e >= -1074) return Number(m) * 2 ** e;
+	if (e < -1138) return 0;
+	const units = roundRatio(abs(m), 1n << BigInt(-1074 - e));
+	return (m < 0n ? -1 : 1) * Number(units) * Number.MIN_VALUE;
+}
+
+function sum(x: Extended, y: Extended): Extended {
+	if (x.m === 0n) return y;
+	if (y.m === 0n) return x;
+	const [hi, lo] = x.e >= y.e ? [x, y] : [y, x];
+	const shift = hi.e - lo.e;
+	if (shift > 65) return hi;
+	return normalise((hi.m << BigInt(shift)) + lo.m, 1n, lo.e);
+}
+
+/** Leave divide-by-zero to the normal operator so On Error can handle it. */
+export function calculate(op: string, x: Extended, y: Extended): Extended | undefined {
+	switch (op) {
+		case '+':
+			return sum(x, y);
+		case '-':
+			return sum(x, { m: -y.m, e: y.e });
+		case '*':
+			return normalise(x.m * y.m, 1n, x.e + y.e);
+		case '/':
+			return y.m === 0n ? undefined : normalise(x.m, y.m, x.e - y.e);
+		default:
+			return undefined;
+	}
+}

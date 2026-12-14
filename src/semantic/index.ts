@@ -9,6 +9,7 @@
  * @module semantic
  */
 export { bindProgram, type BindOptions, type SourceModuleInput } from './bind/program';
+export { DoubleConstants } from './double-constants';
 export { BoundProgram, BindingTable } from './program';
 export { isTypedOperand, typedLengthVt, type BoundLookup } from './operands';
 export { BoundModule, type ModuleMemberSymbol, type ModuleOptions } from './module';

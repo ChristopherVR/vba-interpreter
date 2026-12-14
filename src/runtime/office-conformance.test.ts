@@ -23,17 +23,6 @@ const loaded = await Promise.all(
 	}),
 );
 
-/**
- * Known differences from Office, by area and probe id, with the reason. Each still runs and must
- * keep failing (`it.fails`), so fixing one forces its removal from this list.
- */
-const KNOWN: Record<string, string> = {
-	'numbers/cdbl.0e308':
-		'Office reads CDbl("0E308") as 1.28822975391943E-231 although 0E307 and 0E50 are 0; no rule found',
-	'datetime/second.round':
-		'Excel constant-folds the date argument differently; the equivalent Double variables give 11 in both runtimes',
-};
-
 for (const { area, results, probes } of loaded) {
 	describe(`VBA conformance (Excel): ${area}`, () => {
 		it('has a captured value for every probe', () => {
@@ -42,8 +31,7 @@ for (const { area, results, probes } of loaded) {
 		for (const probe of probes) {
 			const want = results[probe.id];
 			if (want === undefined) continue;
-			const known = KNOWN[`${area}/${probe.id}`];
-			(known ? it.fails : it)(known ? `${probe.id} (known: ${known})` : probe.id, () => {
+			it(probe.id, () => {
 				expect(`${probe.vba} => ${repr(probe.run)}`).toBe(`${probe.vba} => ${want}`);
 			});
 		}

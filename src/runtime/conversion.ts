@@ -3,6 +3,7 @@
 import { convert, letAs, scalar, toBigInt, toErr, toLng, toStr } from './coerce';
 import { errorMessage, VbaRuntimeError } from './errors';
 import { checkStringLength } from './limits';
+import { DOUBLE_ORDER, floatingZero } from './numparse';
 import { floatToStr } from './numtext';
 import { DEFAULT_ENV, type VbaEnv } from './env';
 import { EMPTY_STR, NULL, VT, vDbl, vStr, type Value } from './value';
@@ -267,6 +268,12 @@ export function val(s: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	if (fixedWidth) {
 		const integer = valDecimalInteger(mantissa, exponent, suffix);
 		return vDbl(suffix === '@' ? (integer === 0n ? 0 : x) : Number(integer));
+	}
+	if (x === 0 && !/[1-9]/.test(mantissa)) {
+		const dot = mantissa.indexOf('.');
+		const scale = exponent - (dot < 0 ? 0 : mantissa.length - dot - 1);
+		if (scale >= DOUBLE_ORDER) throw new VbaRuntimeError(6);
+		return vDbl(floatingZero(scale, mantissa.startsWith('-')));
 	}
 	return vDbl(x);
 }

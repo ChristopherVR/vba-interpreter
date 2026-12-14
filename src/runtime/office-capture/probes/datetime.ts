@@ -1,5 +1,7 @@
 // VBA.DateTime: date/time parsing (CDate, IsDate, DateValue, TimeValue), DateSerial, TimeSerial,
 // DateAdd, DateDiff, DatePart, the part readers and the names.
+import { DoubleConstants } from '../../../semantic/index';
+import { parseExpression } from '../../../lang/index';
 import { sub } from '../../arith';
 import { letAs, toDate } from '../../coerce';
 import { DATE_MIN, partsToSerial } from '../../date-serial';
@@ -36,6 +38,17 @@ const vd = (y: number, m: number, dd: number, h = 0, n = 0, sec = 0): string =>
 	h || n || sec
 		? `(DateSerial(${y}, ${m}, ${dd}) + TimeSerial(${h}, ${n}, ${sec}))`
 		: `DateSerial(${y}, ${m}, ${dd})`;
+
+// Evaluate constant date arguments from the same text sent to Excel. Computing
+// them as JavaScript expressions would round each operation to binary64.
+function constantSeconds(id: string, serial: string): Probe {
+	return p(id, `Second(CDate(${serial}))`, () => {
+		const { expression, diagnostics } = parseExpression(serial);
+		const value = new DoubleConstants().fold(expression);
+		if (diagnostics.length || value === undefined) throw new Error(`Invalid constant: ${serial}`);
+		return second(letAs(VT.Date, vDbl(value), env, true), env);
+	});
+}
 
 const parsed = [
 	'2.5',
@@ -458,21 +471,17 @@ export const probes: readonly Probe[] = [
 	p('second', `Second(${vd(2020, 8, 15, 13, 14, 15)})`, () =>
 		second(d(2020, 8, 15, 13, 14, 15), env),
 	),
-	p('second.round', 'Second(CDate(0.5 / 86400 + 10 / 86400))', () =>
-		second(vDbl(0.5 / 86_400 + 10 / 86_400), env),
-	),
-	p('second.round2', 'Second(CDate(10.4 / 86400))', () => second(vDbl(10.4 / 86_400), env)),
+	constantSeconds('second.round', '0.5 / 86400 + 10 / 86400'),
+	constantSeconds('second.round2', '10.4 / 86400'),
 	...[10.6, 11.5, 12.5, 59.5, 59.7, 0.5, 1.5].map((x) =>
-		p(`second.half.${x}`, `Second(CDate(${x} / 86400))`, () => second(vDbl(x / 86_400), env)),
+		constantSeconds(`second.half.${x}`, `${x} / 86400`),
 	),
 	p(
 		'second.half.variable',
 		'!Dim a As Double, b As Double: a = 0.5 / 86400: b = 10 / 86400: v = Second(CDate(a + b))',
 		() => second(vDbl(0.5 / 86_400 + 10 / 86_400), env),
 	),
-	p('second.half.calendar', 'Second(CDate(45000 + 0.5 / 86400#))', () =>
-		second(vDbl(45_000 + 0.5 / 86_400), env),
-	),
+	constantSeconds('second.half.calendar', '45000 + 0.5 / 86400#'),
 	p('day.midnight.neg', 'Day(CDate(-1.99999999#))', () => day(vDbl(-1.99999999), env)),
 	p('day.midnight.pos', 'Day(CDate(0.99999999#))', () => day(vDbl(0.99999999), env)),
 	p('day.near.latest', 'Day(CDate(2958464.99999999#))', () => day(vDbl(2_958_464.999_999_99), env)),
