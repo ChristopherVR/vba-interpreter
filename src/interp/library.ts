@@ -44,6 +44,12 @@ function bound(
 
 function special(entry: LibraryFunction, arrayBase: 0 | 1): LibraryCall {
 	switch (entry.name.toLowerCase()) {
+		case 'load':
+		case 'unload':
+			return (args, _rest, f) => {
+				if (!args[0]) throw new VbaRuntimeError(449);
+				return f.run.services.forms.statement(entry.name === 'Unload', args[0], f.run);
+			};
 		case 'array':
 			return (_args, rest, f) => vArr(arrayOf(rest, arrayBase, f.session));
 		case 'lbound':

@@ -32,6 +32,7 @@ export interface HostEvent {
 
 export interface HostScope {
 	readonly lazyUserForms: readonly string[];
+	readonly unloadUserForm?: (module: string, form: VbaObject) => MaybePromise<boolean>;
 	readonly dataStructs: DataStructs;
 	readonly takeHostEvents?: () => readonly HostEvent[];
 	/** `options.globals`, by lower-case name. */

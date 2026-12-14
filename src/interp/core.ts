@@ -58,11 +58,11 @@ export class InterpreterCore implements Services {
 	) {
 		const runtime = (m: BoundModule) => this.runtime(m);
 		this.invoker = new ProcedureInvoker(this, gate);
-		this.forms = new UserForms(program, host, (p, run) => {
-			// The initializer is an implicit entry point outside the caller's static call graph.
+		this.forms = new UserForms(program, host, (p, args, run) => {
+			// Form events are implicit entry points outside the caller's static call graph.
 			const blocked = gate?.blocking(p);
 			if (blocked) throw new VbaCompileError(blocked);
-			return this.invoker.invoke(p, [], [], null, run);
+			return this.invoker.invoke(p, args, [], null, run);
 		});
 		this.declared = new DeclaredValues(program, session, runtime);
 		this.objects = new ObjectFactory(this, runtime);

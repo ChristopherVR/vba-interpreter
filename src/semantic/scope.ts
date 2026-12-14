@@ -49,6 +49,7 @@ export interface HostNames {
 	readonly globalObject: boolean;
 	/** Document modules that have a host object. */
 	readonly documents: ReadonlySet<string>;
+	readonly userForms?: boolean;
 }
 
 /** The project: module names, classes and the Public members of standard modules. */

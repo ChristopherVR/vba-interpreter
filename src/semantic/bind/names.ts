@@ -3,7 +3,7 @@
 // `Err.Number`), UDT fields, With members, and what is left to run time.
 import type { DictionaryAccess, MemberAccess, NameExpression, NameRef } from '../../lang/index';
 import type { Binding } from '../bindings';
-import { isLibraryModule, libraryEntry, libraryMember } from '../library/index';
+import { fn, isLibraryModule, libraryEntry, libraryMember } from '../library/index';
 import { PropertyGroup } from '../procedure';
 import type { ModuleMemberSymbol } from '../module';
 import { memberBinding, isVisible } from '../scope';
@@ -57,6 +57,15 @@ function stringTwin(ref: NameRef, lookup: typeof libraryEntry = libraryEntry) {
 	return ref.suffix === '$' ? lookup(`${ref.name}$`) : undefined;
 }
 
+// These statement names belong to host-backed forms. Only unqualified calls in
+// opted-in projects can use them, and declarations still take priority.
+const load = fn('Load', null, 'special', 'Object', { async: true, statement: true });
+const unload = fn('Unload', null, 'special', 'Object', { async: true, statement: true });
+const formCode: Binding = {
+	kind: 'libraryConstant',
+	entry: { kind: 'constant', name: 'vbFormCode', value: 1, type: scalarType('Long') },
+};
+
 /** Resolves a simple name; reports what cannot be resolved. */
 export function bindName(
 	ctx: BindContext,
@@ -88,6 +97,12 @@ export function bindName(
 		if (found.kind === 'procedure' || found.kind === 'declare') addCallee(ctx, found);
 		if (found.kind === 'hostGlobal') ctx.dynamic();
 		return ctx.bind(node, found);
+	}
+	if (ctx.scope.project.host.userForms && ref.suffix === null) {
+		const name = ref.name.toLowerCase();
+		if (use === 'call' && (name === 'load' || name === 'unload'))
+			return ctx.bind(node, { kind: 'libraryFunction', entry: name === 'load' ? load : unload });
+		if (name === 'vbformcode') return ctx.bind(node, formCode);
 	}
 	return ctx.bind(node, undeclared(ctx, ref, use, hasArgs));
 }

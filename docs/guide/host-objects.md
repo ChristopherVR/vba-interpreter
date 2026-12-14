@@ -152,10 +152,38 @@ Access through a global alias of the same host object works too. The initializer
 accessing run's cancellation and execution limits. The caller waits for asynchronous host
 operations. References to the form inside its own initializer use the current instance.
 
-An explicit `Initialize` event also counts as first use. Initialization runs once until
-`reset()` or VBA `End`. If the handler fails, the error propagates to the caller and the
-next access retries initialization. Host-side changes already made by the handler remain
-the host's responsibility.
+An explicit `Initialize` event also counts as first use. Initialization runs once until a
+successful `Unload`, `reset()` or VBA `End`. If the handler fails, the error propagates to
+the caller and the next access retries initialization. Host-side changes already made by
+the handler remain the host's responsibility.
+
+### Loading and unloading a form
+
+With a selected document form, [`Load MainForm`](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/load-statement)
+initializes the form without displaying it. Repeated loads keep its state. The host's
+`Hide` method also keeps it loaded. Declared procedures and named globals still take
+precedence over the statement names.
+
+For [`Unload MainForm` or `Unload Me`](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/unload-statement),
+supply `unloadUserForm(module, form)` in the interpreter options. The callback receives
+the document module's name and its exact host object. An unselected or ambiguous object
+and a missing callback raise error 445. The interpreter never calls an arbitrary object's
+`Unload` member.
+
+1. The interpreter calls [`UserForm_QueryClose`](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/queryclose-event)
+   if present, with a writable Integer `Cancel` of 0 and Integer `CloseMode` of 1
+   (`vbFormCode`). A nonzero `Cancel` leaves the form loaded and skips the host callback.
+2. The callback closes the display, finishes any modal interaction, restores the host's
+   initial control state and returns whether the form was visible. It can return a
+   `boolean` or a `Promise<boolean>`. A failed close leaves the interpreter state loaded.
+3. A `true` result causes the interpreter to raise `UserForm_Deactivate` once. Do not
+   also queue a host event for that close. The interpreter then releases the form's
+   module variables and Static locals, even if the handler fails. The next access by
+   document name initializes it again. Other modules keep their state.
+
+This models one host-owned default object per selected document. The host retains that
+object across unloads. The interpreter does not infer a final reference release or
+synthesize `UserForm_Terminate`.
 
 ## Events
 

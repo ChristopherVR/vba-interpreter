@@ -215,6 +215,14 @@ function matchLibrary(
 	at: Expression,
 ): CallSite {
 	const ctx = binder.ctx;
+	if (entry.name === 'Load' || entry.name === 'Unload') {
+		const first = args[0];
+		if (!first?.value) ctx.report('argument-not-optional', at.span, 'Object');
+		if (args[1]) ctx.report('wrong-number-of-arguments', args[1].span, entry.name);
+		if (first?.name) ctx.report('named-argument-not-found', first.name.span, first.name.name);
+		if (first?.value) binder.objectValue(first.value);
+		return { params: [{ expression: first?.value ?? null, passing: 'value' }], rest: [] };
+	}
 	const n = entry.params.length;
 	const fixed = entry.paramArray ? n - 1 : n;
 	const slots: (BoundArgument | null)[] = entry.params.slice(0, fixed).map(() => null);

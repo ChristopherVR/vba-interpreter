@@ -29,6 +29,9 @@ export interface InterpreterOptions extends VbaProgramOptions {
 	/** Document modules whose UserForm_Initialize should run on first use, once
 	 * per reset. Each requires a document object of type UserForm. */
 	readonly lazyUserForms?: readonly string[];
+	/** Close a selected form after QueryClose accepts Unload. Return whether it
+	 * was visible so the interpreter can raise Deactivate before dropping state. */
+	readonly unloadUserForm?: (module: string, form: VbaObject) => boolean | Promise<boolean>;
 	/** Exact external type names available to plain Basic New. Each synchronous factory
 	 * supplies a fresh data object. No host service or class discovery is performed. */
 	readonly dataStructs?: Readonly<Record<string, () => VbaObject>>;
@@ -49,7 +52,16 @@ class Interpreter implements VbaProgram {
 	constructor(options: InterpreterOptions) {
 		const limits: VbaExecLimits = { ...DEFAULT_EXEC_LIMITS, ...options.limits };
 		const dataStructs = new DataStructs(options.dataStructs, options.maxDataStructs);
+		const documentObjects = normalizeDocumentObjects(options.documentObjects);
+		const lazyUserForms = options.lazyUserForms ?? [];
+		const selected = new Set(lazyUserForms.map((name) => name.toLowerCase()));
 		this.bound = bindProgram(options.modules, {
+			userForms: options.modules.some(
+				(m) =>
+					m.kind === 'document' &&
+					selected.has(m.name.toLowerCase()) &&
+					documentObjects.has(m.name.toLowerCase()),
+			),
 			dataStructs: dataStructs.names(),
 			...(options.constants ? { constants: options.constants } : {}),
 			globals: Object.keys(options.globals ?? {}),
@@ -80,11 +92,12 @@ class Interpreter implements VbaProgram {
 			session,
 			{
 				dataStructs,
-				lazyUserForms: options.lazyUserForms ?? [],
+				lazyUserForms,
+				...(options.unloadUserForm ? { unloadUserForm: options.unloadUserForm } : {}),
 				globals: normalizeDocumentObjects(options.globals),
 				...(options.takeHostEvents ? { takeHostEvents: options.takeHostEvents } : {}),
 				globalObject: options.globalObject,
-				documentObjects: normalizeDocumentObjects(options.documentObjects),
+				documentObjects,
 			},
 			limits,
 			{
