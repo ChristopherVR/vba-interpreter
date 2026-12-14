@@ -32,7 +32,7 @@ export function referenceOf(x: Compiler, e: Expression): RefEval {
 				b?.kind === 'implicit' ||
 				b?.kind === 'result'
 			)
-				return variableRef(x.ctx, b.symbol);
+				return x.ctx.services.forms.variable(b.symbol, variableRef(x.ctx, b.symbol));
 			if (b?.kind === 'dynamic' && b.fallback) {
 				const n = x.dynamics.of(b.name, b.document, b.fallback);
 				const v = x.value(e);

@@ -15,6 +15,7 @@ import type { CompiledProcedure } from './compile/types';
 import type { LibraryDispatch } from './library';
 import type { DataStructs } from './objects/data-structs';
 import type { ClassInstance } from './objects/class-instance';
+import type { UserForms } from './user-forms';
 import type { ModuleState } from './module-state';
 import type { RunContext, Terminable } from './run-context';
 
@@ -30,6 +31,7 @@ export interface HostEvent {
 }
 
 export interface HostScope {
+	readonly lazyUserForms: readonly string[];
 	readonly dataStructs: DataStructs;
 	readonly takeHostEvents?: () => readonly HostEvent[];
 	/** `options.globals`, by lower-case name. */
@@ -40,6 +42,7 @@ export interface HostScope {
 }
 
 export interface Services {
+	readonly forms: UserForms;
 	readonly program: BoundProgram;
 	readonly session: VbaSession;
 	readonly host: HostScope;

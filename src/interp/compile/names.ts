@@ -42,11 +42,11 @@ export function bindingValue(
 			if (b.symbol.kind === 'variable' && b.symbol.isNew && b.symbol.bounds === null)
 				// `Dim o As New C`: the first use creates the object, waiting for an asynchronous
 				// Class_Initialize when there is one.
-				return (f) => {
+				return services.forms.variable(b.symbol, (f) => {
 					const cell = ref(f);
 					return cell instanceof AutoNewCell ? cell.ensure(f.run) : cell.get();
-				};
-			return (f) => ref(f).get();
+				});
+			return services.forms.variable(b.symbol, (f) => ref(f).get());
 		}
 		case 'const': {
 			const symbol = b.symbol;
@@ -87,11 +87,11 @@ export function bindingValue(
 			const o = services.host.globals.get(b.name.toLowerCase());
 			if (!o) return fail(424);
 			const v = vObj(o);
-			return () => v;
+			return services.forms.use(o, () => v);
 		}
 		case 'documentObject': {
 			const o = services.host.documentObjects.get(b.module.name.toLowerCase());
-			return o ? () => vObj(o) : fail(424);
+			return o ? services.forms.use(b.module.name, () => vObj(o)) : fail(424);
 		}
 		case 'class': {
 			const m = b.module;

@@ -77,13 +77,13 @@ function variableStore(
 	if (kind === 'let') {
 		const kind: LetPlace =
 			sym.type.kind === 'object' ? 'object' : isVariant(sym.type) ? 'variant' : 'typed';
-		return (f) => {
+		return x.ctx.services.forms.variable(sym, (f) => {
 			const v = value(f);
 			if (v instanceof Promise) return v.then((val) => letRef(ref(f), val, f.run, kind));
 			return letRef(ref(f), v, f.run, kind);
-		};
+		});
 	}
-	return (f) => {
+	return x.ctx.services.forms.variable(sym, (f) => {
 		const v = value(f);
 		if (v instanceof Promise)
 			return v.then((val) => {
@@ -92,7 +92,7 @@ function variableStore(
 			});
 		ref(f).set(v);
 		return EMPTY;
-	};
+	});
 }
 
 /** Compiles `target = value` (kind `let`) or `Set target = value` (kind `set`). */

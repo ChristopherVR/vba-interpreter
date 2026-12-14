@@ -24,7 +24,9 @@ import type { ClassInstance } from './objects/class-instance';
 import { ObjectFactory } from './objects/factory';
 import { debugObject, errObject } from './objects/library-objects';
 import { RunContext, type Terminable } from './run-context';
+import { UserForms } from './user-forms';
 import { RunScheduler } from './scheduler';
+import { VbaCompileError } from '../exec/outcome';
 import type { CompileGate } from '../exec/compile-gate';
 import type { HostScope, Services } from './services';
 import type { VbaExecLimits } from '../exec/contract';
@@ -36,6 +38,7 @@ export class InterpreterCore implements Services {
 	/** The run in progress (runs are serialised by the scheduler). */
 	current: RunContext | null = null;
 	readonly scheduler: RunScheduler;
+	readonly forms: UserForms;
 	/** Connected WithEvents variables, disconnected by `End`, Reset and dispose. */
 	readonly connections = new Set<{ detach(): void }>();
 	private readonly runtimes = new Map<BoundModule, ModuleRuntime>();
@@ -55,6 +58,12 @@ export class InterpreterCore implements Services {
 	) {
 		const runtime = (m: BoundModule) => this.runtime(m);
 		this.invoker = new ProcedureInvoker(this, gate);
+		this.forms = new UserForms(program, host, (p, run) => {
+			// The initializer is an implicit entry point outside the caller's static call graph.
+			const blocked = gate?.blocking(p);
+			if (blocked) throw new VbaCompileError(blocked);
+			return this.invoker.invoke(p, [], [], null, run);
+		});
 		this.declared = new DeclaredValues(program, session, runtime);
 		this.objects = new ObjectFactory(this, runtime);
 		this.scheduler = new RunScheduler(this, cancel);
@@ -95,6 +104,7 @@ export class InterpreterCore implements Services {
 		this.connections.clear();
 		for (const s of this.states.values()) s.reset();
 		this.objects.reset();
+		this.forms.reset();
 		return this.session.files.reset();
 	}
 
@@ -136,6 +146,8 @@ export class InterpreterCore implements Services {
 		instance: ClassInstance | null,
 		run: RunContext,
 	): MaybeValue {
+		if (p.module.kind === 'document')
+			return this.forms.procedure(p, run, () => this.invoker.invoke(p, args, rest, instance, run));
 		return this.invoker.invoke(p, args, rest, instance, run);
 	}
 

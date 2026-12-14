@@ -26,6 +26,9 @@ import { TempCell } from './storage';
 const DEFAULT_YIELD_MILLIS = 100;
 
 export interface InterpreterOptions extends VbaProgramOptions {
+	/** Document modules whose UserForm_Initialize should run on first use, once
+	 * per reset. Each requires a document object of type UserForm. */
+	readonly lazyUserForms?: readonly string[];
 	/** Exact external type names available to plain Basic New. Each synchronous factory
 	 * supplies a fresh data object. No host service or class discovery is performed. */
 	readonly dataStructs?: Readonly<Record<string, () => VbaObject>>;
@@ -77,6 +80,7 @@ class Interpreter implements VbaProgram {
 			session,
 			{
 				dataStructs,
+				lazyUserForms: options.lazyUserForms ?? [],
 				globals: normalizeDocumentObjects(options.globals),
 				...(options.takeHostEvents ? { takeHostEvents: options.takeHostEvents } : {}),
 				globalObject: options.globalObject,

@@ -138,6 +138,25 @@ Things to notice:
   synchronously from inside a running macro (a member the macro called) runs inside that run, as
   in Office; one raised while the run waits on a Promise from your object waits its turn.
 
+## Lazy UserForm initialization
+
+The interpreter's optional `lazyUserForms` list names document modules backed by
+`documentObjects` of type `UserForm`. Supply the names case-insensitively. The host still
+provides the controls, methods and display logic. Ordinary documents and unlisted forms
+keep their existing event behavior.
+
+Loading the program or listing procedures runs no form code. The first use of a selected
+form runs its [`UserForm_Initialize` handler](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/initialize-event)
+before the caller can display it, read or write a property, or invoke a document procedure.
+Access through a global alias of the same host object works too. The initializer shares the
+accessing run's cancellation and execution limits. The caller waits for asynchronous host
+operations. References to the form inside its own initializer use the current instance.
+
+An explicit `Initialize` event also counts as first use. Initialization runs once until
+`reset()` or VBA `End`. If the handler fails, the error propagates to the caller and the
+next access retries initialization. Host-side changes already made by the handler remain
+the host's responsibility.
+
 ## Events
 
 Office objects raise events: a workbook opens, a cell changes. A macro listens with a
