@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { VbaArray } from './array';
 import { collectionObject } from './collection';
 import { ErrObject } from './err-object';
+import { makeEnv } from './env';
+import { makeLimits } from './limits';
 import { VbaAbort, VbaRuntimeError } from './errors';
 import {
 	TerminationQueue,
@@ -90,6 +92,63 @@ describe('lifetime', () => {
 });
 
 describe('collectTerminations', () => {
+	it('releases nested fields before the next owner, including after an asynchronous hook', async () => {
+		const q = new TerminationQueue<string>();
+		const ran: string[] = [];
+		q.push('held', 2);
+		const since = q.mark;
+		q.push('parent', 2);
+		q.push('sibling', 2);
+		await collectTerminations(q, 2, since, new ErrObject(), (key) => {
+			ran.push(key);
+			if (key === 'parent')
+				return Promise.resolve().then(() => {
+					q.push('first', 2);
+					q.push('second', 2);
+					q.push('caller', 1);
+				});
+			if (key === 'first') q.push('grandchild', 2);
+			return undefined;
+		});
+		expect(ran).toEqual(['parent', 'first', 'grandchild', 'second', 'sibling']);
+		expect(q.take(0, 0)).toEqual(['held', 'caller']);
+	});
+
+	it('bounds a termination hook that continually queues more cleanup', () => {
+		const q = new TerminationQueue<number>();
+		const env = makeEnv({ limits: makeLimits({ maxIterations: 3 }) });
+		const ran: number[] = [];
+		q.push(0, 0);
+		expect(() =>
+			collectTerminations(
+				q,
+				0,
+				0,
+				new ErrObject(),
+				(n) => {
+					ran.push(n);
+					q.push(n + 1, 0);
+				},
+				undefined,
+				env,
+			),
+		).toThrow(expect.objectContaining({ reason: 'limit' }));
+		expect(ran).toEqual([0, 1, 2]);
+	});
+
+	it('processes a deep chain without growing the JavaScript stack', () => {
+		const q = new TerminationQueue<number>();
+		q.push(0, 0);
+		let last = 0;
+		expect(
+			collectTerminations(q, 0, 0, new ErrObject(), (n) => {
+				last = n;
+				if (n < 15_000) q.push(n + 1, 0);
+			}),
+		).toBeUndefined();
+		expect(last).toBe(15_000);
+	});
+
 	it('runs what a statement collects in order, waiting for each, and restores Err', async () => {
 		const q = new TerminationQueue<string>();
 		const err = new ErrObject();

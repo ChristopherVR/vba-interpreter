@@ -54,7 +54,6 @@ End Sub
     t.Tag = "local"
     Set t = Nothing
     owner.UseField
-    Set owner = Nothing
 End Sub
 Sub Fails()
     Dim unused As New Trace

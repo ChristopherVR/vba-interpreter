@@ -66,6 +66,7 @@ export function collectGarbage(run: RunContext, depth = 0, since = 0): MaybeProm
 		run.session.err,
 		(o) => o.terminate(run),
 		(e) => !isTrappable(e),
+		run.session,
 	);
 }
 

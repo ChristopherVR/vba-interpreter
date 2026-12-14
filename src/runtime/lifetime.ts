@@ -5,6 +5,7 @@
 // early. `TerminationQueue` holds the objects whose count reached zero until the statement that
 // dropped them ends, which is when VBA runs Terminate.
 import type { ErrObject } from './err-object';
+import { DEFAULT_ENV, WORK_REPORT_MIN, type VbaEnv } from './env';
 import { VbaAbort } from './errors';
 import type { Value } from './value';
 
@@ -75,13 +76,18 @@ export class TerminationQueue<T> {
 
 	/** Removes and returns what a statement at `depth`, in a frame begun at `since`, collects. */
 	take(depth: number, since: number): T[] {
+		// Sequence numbers increase. A nested release only needs the new suffix,
+		// even if many temporaries are still held by an outer call.
+		let start = this.items.length;
+		while (start > 0 && this.items[start - 1]!.seq >= since) start--;
 		const due: T[] = [];
-		const keep = this.items.filter((t) => {
-			const take = t.depth >= depth && t.seq >= since;
-			if (take) due.push(t.o);
-			return !take;
-		});
-		if (due.length > 0) this.items = keep;
+		let write = start;
+		for (let i = start; i < this.items.length; i++) {
+			const item = this.items[i]!;
+			if (item.depth >= depth) due.push(item.o);
+			else this.items[write++] = item;
+		}
+		this.items.length = write;
 		return due;
 	}
 }
@@ -100,33 +106,44 @@ export function collectTerminations<T>(
 	err: ErrObject,
 	terminate: (o: T) => unknown,
 	escapes: (e: unknown) => boolean = (e) => e instanceof VbaAbort,
+	env: VbaEnv = DEFAULT_ENV,
 ): undefined | Promise<void> {
-	const due = queue.take(depth, since);
-	if (due.length === 0) return undefined;
+	if (queue.size === 0) return undefined;
+	const due: T[] = [];
+	let scheduled = 0;
+	let processed = 0;
 	const swallow = (restore: () => void, e: unknown): void => {
 		if (escapes(e)) throw e;
 		restore();
 	};
-	const next = (i: number): undefined | Promise<void> => {
-		for (; i < due.length; i++) {
+	const next = (): undefined | Promise<void> => {
+		for (;;) {
+			// Excel releases a terminating object's fields before moving to the next
+			// owner. A stack avoids recursive calls for deeply nested objects.
+			if (queue.mark > since) {
+				const added = queue.take(depth, since);
+				since = queue.mark;
+				scheduled += added.length;
+				if (scheduled > env.limits.maxIterations)
+					throw new VbaAbort('limit', 'Object cleanup exceeded the runtime iteration limit');
+				for (let i = added.length - 1; i >= 0; i--) due.push(added[i] as T);
+			}
+			if (due.length === 0) return undefined;
+			if (++processed % WORK_REPORT_MIN === 0) env.meter?.poll?.();
 			const restore = err.save();
 			let r: unknown;
 			try {
-				r = terminate(due[i] as T);
+				r = terminate(due.pop() as T);
 			} catch (e) {
 				swallow(restore, e);
 				continue;
 			}
 			if (r instanceof Promise)
-				return r.then(
-					() => next(i + 1),
-					(e: unknown) => {
-						swallow(restore, e);
-						return next(i + 1);
-					},
-				);
+				return r.then(next, (e: unknown) => {
+					swallow(restore, e);
+					return next();
+				});
 		}
-		return undefined;
 	};
-	return next(0);
+	return next();
 }
