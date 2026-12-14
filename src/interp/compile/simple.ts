@@ -105,7 +105,7 @@ export const SIMPLE: Omit<
 	| 'Resume'
 > = {
 	Assignment: (c, s) => {
-		c.b.effect(assignment(c.x, s.target, s.assignment === 'Set' ? 'set' : 'let', s.value));
+		c.b.effect(assignment(c.x, s));
 	},
 	Call: (c, s) => {
 		c.b.effect(c.x.invoke(s, s.callee, s.args, 'call'));

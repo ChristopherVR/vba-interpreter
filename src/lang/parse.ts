@@ -49,10 +49,25 @@ export function parseModule(source: string, options: ParseOptions = {}): ParseRe
 	const { diagnostics } = unit;
 	const { limits } = unit.options;
 	const { header, end } = parseHeader(source, diagnostics, limits);
-	const lexed = unit.lex(end);
+	const basic = options.basic === true;
+	// Skip a leading BOM without changing any source coordinates.
+	const start =
+		basic && end.offset === 0 && source.startsWith('\ufeff')
+			? { offset: 1, line: 1, column: 2 }
+			: end;
+	const lexed = unit.lex(start);
 	const constants = constantTable(options.constants);
 	const pre = new Preprocessor(constants, diagnostics, limits).run(lexed.tokens, end);
-	const members = new Parser(pre.tokens, diagnostics, limits).module.parseMembers();
+	const directive = basic ? pre.directives[0] : undefined;
+	if (directive)
+		diagnostics.add(
+			'conditional-compilation',
+			'Conditional compilation is unavailable in plain Basic',
+			directive.span,
+		);
+	const members = directive
+		? []
+		: new Parser(pre.tokens, diagnostics, limits).module.parseMembers(basic);
 	const inactive = (span: Span) =>
 		pre.inactiveRanges.some((range) => spanContains(range, span.start.offset));
 	const module: ModuleNode = {

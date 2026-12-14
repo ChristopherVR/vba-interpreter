@@ -28,6 +28,8 @@ export interface SourceModuleInput {
 	readonly kind: ModuleKind;
 	/** The module's source text. */
 	readonly source: string;
+	/** Opt into plain Basic object assignments and the optional Option VBASupport 0 header. */
+	readonly basic?: boolean;
 }
 
 /** What `bindProgram` needs to know about the host and the parser. */
@@ -59,9 +61,10 @@ export function bindProgram(
 		const { module: ast, diagnostics } = parseModule(input.source, {
 			...options.parse,
 			moduleKind: input.kind,
+			basic: input.basic === true,
 			...(options.constants ? { constants: options.constants } : {}),
 		});
-		const m = new BoundModule(input.name, input.kind, ast);
+		const m = new BoundModule(input.name, input.kind, ast, input.basic === true);
 		for (const d of diagnostics) {
 			sink.addParsed(m.name, d);
 			if (d.severity === 'error') m.hasErrors = true;

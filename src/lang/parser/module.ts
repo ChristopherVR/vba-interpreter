@@ -16,13 +16,42 @@ const OUTSIDE = 'Invalid outside procedure';
 /** The module body ([MS-VBAL] 4.2): declarations, options, attributes and procedures. */
 export class ModuleParser extends ParserPart {
 	/** Parses the members of a module up to the end of the tokens. */
-	parseMembers(): ModuleMember[] {
+	parseMembers(basic = false): ModuleMember[] {
+		let inOptions = true;
+		let seenSupport = false;
 		const p = this.p;
 		const members: ModuleMember[] = [];
 		for (const loop = p.loop(); loop.continues();) {
 			p.skipSeparators();
 			if (p.token.kind === 'eof') break;
 			const start = p.token;
+			// A dialect marker can confirm the mode supplied by the host. It never
+			// switches modes and never becomes a declaration in the VBA tree.
+			if (basic && p.isWord('option') && p.isWord('vbasupport', 1)) {
+				p.advance();
+				p.advance();
+				const flag = p.token;
+				if (flag.kind === 'number' && flag.text === '0') p.advance();
+				else p.expected('0');
+				if (
+					!inOptions ||
+					seenSupport ||
+					!start.lineStart ||
+					flag.span.start.line !== start.span.start.line
+				)
+					p.error(
+						'invalid-header',
+						'Option VBASupport 0 must occur once in the option header',
+						start.span,
+					);
+				if (!p.atLineEnd()) {
+					p.expected('end of line');
+					p.skipStatement();
+				}
+				seenSupport = true;
+				continue;
+			}
+			if (!p.isWord('option')) inOptions = false;
 			try {
 				const member = this.#member();
 				if (member) members.push(member);

@@ -3,7 +3,13 @@
 // `MemberAccess`, `DictionaryAccess` and `CallOrIndex` node, an `Invocation` for every
 // `CallOrIndex` and call statement, and a `WithRef` for every `.member` inside a `With` block.
 // Executors switch on `kind` and never resolve names themselves.
-import type { Argument, Expression, Statement, WithStatement } from '../lang/index';
+import type {
+	Argument,
+	AssignmentStatement,
+	Expression,
+	Statement,
+	WithStatement,
+} from '../lang/index';
 import type { LibraryConstant, LibraryFunction, LibraryObject } from './library/index';
 import type { BoundModule } from './module';
 import type { BoundProcedure, PropertyGroup } from './procedure';
@@ -188,3 +194,29 @@ export type BoundNode = Expression;
 export type InvokedNode = Expression | Statement;
 /** The arguments of an invocation, as written. */
 export type ArgumentList = readonly Argument[];
+
+/**
+ * Plain Basic allows a bare assignment to bind an object reference. Only scalar
+ * storage has this rule. A dynamic name qualifies when it has an implicit
+ * local fallback. The two explicit VBA assignment forms are unchanged.
+ */
+export function basicAssignment(
+	module: BoundModule,
+	statement: AssignmentStatement,
+	binding: Binding | undefined,
+): 'object' | 'variant' | undefined {
+	if (!module.basic || statement.assignment !== 'Let' || statement.explicitLet) return;
+	if (statement.target.kind !== 'Name' && statement.target.kind !== 'MemberAccess') return;
+	let kind: StaticType['kind'] | undefined;
+	switch (binding?.kind) {
+		case 'dynamic':
+			kind = binding.fallback?.type.kind;
+			break;
+		case 'variable':
+		case 'param':
+		case 'implicit':
+		case 'result':
+			kind = binding.symbol.type.kind;
+	}
+	if (kind === 'object' || kind === 'variant') return kind;
+}

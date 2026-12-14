@@ -2,7 +2,12 @@
 // Let/Set of the project; to a member or default member of a run-time object; to a name resolved
 // at run time. Let follows the rules of the place it stores to (runtime/let-member.ts), Set
 // requires an object.
-import type { Expression, DictionaryAccess, MemberAccess } from '../../lang/index';
+import type {
+	AssignmentStatement,
+	Expression,
+	DictionaryAccess,
+	MemberAccess,
+} from '../../lang/index';
 import {
 	EMPTY,
 	VbaRuntimeError,
@@ -11,7 +16,13 @@ import {
 	type Ref,
 	type Value,
 } from '../../runtime/index';
-import { isVariant, type VariableSymbol, type ParamSymbol } from '../../semantic/index';
+import {
+	basicAssignment,
+	isVariant,
+	type Binding,
+	type VariableSymbol,
+	type ParamSymbol,
+} from '../../semantic/index';
 import type { MaybeValue } from '../async';
 import type { Frame } from '../frame';
 import { letRef, member, objectOf } from '../objects/members';
@@ -85,13 +96,34 @@ function variableStore(
 }
 
 /** Compiles `target = value` (kind `let`) or `Set target = value` (kind `set`). */
-export function assignment(
+export function assignment(x: Compiler, s: AssignmentStatement): Eval {
+	const b = x.ctx.binding(s.target);
+	const basic = basicAssignment(x.ctx.module, s, b);
+	if (basic === 'variant' && b?.kind === 'dynamic')
+		return dynamicStore(x, b, 'basic', x.value(s.value));
+	const kind = s.assignment === 'Set' || basic === 'object' ? 'set' : 'let';
+	// Direct Variant storage preserves an object reference without reading its
+	// default property. For scalar values this is the same store that Let uses.
+	return assignTo(x, s.target, basic === 'variant' ? 'set' : kind, rhs(x, s.value, kind));
+}
+
+function dynamicStore(
 	x: Compiler,
-	target: Expression,
-	kind: 'let' | 'set',
-	source: Expression,
+	b: Extract<Binding, { kind: 'dynamic' }>,
+	kind: 'let' | 'set' | 'basic',
+	value: Eval,
 ): Eval {
-	return assignTo(x, target, kind, rhs(x, source, kind));
+	const n = x.dynamics.of(b.name, b.document, b.fallback);
+	return (f) => {
+		const v = value(f);
+		// Decide after evaluation. A host Let would read an object's default
+		// property even when the name turns out to be an implicit local.
+		const put = (val: Value) => {
+			const access = kind === 'basic' ? (val.vt === 9 ? 'set' : 'let') : kind;
+			return x.dynamics.access(n, f, access, [], undefined, val);
+		};
+		return v instanceof Promise ? v.then(put) : put(v);
+	};
 }
 
 /** Compiles a store of an already prepared value (a For counter, a For Each element). */
@@ -107,15 +139,8 @@ export function assignTo(x: Compiler, target: Expression, kind: 'let' | 'set', v
 					return variableStore(x, b.symbol, kind, value);
 				case 'procedure':
 					return invocationValue(x, target, target, [], kind, value);
-				case 'dynamic': {
-					const n = x.dynamics.of(b.name, b.document, b.fallback);
-					return (f) => {
-						const v = value(f);
-						if (v instanceof Promise)
-							return v.then((val) => x.dynamics.access(n, f, kind, [], undefined, val));
-						return x.dynamics.access(n, f, kind, [], undefined, v);
-					};
-				}
+				case 'dynamic':
+					return dynamicStore(x, b, kind, value);
 				case 'unresolved':
 					return () => {
 						throw new VbaRuntimeError(b.number);

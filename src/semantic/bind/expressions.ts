@@ -1,7 +1,7 @@
 // Binds expressions: records a binding for every name-like node and a static type for every
 // expression ([MS-VBAL] 5.6). Calls and indexes are delegated to `calls.ts`.
-import type { Expression, MemberAccess } from '../../lang/index';
-import type { Binding } from '../bindings';
+import type { AssignmentStatement, Expression, MemberAccess } from '../../lang/index';
+import { basicAssignment, type Binding } from '../bindings';
 import { OBJECT, VARIANT, isVariant, scalarType, widerScalar, type StaticType } from '../types';
 import { bindInvocation } from './calls';
 import type { BindContext } from './context';
@@ -42,8 +42,19 @@ export class ExpressionBinder {
 	}
 
 	/** Binds an assignment target and marks the variable it writes. */
-	target(e: Expression, assignment: 'Let' | 'Set'): StaticType {
+	target(e: Expression, assignment: 'Let' | 'Set' | AssignmentStatement): StaticType {
 		const type = this.ctx.type(e, this.bind(e, 'target'));
+		if (typeof assignment !== 'string') {
+			const binding = this.ctx.table.bindings.get(e);
+			const basic = basicAssignment(this.ctx.module, assignment, binding);
+			if (basic) {
+				// A dynamic host property can still consume the value as a normal Let.
+				if (binding?.kind !== 'dynamic') this.ctx.table.objectUses.add(assignment.value);
+				this.markWrite(e, 'set');
+				if (basic === 'object') return type;
+			}
+			assignment = assignment.assignment;
+		}
 		this.markWrite(e, assignment === 'Set' ? 'set' : 'let');
 		return type;
 	}

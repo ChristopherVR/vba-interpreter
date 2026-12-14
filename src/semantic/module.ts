@@ -81,6 +81,8 @@ export class BoundModule {
 		readonly kind: ModuleKind,
 		/** The parsed module. */
 		readonly ast: ModuleNode,
+		/** Plain Basic was explicitly selected by the host for this module. */
+		readonly basic?: boolean,
 	) {}
 
 	/** The Sub that handles `<prefix>_<event>` (a document module's `Workbook_Open`). */

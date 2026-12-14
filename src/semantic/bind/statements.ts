@@ -44,7 +44,7 @@ const HANDLERS: Table = {
 	Label: () => undefined,
 	AttributeStatement: () => undefined,
 	InvalidStatement: () => undefined,
-	Assignment: (b, s) => b.assignment(s.target, s.value, s.assignment),
+	Assignment: (b, s) => b.assignment(s),
 	Call: (b, s) => {
 		bindInvocation(b.expr, s, s.callee, s.args, true);
 	},
@@ -197,13 +197,14 @@ export class StatementBinder {
 	}
 
 	/** `target = value` / `Set target = value`, including Property Let/Set targets. */
-	assignment(target: Expression, value: Expression, assignment: 'Let' | 'Set'): void {
+	assignment(statement: StatementOf<'Assignment'>): void {
+		const { target, value, assignment } = statement;
 		if (assignment === 'Set') this.expr.objectValue(value);
 		else this.expr.value(value);
 		const ctx = this.expr.ctx;
 		const args = target.kind === 'CallOrIndex' ? target.args : [];
 		const head = target.kind === 'CallOrIndex' ? target.target : target;
-		this.expr.target(target, assignment);
+		this.expr.target(target, statement);
 		const b = ctx.table.bindings.get(head);
 		if (b?.kind === 'procedure' && (head.kind === 'Name' || head.kind === 'MemberAccess')) {
 			const site = propertySite(this.expr, b.group, assignment, args, target);

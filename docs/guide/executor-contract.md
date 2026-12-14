@@ -17,7 +17,7 @@ UI or trust logic.
 
 | Type                   | Role                                                                                    |
 | ---------------------- | --------------------------------------------------------------------------------------- |
-| `VbaSourceModule`      | One module as source text: `name`, `kind`, `source`.                                    |
+| `VbaSourceModule`      | One module with `name`, `kind`, `source` and optional `basic`.                          |
 | `VbaProgramOptions`    | Modules, host objects, session, limits, `#Const` values and the cancel sources.         |
 | `VbaSessionOptions`    | UI, debug sink, locale, clock, environment variables, project name, platform.           |
 | `VbaExecLimits`        | The runtime's allocation limits plus `maxSteps` and `maxMillis`; `DEFAULT_EXEC_LIMITS`. |
@@ -27,6 +27,31 @@ UI or trust logic.
 | `VbaRunError`          | `number`, `description`, `source`, where it was raised, and the `stack`.                |
 | `VbaCallbackError`     | What a host gets when its call into a program object fails outside a run.               |
 | `VbaProgramDiagnostic` | A parse or compile diagnostic with its module.                                          |
+
+## Plain Basic modules
+
+Set `basic: true` on an individual source module to enable the interpreter's plain Basic
+assignment rules. Other modules keep VBA semantics. The same flag is available on
+`parseModule` options and `bindProgram` source inputs.
+
+::: code-group
+<<< @/examples/plain-basic.ts [plain-basic.ts]
+<<< @/examples/plain-basic.output.txt [output]
+:::
+
+In this example the host supplies `ThisComponent` through `globals`. A bare assignment to an
+Object variable, parameter or function result binds an object reference. For a Variant,
+including an implicit local, the interpreter keeps an object reference when the expression
+evaluates to an object and stores scalar values normally. Explicit `Let` and `Set`, array
+elements, qualified host properties and typed scalar coercion keep their VBA behavior.
+The semantic layer exposes `basicAssignment` for executors that implement this option.
+
+An optional [`Option VBASupport 0` header](https://help.libreoffice.org/latest/en-US/text/sbasic/shared/03103350.html)
+confirms the host's selection. It must appear at most once before declarations. The source
+cannot switch dialects. Plain Basic modules reject conditional compilation and
+`Option VBASupport 1`. The [optional Set syntax](https://help.libreoffice.org/latest/en-US/text/sbasic/shared/03103700.html)
+adds no services, object models or host permissions. Other language and library behavior
+continues to follow the interpreter's VBA subset.
 
 ## What an executor must do
 
