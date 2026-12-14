@@ -20,7 +20,7 @@ import { PropertyGroup, type BoundModule, type BoundProcedure } from '../../sema
 import { andThen, type MaybePromise, type MaybeValue } from '../async';
 import type { RunContext } from '../run-context';
 import type { Services } from '../services';
-import { letPlaceOfRef, TempCell } from '../storage';
+import { AutoNewCell, letPlaceOfRef, TempCell } from '../storage';
 import { counted, type Counted } from './lifetime';
 
 export type Access = 'get' | 'let' | 'set' | 'call';
@@ -199,7 +199,7 @@ export class ClassInstance implements VbaObject, Counted {
 		const p = this.module.groups.get('class_terminate')?.method;
 		const done = (): undefined => {
 			for (const ref of this.vars) {
-				const v = ref.get();
+				const v = ref instanceof AutoNewCell ? ref.peek() : ref.get();
 				if (v.vt === 9 && v.v !== null) ref.set({ vt: 9, v: null });
 			}
 			return undefined;

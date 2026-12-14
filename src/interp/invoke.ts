@@ -13,7 +13,7 @@ import type { ClassInstance } from './objects/class-instance';
 import { release, retain } from './objects/lifetime';
 import type { RunContext } from './run-context';
 import type { Services } from './services';
-import { ArrayCell, ElementRef, TempCell, VariantCell } from './storage';
+import { ArrayCell, AutoNewCell, ElementRef, TempCell, VariantCell } from './storage';
 
 /** The cells of one activation, and what its caller lent it until it returns. */
 interface Activation {
@@ -66,7 +66,8 @@ export class ProcedureInvoker {
 			// Locals go in reverse order of declaration, as in Office.
 			for (let i = a.owned.length - 1; i >= 0; i--) {
 				const cell = a.owned[i] as Ref;
-				const v = cell instanceof ArrayCell ? cell.value : cell.get();
+				// Cleanup is not a VBA read. Never instantiate an unused or cleared As New.
+				const v = cell instanceof AutoNewCell ? cell.peek() : cell.get();
 				if (v.vt === 9) release(v);
 				else if (v.vt === 8192 && cell instanceof ArrayCell) v.v.releaseAll();
 			}

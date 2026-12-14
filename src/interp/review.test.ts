@@ -22,6 +22,60 @@ async function printed(modules: VbaSourceModule[], entry = 'Main') {
 const TRACER = mod('C1', 'class', 'Private Sub Class_Terminate()\n  G = -1\nEnd Sub\n');
 
 describe('review behaviours', () => {
+	it('does not construct unused or cleared As New locals or fields during cleanup', async () => {
+		const { lines, result } = await printed([
+			mod(
+				'Trace',
+				'class',
+				`Public Tag As String
+Private Sub Class_Initialize()
+    Debug.Print "new"
+End Sub
+Private Sub Class_Terminate()
+    Debug.Print "release " & Tag
+End Sub
+`,
+			),
+			mod(
+				'Container',
+				'class',
+				`Private unused As New Trace
+Private active As New Trace
+Public Sub UseField()
+    active.Tag = "field"
+End Sub
+`,
+			),
+			mod(
+				'Module1',
+				'standard',
+				`Sub Run()
+    Dim unused As New Trace, t As New Trace, owner As New Container
+    t.Tag = "local"
+    Set t = Nothing
+    owner.UseField
+    Set owner = Nothing
+End Sub
+Sub Fails()
+    Dim unused As New Trace
+    Err.Raise 5
+End Sub
+Sub Main()
+    Run
+    Debug.Print "returned"
+    On Error GoTo caught
+    Fails
+    Exit Sub
+caught:
+    Debug.Print Err.Number
+End Sub
+`,
+			),
+		]);
+		expect(result).toMatchObject({ status: 'completed' });
+		expect(lines).toEqual(['new', 'release local', 'new', 'release field', 'returned', ' 5 ']);
+	});
+
 	it('keeps a New object passed as an argument until the caller statement ends', async () => {
 		const { lines } = await printed([
 			TRACER,
