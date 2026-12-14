@@ -31,6 +31,7 @@ export class ObjectFactory {
 
 	createObject(type: StaticType, run: RunContext): MaybeValue {
 		if (type.kind !== 'object') throw new VbaRuntimeError(429);
+		if (type.dataStruct) return this.services.host.dataStructs.create(type.dataStruct, run);
 		const cls = type.classModule ? this.program.module(type.classModule) : undefined;
 		if (cls && cls.kind === 'class') return this.instantiate(cls, run);
 		if ((type.className ?? '').toLowerCase().replace(/^vba\./, '') === 'collection')

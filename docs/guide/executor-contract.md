@@ -42,9 +42,11 @@ assignment rules. Other modules keep VBA semantics. The same flag is available o
 In this example the host supplies `ThisComponent` through `globals`. A bare assignment to an
 Object variable, parameter or function result binds an object reference. For a Variant,
 including an implicit local, the interpreter keeps an object reference when the expression
-evaluates to an object and stores scalar values normally. Explicit `Let` and `Set`, array
-elements, qualified host properties and typed scalar coercion keep their VBA behavior.
-The semantic layer exposes `basicAssignment` for executors that implement this option.
+evaluates to an object and stores scalar values normally. These rules also apply to typed
+record fields and array elements, including arrays held in a Variant. Explicit `Let` and
+`Set`, qualified host properties and typed scalar coercion keep their VBA behavior.
+Executors can pass the target's binding and invocation to `basicAssignment` in the semantic
+layer. Dynamic indexes still need the array's actual element type.
 
 An optional [`Option VBASupport 0` header](https://help.libreoffice.org/latest/en-US/text/sbasic/shared/03103350.html)
 confirms the host's selection. It must appear at most once before declarations. The source
@@ -52,6 +54,32 @@ cannot switch dialects. Plain Basic modules reject conditional compilation and
 `Option VBASupport 1`. The [optional Set syntax](https://help.libreoffice.org/latest/en-US/text/sbasic/shared/03103700.html)
 adds no services, object models or host permissions. Other language and library behavior
 continues to follow the interpreter's VBA subset.
+
+### Compatible declarations and external data structures
+
+In a plain Basic module, [`Option Compatible`](https://help.libreoffice.org/latest/en-US/text/sbasic/shared/compatible.html)
+in the header allows `Dim` to omit `New` for a project class, a Collection or a registered
+data structure. Each variable and array element gets its own instance on first use.
+A generic `Object` still starts as `Nothing`. Named arguments, default parameter values
+and Latin-1 letters in identifiers already work in the common syntax. The interpreter
+does not preload libraries or alter the host's available services.
+
+The interpreter accepts `dataStructs` as a map of names to synchronous factories. Each
+factory must return a fresh `VbaObject`. The host defines the fields and their types.
+Names are matched in full, ignoring case. A qualified name cannot fall back to an unrelated
+project class. Only plain Basic `New` and auto-instantiated declarations use this registry.
+`CreateObject` and ordinary VBA modules cannot construct these types through it.
+
+::: code-group
+<<< @/examples/basic-records.ts [basic-records.ts]
+<<< @/examples/basic-records.output.txt [output]
+:::
+
+Register up to 256 type names of at most 255 characters each. The optional
+`maxDataStructs` setting limits constructions in one run, including nested calls.
+The default is 4096. Exceeding it raises error 7. A missing factory or a factory
+that reuses an object raises error 429. A host that binds modules separately can
+pass the registered names to `bindProgram` as `dataStructs`.
 
 ## What an executor must do
 

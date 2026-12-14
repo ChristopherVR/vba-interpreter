@@ -51,6 +51,7 @@ export function declareLocal(
 	const p = ctx.procedure;
 	if (!p || !ctx.procedureScope) return null;
 	const staticStore = isStatic || p.declaration.isStatic;
+	const type = ctx.types.declared(name, asClause, bounds, ctx.module);
 	const symbol: VariableSymbol = {
 		kind: 'variable',
 		id: ctx.ids.take(),
@@ -58,9 +59,9 @@ export function declareLocal(
 		scope: staticStore ? 'static' : 'local',
 		module: ctx.module.name,
 		isPublic: false,
-		type: ctx.types.declared(name, asClause, bounds, ctx.module),
+		type,
 		bounds,
-		isNew: asClause?.isNew ?? false,
+		isNew: ctx.types.autoNew(asClause, type, ctx.module),
 		withEvents: false,
 		implicit: false,
 		slot: staticStore ? p.statics.length : p.params.length + 1 + p.locals.length,

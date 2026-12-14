@@ -170,14 +170,15 @@ function indexCall(
 	return indexed(x, base, args, access, value, rhsFirst);
 }
 
-function dynamicCall(
+export function dynamicCall(
 	x: Compiler,
 	target: Expression,
 	args: readonly Argument[],
 	access: Access,
 	value: Eval | undefined,
+	basic = false,
 ): Eval {
-	return indexed(x, x.value(target), args, access, value);
+	return indexed(x, x.value(target), args, access, value, false, basic);
 }
 
 /** Indexes a value at run time: an array element, or the default member with the arguments. */
@@ -188,6 +189,7 @@ function indexed(
 	access: Access,
 	value: Eval | undefined,
 	rhsFirst = false,
+	basic = false,
 ): Eval {
 	const parts = indexParts(x, args);
 	if (rhsFirst && value)
@@ -212,9 +214,17 @@ function indexed(
 				const refs = av.vt === 9 ? vals.map((v) => new TempCell(v)) : [];
 				if (!value) return indexValue(av, vals, refs, f, access === 'call' ? 'get' : access);
 				const rhs = value(f);
-				return rhs instanceof Promise
-					? rhs.then((r) => indexValue(av, vals, refs, f, access, r))
-					: indexValue(av, vals, refs, f, access, rhs);
+				const put = (r: Value) => {
+					// A Variant can hold either an array or an object with a default
+					// property. Only array storage gets implicit object assignment.
+					if (basic && av.vt === 8192) {
+						if (av.v.elemVt === 9 && r.vt !== 9) throw new VbaRuntimeError(424);
+						if (av.v.elemVt === 9 || av.v.elemVt === 12)
+							return indexValue(av, vals, refs, f, 'set', r);
+					}
+					return indexValue(av, vals, refs, f, access, r);
+				};
+				return rhs instanceof Promise ? rhs.then(put) : put(rhs);
 			};
 			return list instanceof Promise ? list.then(withArgs) : withArgs(list);
 		};

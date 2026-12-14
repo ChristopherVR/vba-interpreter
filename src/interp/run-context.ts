@@ -28,6 +28,8 @@ export class RunContext {
 	suspended = false;
 	/** Count continuations across all active and nested host interactions. */
 	hostContinuations = 0;
+	/** Count host-provided data structures across nested procedures and callbacks. */
+	dataStructs = 0;
 
 	/** Awaits `p` with the run marked suspended. */
 	async park<T>(p: Promise<T>): Promise<T> {

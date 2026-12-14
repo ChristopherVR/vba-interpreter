@@ -38,6 +38,8 @@ export interface BindOptions {
 	readonly constants?: ParseOptions['constants'];
 	/** Names of the host's global objects (`Application`, `ThisWorkbook`). */
 	readonly globals?: Iterable<string>;
+	/** Type names available for New in explicitly selected plain Basic modules. */
+	readonly dataStructs?: Iterable<string>;
 	/** True when the host gives a global object whose members resolve unqualified. */
 	readonly globalObject?: boolean;
 	/** Names of document modules that have a host object. */
@@ -54,7 +56,7 @@ export function bindProgram(
 	const sink = new DiagnosticSink();
 	const ids = new IdSource();
 	const index = new TypeIndex();
-	const types = new TypeResolver(index);
+	const types = new TypeResolver(index, options.dataStructs);
 	const table = new BindingTable();
 	const declarer = new ModuleDeclarer(ids, index, types, sink);
 	const modules = inputs.map((input) => {

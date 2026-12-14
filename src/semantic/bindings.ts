@@ -196,19 +196,28 @@ export type InvokedNode = Expression | Statement;
 export type ArgumentList = readonly Argument[];
 
 /**
- * Plain Basic allows a bare assignment to bind an object reference. Only scalar
- * storage has this rule. A dynamic name qualifies when it has an implicit
+ * Plain Basic allows a bare assignment to bind an object reference in a scalar,
+ * an array element or a record field. A dynamic name qualifies when it has an implicit
  * local fallback. The two explicit VBA assignment forms are unchanged.
  */
 export function basicAssignment(
 	module: BoundModule,
 	statement: AssignmentStatement,
 	binding: Binding | undefined,
+	invocation?: Invocation,
 ): 'object' | 'variant' | undefined {
 	if (!module.basic || statement.assignment !== 'Let' || statement.explicitLet) return;
+	if (statement.target.kind === 'CallOrIndex') {
+		if (invocation?.kind !== 'index') return;
+		const element = invocation.elementType.kind;
+		return element === 'object' || element === 'variant' ? element : undefined;
+	}
 	if (statement.target.kind !== 'Name' && statement.target.kind !== 'MemberAccess') return;
 	let kind: StaticType['kind'] | undefined;
 	switch (binding?.kind) {
+		case 'udtField':
+			kind = binding.field.type.kind;
+			break;
 		case 'dynamic':
 			kind = binding.fallback?.type.kind;
 			break;

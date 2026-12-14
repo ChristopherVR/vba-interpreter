@@ -74,7 +74,37 @@ const BUILTIN_SCALARS = new Set<string>([
 ]);
 
 export class TypeResolver {
-	constructor(private readonly index: TypeIndex) {}
+	private readonly registered = new Map<string, string>();
+
+	constructor(
+		private readonly index: TypeIndex,
+		names: Iterable<string> = [],
+	) {
+		for (const name of names) {
+			if (this.registered.size >= 256 || name.length > 255)
+				throw new RangeError(
+					'Too many data structure types or a type name exceeding 255 characters',
+				);
+			if (!/^[\p{L}][\p{L}\p{N}_]*(?:\.[\p{L}][\p{L}\p{N}_]*)*$/u.test(name))
+				throw new TypeError('Expected a data structure type name');
+			const key = name.toLowerCase();
+			if (this.registered.has(key)) throw new TypeError('Duplicate data structure type name');
+			this.registered.set(key, name);
+		}
+	}
+
+	/** Option Compatible makes New optional only for constructible, named types. */
+	autoNew(clause: AsClause | null, type: StaticType, module: BoundModule): boolean {
+		if (clause?.isNew) return true;
+		if (!clause || !module.ast.basicCompatible) return false;
+		const element = type.kind === 'array' ? type.element : type;
+		return (
+			element.kind === 'object' &&
+			(element.dataStruct !== undefined ||
+				element.classModule !== null ||
+				element.className?.toLowerCase() === 'collection')
+		);
+	}
 
 	/** The type a `TypeRef` names, seen from module `from`; undefined for an unknown UDT name. */
 	named(type: TypeRef, from: BoundModule, fixedLength: AsClause['fixedLength'] = null): StaticType {
@@ -85,6 +115,22 @@ export class TypeResolver {
 		}
 		const last = type.parts.at(-1)?.name ?? type.name;
 		const qualifier = type.parts.length > 1 ? type.parts[0]?.name.toLowerCase() : undefined;
+		// Only the exact qualified name selects a host factory. A miss must not
+		// silently construct a project class or Collection with the same last part.
+		if (from.basic) {
+			const dataStruct = this.registered.get(type.name.toLowerCase());
+			if (dataStruct && type.parts.every((p) => !p.name.includes('.') && p.suffix === null))
+				return { kind: 'object', className: last, classModule: null, dataStruct };
+			if (
+				qualifier !== undefined &&
+				!(
+					qualifier === 'vba' &&
+					type.parts.length === 2 &&
+					(BUILTIN_SCALARS.has(last) || last.toLowerCase() === 'collection')
+				)
+			)
+				return { kind: 'object', className: type.name, classModule: null };
+		}
 		if (qualifier === undefined || qualifier !== 'vba') {
 			const udt = this.index.udt(last, from);
 			if (udt) return { kind: 'udt', udt };

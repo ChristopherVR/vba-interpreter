@@ -48,7 +48,7 @@ export interface ParseOptions extends LexicalOptions {
 	readonly constants?: Readonly<Record<string, ConditionalValue | boolean>>;
 	/** The module kind when the caller knows it (from the project's `dir` stream); else inferred. */
 	readonly moduleKind?: ModuleKind;
-	/** Accept an optional Option VBASupport 0 header and disallow conditional compilation. */
+	/** Accept Option VBASupport 0 and Option Compatible headers and disallow conditional compilation. */
 	readonly basic?: boolean;
 }
 

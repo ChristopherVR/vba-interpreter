@@ -13,9 +13,10 @@ import { DEFAULT_EXEC_LIMITS } from '../exec/contract';
 import { normalizeDocumentObjects } from '../exec/host-scope';
 import { compileFailure, notRun } from '../exec/outcome';
 import { listProcedures } from '../lang/index';
-import { createSession, type Ref, type Value } from '../runtime/index';
+import { createSession, type Ref, type Value, type VbaObject } from '../runtime/index';
 import { bindProgram, type BoundProcedure, type BoundProgram } from '../semantic/index';
 import { CompileGate } from '../exec/compile-gate';
+import { DataStructs } from './objects/data-structs';
 import { InterpreterCore } from './core';
 import type { RunContext } from './run-context';
 import type { RunScheduler } from './scheduler';
@@ -25,6 +26,11 @@ import { TempCell } from './storage';
 const DEFAULT_YIELD_MILLIS = 100;
 
 export interface InterpreterOptions extends VbaProgramOptions {
+	/** Exact external type names available to plain Basic New. Each synchronous factory
+	 * supplies a fresh data object. No host service or class discovery is performed. */
+	readonly dataStructs?: Readonly<Record<string, () => VbaObject>>;
+	/** Maximum data structure constructions per run. Defaults to 4096. */
+	readonly maxDataStructs?: number;
 	/** Consume pending document events after an async statement completes, before
 	 * the next statement. The events share the caller's time and depth limits. */
 	readonly takeHostEvents?: () => readonly HostEvent[];
@@ -39,7 +45,9 @@ class Interpreter implements VbaProgram {
 
 	constructor(options: InterpreterOptions) {
 		const limits: VbaExecLimits = { ...DEFAULT_EXEC_LIMITS, ...options.limits };
+		const dataStructs = new DataStructs(options.dataStructs, options.maxDataStructs);
 		this.bound = bindProgram(options.modules, {
+			dataStructs: dataStructs.names(),
 			...(options.constants ? { constants: options.constants } : {}),
 			globals: Object.keys(options.globals ?? {}),
 			globalObject: options.globalObject !== undefined,
@@ -68,6 +76,7 @@ class Interpreter implements VbaProgram {
 			this.bound,
 			session,
 			{
+				dataStructs,
 				globals: normalizeDocumentObjects(options.globals),
 				...(options.takeHostEvents ? { takeHostEvents: options.takeHostEvents } : {}),
 				globalObject: options.globalObject,

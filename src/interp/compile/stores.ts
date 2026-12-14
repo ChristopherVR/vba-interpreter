@@ -27,7 +27,7 @@ import type { MaybeValue } from '../async';
 import type { Frame } from '../frame';
 import { letRef, member, objectOf } from '../objects/members';
 import { TempCell } from '../storage';
-import { invocationValue } from './calls';
+import { dynamicCall, invocationValue } from './calls';
 import type { Compiler, Eval, RefEval } from './types';
 import { variableRef } from './variables';
 
@@ -98,7 +98,28 @@ function variableStore(
 /** Compiles `target = value` (kind `let`) or `Set target = value` (kind `set`). */
 export function assignment(x: Compiler, s: AssignmentStatement): Eval {
 	const b = x.ctx.binding(s.target);
-	const basic = basicAssignment(x.ctx.module, s, b);
+	const invocation = x.ctx.invocation(s.target);
+	const basic = basicAssignment(x.ctx.module, s, b, invocation);
+	if (
+		x.ctx.module.basic &&
+		!s.explicitLet &&
+		s.assignment === 'Let' &&
+		s.target.kind === 'CallOrIndex'
+	) {
+		const { target, args } = s.target;
+		if (invocation?.kind === 'dynamic')
+			return dynamicCall(x, target, args, 'let', x.value(s.value), true);
+		// With a host global scope the binder keeps possible member calls late-bound.
+		// After the name has resolved to a local, it can hold an array like any Variant.
+		const head = x.ctx.binding(target);
+		if (invocation?.kind === 'member' && head?.kind === 'dynamic' && head.fallback) {
+			const n = x.dynamics.of(head.name, head.document, head.fallback);
+			const value = x.value(s.value);
+			const local = dynamicCall(x, target, args, 'let', value, true);
+			const host = assignTo(x, s.target, 'let', value);
+			return (f) => (n.isLocal(f.run) ? local(f) : host(f));
+		}
+	}
 	if (basic === 'variant' && b?.kind === 'dynamic')
 		return dynamicStore(x, b, 'basic', x.value(s.value));
 	const kind = s.assignment === 'Set' || basic === 'object' ? 'set' : 'let';

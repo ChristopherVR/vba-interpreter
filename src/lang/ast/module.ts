@@ -74,6 +74,8 @@ export interface ModuleNode {
 	 * The kind given in the parse options, else the kind inferred from the header and attributes.
 	 */
 	readonly moduleKind: ModuleKind;
+	/** Option Compatible was supplied in an explicitly selected plain Basic module. */
+	readonly basicCompatible?: true;
 	/** The `VB_Name` attribute, when present. */
 	readonly name: string | null;
 	/** The header of an exported `.cls` or `.frm` file, or null. */

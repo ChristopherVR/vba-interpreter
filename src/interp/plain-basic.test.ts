@@ -199,12 +199,12 @@ End Function`),
 		expect(defaults()).toBe(2);
 	});
 
-	it('does not reinterpret defaults of an array element or an ordinary VBA Variant', async () => {
+	it('preserves explicit Let on array elements and ordinary VBA Variant behavior', async () => {
 		const source = 'Function Main() As Variant\n Main = ThisComponent\nEnd Function';
 		const { p, doc } = fixture([
 			plain(
 				source +
-					'\nFunction ViaArray()\n Dim v(0) As Variant\n v(0) = ThisComponent\n ViaArray = v(0)\nEnd Function',
+					'\nFunction ViaArray()\n Dim v(0) As Variant\n Let v(0) = ThisComponent\n ViaArray = v(0)\nEnd Function',
 			),
 			{ name: 'VBAOnly', kind: 'standard', source },
 		]);

@@ -46,10 +46,14 @@ export class ExpressionBinder {
 		const type = this.ctx.type(e, this.bind(e, 'target'));
 		if (typeof assignment !== 'string') {
 			const binding = this.ctx.table.bindings.get(e);
-			const basic = basicAssignment(this.ctx.module, assignment, binding);
+			const basic = basicAssignment(
+				this.ctx.module,
+				assignment,
+				binding,
+				this.ctx.table.invocations.get(e),
+			);
 			if (basic) {
-				// A dynamic host property can still consume the value as a normal Let.
-				if (binding?.kind !== 'dynamic') this.ctx.table.objectUses.add(assignment.value);
+				this.ctx.table.objectUses.add(assignment.value);
 				this.markWrite(e, 'set');
 				if (basic === 'object') return type;
 			}

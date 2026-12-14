@@ -47,6 +47,8 @@ export interface ObjectType {
 	readonly className: string | null;
 	/** The class module of the project it names, when it names one. */
 	readonly classModule: string | null;
+	/** Exact host-registered type name for a plain Basic data structure. */
+	readonly dataStruct?: string;
 }
 
 /** A user-defined type (`Type ... End Type`). */

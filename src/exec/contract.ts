@@ -25,7 +25,7 @@ export interface VbaSourceModule {
 	readonly kind: ModuleKind;
 	/** The module's source text, with or without its `Attribute` lines. */
 	readonly source: string;
-	/** Opt into plain Basic object assignments and the optional Option VBASupport 0 header. */
+	/** Opt into plain Basic object assignments, Option VBASupport 0 and Option Compatible. */
 	readonly basic?: boolean;
 }
 

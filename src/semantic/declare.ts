@@ -145,6 +145,7 @@ export class ModuleDeclarer {
 					break;
 				case 'VariableDeclaration':
 					for (const d of member.declarators) {
+						const type = this.types.declared(d.name, d.asClause, d.dimensions?.bounds ?? null, m);
 						const symbol: VariableSymbol = {
 							kind: 'variable',
 							id: this.ids.take(),
@@ -152,9 +153,9 @@ export class ModuleDeclarer {
 							scope: m.perInstance ? 'instance' : 'module',
 							module: m.name,
 							isPublic: member.keyword === 'Public' || member.keyword === 'Global',
-							type: this.types.declared(d.name, d.asClause, d.dimensions?.bounds ?? null, m),
+							type,
 							bounds: d.dimensions?.bounds ?? null,
-							isNew: d.asClause?.isNew ?? false,
+							isNew: this.types.autoNew(d.asClause, type, m),
 							withEvents: d.withEvents,
 							implicit: false,
 							slot: m.variables.length,

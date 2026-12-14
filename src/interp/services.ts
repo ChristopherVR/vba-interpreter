@@ -13,6 +13,7 @@ import type {
 import type { MaybePromise, MaybeValue } from './async';
 import type { CompiledProcedure } from './compile/types';
 import type { LibraryDispatch } from './library';
+import type { DataStructs } from './objects/data-structs';
 import type { ClassInstance } from './objects/class-instance';
 import type { ModuleState } from './module-state';
 import type { RunContext, Terminable } from './run-context';
@@ -29,6 +30,7 @@ export interface HostEvent {
 }
 
 export interface HostScope {
+	readonly dataStructs: DataStructs;
 	readonly takeHostEvents?: () => readonly HostEvent[];
 	/** `options.globals`, by lower-case name. */
 	readonly globals: ReadonlyMap<string, VbaObject>;

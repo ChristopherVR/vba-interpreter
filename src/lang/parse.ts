@@ -65,14 +65,14 @@ export function parseModule(source: string, options: ParseOptions = {}): ParseRe
 			'Conditional compilation is unavailable in plain Basic',
 			directive.span,
 		);
-	const members = directive
-		? []
-		: new Parser(pre.tokens, diagnostics, limits).module.parseMembers(basic);
+	const parser = new Parser(pre.tokens, diagnostics, limits).module;
+	const members = directive ? [] : parser.parseMembers(basic);
 	const inactive = (span: Span) =>
 		pre.inactiveRanges.some((range) => spanContains(range, span.start.offset));
 	const module: ModuleNode = {
 		kind: 'Module',
 		span: { start: SOURCE_START, end: lexed.tokens.at(-1)?.span.end ?? end },
+		...(parser.compatible ? { basicCompatible: true } : {}),
 		moduleKind: options.moduleKind ?? inferModuleKind({ header, members }),
 		name: attributeText(members, 'vb_name'),
 		header,
