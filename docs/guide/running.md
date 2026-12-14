@@ -119,6 +119,15 @@ or `maxArrayElements`, whichever is smaller. An unhandled error in the handler
 ends the run. Clear pending events on failure or cancellation. For an event
 that needs to return an updated argument, use the top-level API below.
 
+For a modal interaction, supply an optional `next` callback on a notification.
+It runs after the handler returns, including when no handler exists. Resolve its
+Promise with another notification on the same document, or `undefined` to let
+the interrupted statement finish. A trusted host can set `prefix` to a control
+name so a Click event invokes `SaveButton_Click`. The interpreter charges a step
+per wait, enforces the original deadline and permits at most 4,096 such waits
+per run. Hosts supporting older versions can check the interpreter's
+`supportsHostEventContinuation` flag before offering modal controls.
+
 `fireEvent(objectName, event, args)` runs a document module's event handler: for the module
 `ThisWorkbook` whose host object's `typeName()` is `Workbook`, `fireEvent('ThisWorkbook', 'Open',
 [])` runs `Workbook_Open`. `args` are references (`Ref`), so a handler can answer through them,

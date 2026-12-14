@@ -31,6 +31,7 @@ export interface InterpreterOptions extends VbaProgramOptions {
 }
 
 class Interpreter implements VbaProgram {
+	readonly supportsHostEventContinuation = true;
 	readonly diagnostics: readonly VbaProgramDiagnostic[];
 	private readonly bound: BoundProgram;
 	private readonly core: InterpreterCore;
@@ -156,6 +157,8 @@ class Interpreter implements VbaProgram {
 }
 
 /** The tree-walking interpreter: binds `options.modules` and returns the runnable program. */
-export function createInterpreter(options: InterpreterOptions): VbaProgram {
+export function createInterpreter(
+	options: InterpreterOptions,
+): VbaProgram & { readonly supportsHostEventContinuation: true } {
 	return new Interpreter(options);
 }

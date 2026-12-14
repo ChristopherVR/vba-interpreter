@@ -69,3 +69,86 @@ it('rejects oversized batches before dispatch', async () => {
 	expect(await program.run('Main')).toMatchObject({ ok: true });
 	expect(printed).toEqual(['after']);
 });
+
+function dialog(next: NonNullable<HostEvent['next']>, maxSteps = 10000, signal?: AbortSignal) {
+	const events: HostEvent[] = [];
+	const printed: string[] = [];
+	const host = hostClass<null>({
+		name: 'Panel',
+		members: {
+			Show: {
+				call: async () => {
+					events.push({ module: 'Prompt', event: 'Activate', args: [], next });
+					return EMPTY;
+				},
+			},
+		},
+	})(null);
+	const program = createInterpreter({
+		modules: [
+			{
+				name: 'Main',
+				kind: 'standard',
+				source: 'Sub Ask()\r\nDialog.Show\r\nDebug.Print "resumed"\r\nEnd Sub',
+			},
+			{
+				name: 'Prompt',
+				kind: 'document',
+				source: 'Private Sub SaveButton_Click()\r\nDebug.Print "saved"\r\nEnd Sub',
+			},
+		],
+		globals: { Dialog: host },
+		documentObjects: { Prompt: host },
+		takeHostEvents: () => events.splice(0),
+		session: { debug: { print: (line) => printed.push(line.trim()) } },
+		limits: { maxSteps },
+		...(signal ? { signal } : {}),
+	});
+	return { program, printed };
+}
+
+it('continues an unhandled modal event with a control event and waits until dismissal', async () => {
+	const { program, printed } = dialog(async () => ({
+		module: 'Prompt',
+		prefix: 'SaveButton',
+		event: 'Click',
+		args: [],
+		next: async () => {
+			printed.push('dismissed');
+			return undefined;
+		},
+	}));
+	expect(program.supportsHostEventContinuation).toBe(true);
+	expect(await program.run('Ask')).toMatchObject({ ok: true });
+	expect(printed).toEqual(['saved', 'dismissed', 'resumed']);
+});
+
+it.each([8, 10000])('bounds repeated events without handlers at %i steps', async (maxSteps) => {
+	let calls = 0;
+	const next = async (): Promise<HostEvent> => {
+		calls++;
+		return { module: 'Prompt', event: 'Idle', args: [], next };
+	};
+	const { program } = dialog(next, maxSteps);
+	expect(await program.run('Ask')).toMatchObject({ status: 'limit' });
+	expect(calls).toBeLessThanOrEqual(Math.min(maxSteps, 4096));
+});
+
+it('rejects a continuation that switches the bound module', async () => {
+	const { program } = dialog(async () => ({ module: 'Main', event: 'Click', args: [] }));
+	expect(await program.run('Ask')).toMatchObject({ ok: false, error: { number: 5 } });
+});
+
+it('cancels a pending interaction without resuming the caller', async () => {
+	const controller = new AbortController();
+	const { program, printed } = dialog(
+		() =>
+			new Promise(() => {
+				queueMicrotask(() => controller.abort());
+			}),
+		100,
+		controller.signal,
+	);
+	expect(await program.run('Ask')).toMatchObject({ status: 'cancel' });
+	expect(printed).toEqual([]);
+});

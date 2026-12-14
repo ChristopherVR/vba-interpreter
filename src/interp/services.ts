@@ -22,6 +22,10 @@ export interface HostEvent {
 	readonly module: string;
 	readonly event: string;
 	readonly args: readonly Value[];
+	/** A named event source on the bound document, for example a form control. */
+	readonly prefix?: string;
+	/** Wait for another notification before the original statement returns. */
+	readonly next?: () => Promise<HostEvent | undefined>;
 }
 
 export interface HostScope {

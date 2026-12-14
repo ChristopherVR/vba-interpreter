@@ -26,6 +26,8 @@ export class RunContext {
 	 * from a host member it called) runs inside it.
 	 */
 	suspended = false;
+	/** Count continuations across all active and nested host interactions. */
+	hostContinuations = 0;
 
 	/** Awaits `p` with the run marked suspended. */
 	async park<T>(p: Promise<T>): Promise<T> {

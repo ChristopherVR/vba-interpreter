@@ -2,7 +2,7 @@
 // Promise moves the rest of the activation onto an async loop (and its callers with it, as their
 // call expressions then see a Promise). An error goes to the frame's On Error state, which either
 // gives the instruction to continue at or rethrows to the caller.
-import { collectTerminations, toVbaError, VbaRuntimeError } from '../runtime/index';
+import { collectTerminations, toVbaError, VbaAbort, VbaRuntimeError } from '../runtime/index';
 import { TempCell } from './storage';
 import type { HostEvent } from './services';
 import type { MaybePromise } from './async';
@@ -111,19 +111,31 @@ async function deliverEvents(run: RunContext, events: readonly HostEvent[]): Pro
 	const limit = Math.min(64, run.guard.limits.maxArrayElements);
 	if (events.length > limit) throw new VbaRuntimeError(7);
 	const { host, program } = run.services;
-	for (const e of events) {
-		if (e.args.length > limit) throw new VbaRuntimeError(7);
-		const owner = host.documentObjects.get(e.module.toLowerCase());
-		const module = program.module(e.module);
+	for (const first of events) {
+		const key = first.module.toLowerCase();
+		const owner = host.documentObjects.get(key);
+		const module = program.module(first.module);
 		if (!owner || module?.kind !== 'document') continue;
-		const proc = module.handler(owner.typeName(), e.event);
-		if (!proc) continue;
-		const args = e.args.slice(0, proc.params.length).map((value) => new TempCell(value));
-		try {
-			await run.services.invoke(proc, args, [], null, run);
-		} catch (error) {
-			if (error && typeof error === 'object') run.untrappable.set(error, null);
-			throw error;
+		let e: HostEvent | undefined = first;
+		while (e) {
+			if (e.module.toLowerCase() !== key) throw new VbaRuntimeError(5);
+			if (e.args.length > limit) throw new VbaRuntimeError(7);
+			const proc = module.handler(e.prefix ?? owner.typeName(), e.event);
+			if (proc) {
+				const args = e.args.slice(0, proc.params.length).map((value) => new TempCell(value));
+				try {
+					await run.services.invoke(proc, args, [], null, run);
+				} catch (error) {
+					if (error && typeof error === 'object') run.untrappable.set(error, null);
+					throw error;
+				}
+			}
+			if (!e.next) break;
+			if (++run.hostContinuations > 4096)
+				throw new VbaAbort('limit', 'Too many host event continuations');
+			if (run.guard.step()) await pause(run);
+			run.guard.poll();
+			e = await run.park(run.guard.wait(e.next()));
 		}
 	}
 }
