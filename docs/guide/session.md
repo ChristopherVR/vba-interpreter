@@ -98,8 +98,39 @@ and all 256 byte values against Windows
 [WideCharToMultiByte](https://learn.microsoft.com/en-us/windows/win32/api/stringapiset/nf-stringapiset-widechartomultibyte)
 and [MultiByteToWideChar](https://learn.microsoft.com/en-us/windows/win32/api/stringapiset/nf-stringapiset-multibytetowidechar).
 The Windows-1252 results also agree with the existing Excel conversion fixture.
-The additional pages have Windows reference data only. Double-byte code pages
-and East Asian width and kana modes remain unsupported.
+The additional single-byte pages have full Windows reference data and selected
+Excel checks.
+
+### StrConv locale overrides
+
+The optional [LocaleID](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/17afbc5b-e1c7-4717-bfe3-9ae938ef0736)
+argument selects a conversion for that call only. Omitting it or using 0, 1024
+or 2048 uses the session page. The runtime accepts both `strConv(s, mode, env)`
+and `strConv(s, mode, localeID, env)`.
+
+| Windows page | Explicit locale IDs                                                                 |
+| ------------ | ----------------------------------------------------------------------------------- |
+| 1250         | Czech 1029, Hungarian 1038, Polish 1045, Slovak 1051                                |
+| 1251         | Bulgarian 1026, Russian 1049, Ukrainian 1058                                        |
+| 1252         | German 1031, US English 1033, French 1036, UK English 2057, Australian English 3081 |
+| 932          | Japanese 1041 (`&H411`) or neutral Japanese 17                                      |
+
+Japanese conversions support `vbWide`, `vbNarrow`, `vbKatakana` and `vbHiragana`
+with case flags. For example, `StrConv("ｶﾞ", vbWide Or vbHiragana, 1041)`
+returns `が`. Unrepresentable characters can change when the input and result
+pass through Windows-932. `vbFromUnicode` and `vbUnicode` convert Japanese text
+to and from packed bytes, including a final unmatched byte. Combining either
+byte flag with another flag raises error 5, as do unsupported IDs or conflicting
+directions. Chinese and Korean pages remain unsupported. The Japanese override
+does not change session `Asc`, `Chr`, files, or regional formatting.
+
+Japanese conversion requires a compatible `TextDecoder('shift_jis')` in the
+host. The first conversion builds a bounded 256 KiB lookup from 11,280 byte pairs.
+An unavailable or incompatible decoder raises error 5. The Windows-932 tests
+check all UTF-16 units and single and double byte inputs against public Windows
+conversion APIs. The width, kana, mixed-case and byte examples in
+`src/runtime/japanese-text.test.ts` use Excel 16.0.20625 results on an English
+installation with explicit Japanese LocaleID.
 
 ## Clock and time zone
 

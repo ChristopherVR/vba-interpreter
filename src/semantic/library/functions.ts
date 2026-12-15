@@ -57,7 +57,7 @@ export const STRINGS: readonly LibraryFunction[] = [
 	...twin('Space', 'space', 'space', 'env', 'Number'),
 	fn('Split', 'split', 'compare', 'Expression Delimiter Limit Compare', { required: 1 }),
 	fn('StrComp', 'strComp', 'compare', 'String1 String2 Compare', { required: 2 }),
-	fn('StrConv', 'strConv', 'env', 'String Conversion'),
+	fn('StrConv', 'strConv', 'env', 'String Conversion LocaleID', { required: 2 }),
 	...twin('String', 'string', 'stringS', 'env', 'Number Character'),
 	fn('StrReverse', 'strReverse', 'env', 'Expression', { returns: 'String' }),
 	fn('Filter', 'filter', 'compare', 'SourceArray Match Include Compare', { required: 2 }),
