@@ -155,6 +155,16 @@ export class ClassInstance implements VbaObject, Counted {
 			return this.field(group.slot, access, args, value, run);
 		}
 		const proc = group.forAccess(access);
+		// Excel reports 450 for Set to a named, late-bound property lacking a
+		// Property Set. An unnamed default member and a Let follow different rules.
+		if (
+			!proc &&
+			access === 'set' &&
+			name !== '' &&
+			!internal &&
+			(group.get?.visibility === 'public' || group.let?.visibility === 'public')
+		)
+			throw new VbaRuntimeError(450);
 		if (!proc) throw new VbaRuntimeError(451);
 		// Late binding reaches Public members only (a Friend member is early-bound only).
 		if (proc.visibility !== 'public' && !internal) throw new VbaRuntimeError(438);
