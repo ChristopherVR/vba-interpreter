@@ -84,20 +84,21 @@ Set `session.locale` to `makeLocale({ ansiCodePage: 1251 })` for Cyrillic text.
 This field is independent of date and number formats. The
 [single-byte Windows code pages](https://learn.microsoft.com/en-us/windows/win32/intl/code-page-identifiers)
 available are 1250 for Central European, 1251 for Cyrillic and 1252 for Western
-European text. `JA_JP` selects Windows-932 for mixed single and double byte
-Japanese text. Other built-in profiles use 1252 unless overridden. Set
-`makeLocale({ ansiCodePage: 932 })` to use that encoding without changing dates.
-`WindowsCodePage` accepts all four pages. `AnsiCodePage`, `ansiChar` and
+European text. `JA_JP` selects Windows-932 for Japanese. Other built-in
+profiles use 1252 unless overridden. Set `makeLocale({ ansiCodePage: 936 })`
+for Simplified Chinese, 950 for Traditional Chinese or 949 for Korean.
+Selecting an encoding alone leaves date and number formats unchanged.
+`WindowsCodePage` accepts all seven pages. `AnsiCodePage`, `ansiChar` and
 `ansiCode` retain their single-byte contract.
 
-On page 932, [Asc](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/asc-function)
-returns a signed Integer. For example, `Asc("あ")` gives -32096 (hex 82A0).
+On pages 932, 936, 949 and 950, [Asc](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/asc-function)
+returns a signed Integer. For example, on page 932 `Asc("あ")` gives -32096 (hex 82A0).
 [Chr](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/chr-function)
 accepts that value and the unsigned code 33440. Two-byte codes must start
 with a lead byte. For numeric [String](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/string-function)
 arguments, only the low byte of the Integer is used. Use `String(2, "あ")`
 to repeat a Japanese character. The [decoder requirement](#strconv-locale-overrides)
-applies to all CP932 operations.
+applies to all double-byte conversions.
 
 The selected page applies to `Asc`, `Chr`, numeric character arguments to `String`,
 [StrConv](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/strconv-function),
@@ -129,23 +130,33 @@ and `strConv(s, mode, localeID, env)`.
 | 1251         | Bulgarian 1026, Russian 1049, Ukrainian 1058                                        |
 | 1252         | German 1031, US English 1033, French 1036, UK English 2057, Australian English 3081 |
 | 932          | Japanese 1041 (`&H411`) or neutral Japanese 17                                      |
+| 936          | Simplified Chinese 4, mainland China 2052 or Singapore 4100                         |
+| 949          | Korean 18 or South Korea 1042                                                       |
+| 950          | Traditional Chinese in Taiwan 1028, Hong Kong 3076 or Macao 5124                    |
 
-Japanese conversions support `vbWide`, `vbNarrow`, `vbKatakana` and `vbHiragana`
-with case flags. For example, `StrConv("ｶﾞ", vbWide Or vbHiragana, 1041)`
-returns `が`. Unrepresentable characters can change when the input and result
-pass through Windows-932. `vbFromUnicode` and `vbUnicode` convert Japanese text
-to and from packed bytes, including a final unmatched byte. Combining either
-byte flag with another flag raises error 5, as do unsupported IDs or conflicting
-directions. Chinese and Korean pages remain unsupported. An explicit Japanese override
-does not change session `Asc`, `Chr`, files, or regional formatting.
+These four East Asian pages support `vbWide` and `vbNarrow` with case flags.
+Only Japanese supports `vbKatakana` and `vbHiragana`. For example,
+`StrConv("ｶﾞ", vbWide Or vbHiragana, 1041)` returns `が`. For Korean,
+`StrConv("ㄱㅏ", vbWide, 1042)` returns `가`. Text passes through the selected
+ANSI page before and after the transformation. Unrepresentable characters can
+change or become question marks. `vbFromUnicode` and `vbUnicode` convert text
+to and from packed bytes, preserving a final unmatched byte. Mixing a byte
+flag with another flag, conflicting directions and unsupported IDs raise
+error 5. An explicit override does not change session `Asc`, `Chr`, files or
+regional formatting.
 
-Japanese conversion requires a compatible `TextDecoder('shift_jis')` in the
-host. The first conversion builds a bounded 256 KiB lookup from 11,280 byte pairs.
-An unavailable or incompatible decoder raises error 5. The Windows-932 tests
-check all UTF-16 units and single and double byte inputs against public Windows
-conversion APIs. The width, kana, mixed-case and byte examples in
-`src/runtime/japanese-text.test.ts` use Excel 16.0.20625 results on an English
-installation with explicit Japanese LocaleID.
+The host must provide a compatible `TextDecoder` for the requested page.
+The labels for pages 932, 936, 949 and 950 are `shift_jis`, `gbk`, `euc-kr`
+and `big5`, respectively. On first use each page builds a 256 KiB lookup,
+adjusts differences from the Windows mapping and checks its contents.
+An unavailable or incompatible decoder raises error 5. The mapping includes
+Windows private-use ranges and Korean extension syllables.
+
+The tests in `src/runtime/cp932.test.ts` and `src/runtime/cjk-pages.test.ts`
+check all UTF-16 units and one- and two-byte inputs against public Windows
+conversion APIs. The Japanese and Chinese/Korean conversion tests use
+Excel 16.0.20625 results on an English installation with explicit LocaleIDs.
+Comparisons with Office installations using those regional defaults are pending.
 
 ## Clock and time zone
 

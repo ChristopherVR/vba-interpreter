@@ -78,7 +78,7 @@ Also not covered:
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Binary strings             | Host values, dictionary keys and fixed-length assignments have byte-level tests. JavaScript text alone loses the trailing byte.                       | Check transports between the worker and host, including odd bytes in arrays, and compare results with native applications.                                   |
 | Numeric precision          | Typed Double arithmetic preserves intermediate precision within supported expressions.                                                                | Check other Office builds, Currency and transcendental functions.                                                                                            |
-| Regional settings          | English, French, German and Japanese profiles cover date, number, currency and week settings. Windows-932, 1250, 1251 and 1252 are available.         | Compare Japanese Office character and file behavior and add Chinese and Korean conversions.                                                                  |
+| Regional settings          | English, French, German and Japanese profiles cover date, number, currency and week settings. Seven Windows code pages are available.                 | Compare Chinese, Korean and Japanese Office installations for regional defaults, character and file behavior.                                                |
 | Forms and document objects | The interpreter executes the language and binds host objects; it does not draw UserForms or implement Word, Excel, PowerPoint or Visio object models. | Use host-side conformance fixtures for form lifecycle, Office document events and common read/write object members. Keep the language engine format-neutral. |
 | Interactive execution      | Trusted hosts can pause and step in the interpreter. Synchronous storage reads may require a deferred pause.                                          | Verify editor integration and parity of breakpoint locations in other executors.                                                                             |
 | Macro discovery            | Visio uses generic rules for listing procedures.                                                                                                      | Compare benign representative projects with the Visio Macros dialog and record rules before implementing them.                                               |
@@ -135,8 +135,8 @@ less than 1 raises error 5 before the optional length is converted.
 `vbFromUnicode` and `vbUnicode` (Windows-1252 by default), preserving the
 byte count and trailing NUL bytes. Mixed casing and byte-conversion flags
 raise error 5, and arrays other than one-dimensional Byte arrays raise error 13.
-[Explicit LocaleID](./session#strconv-locale-overrides) also supports Japanese
-width, kana and Windows-932 conversions for this call.
+[Explicit LocaleID](./session#strconv-locale-overrides) supports Japanese kana and
+width and byte conversions for Japanese, Chinese and Korean text.
 
 Assigning to a fixed-length `String * n` variable, array element or record field
 uses whole characters and pads with spaces. `MidB` can then replace individual

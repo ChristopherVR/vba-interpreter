@@ -4,8 +4,8 @@
 /** Supported single-byte Windows ANSI code pages. */
 export type AnsiCodePage = 1250 | 1251 | 1252;
 
-/** Windows single-byte pages and Japanese double-byte text. */
-export type WindowsCodePage = AnsiCodePage | 932;
+/** Single-byte and East Asian Windows code pages. */
+export type WindowsCodePage = AnsiCodePage | 932 | 936 | 949 | 950;
 
 /**
  * The regional settings VBA's conversions and formats read ([MS-VBAL] 5.5.1.2.4). The runtime

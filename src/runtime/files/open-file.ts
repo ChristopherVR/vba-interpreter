@@ -2,7 +2,7 @@
 // bytes of every open file of a session come out of one budget (`maxOpenBytes`), so a program
 // cannot hold more in open files than the platform allows, however many it opens.
 import { ansiChar, ansiCode } from '../ansi';
-import { decodeJapanese, eachJapaneseByte, japanesePage } from '../cp932';
+import { decodeDbcs, eachDbcsByte, dbcsTable, isDbcs } from '../dbcs';
 import { chargeWork, pollWork, DEFAULT_ENV, type VbaEnv } from '../env';
 import { checkStringLength } from '../limits';
 import type { WindowsCodePage } from '../locale';
@@ -144,10 +144,10 @@ export function encodeAnsi(
 	page: WindowsCodePage = 1252,
 	env: VbaEnv = DEFAULT_ENV,
 ): Uint8Array {
-	if (page === 932) {
+	if (isDbcs(page)) {
 		checkStringLength(text.length, env.limits);
 		chargeWork(env, text.length);
-		const cp = japanesePage(env);
+		const cp = dbcsTable(page, env);
 		let size = text.length;
 		for (let i = 0; i < text.length; i++) {
 			if (i % 4096 === 0) pollWork(env);
@@ -155,7 +155,7 @@ export function encodeAnsi(
 		}
 		const bytes = new Uint8Array(size);
 		let at = 0;
-		eachJapaneseByte(text, cp, env, (b) => {
+		eachDbcsByte(text, cp, env, (b) => {
 			bytes[at++] = b;
 		});
 		return bytes;
@@ -171,7 +171,7 @@ export function decodeAnsi(
 	page: WindowsCodePage = 1252,
 	env: VbaEnv = DEFAULT_ENV,
 ): string {
-	if (page === 932) return decodeJapanese(bytes, japanesePage(env), env);
+	if (isDbcs(page)) return decodeDbcs(bytes, dbcsTable(page, env), env);
 	let out = '';
 	for (const b of bytes) out += ansiChar(b, page);
 	return out;

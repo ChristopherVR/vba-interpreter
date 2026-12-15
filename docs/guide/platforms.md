@@ -75,16 +75,16 @@ the error numbers of every refusal.
 - File statements use the session's [ANSI code page](./session#ansi-code-pages) with CR LF line endings.
   Set the same `ansiCodePage` on `MemoryFileSystem` to encode its initial strings and decode
   `readText` results. Both default to 1252. `Uint8Array` seeds and `snapshot()` keep exact bytes.
-- With `ansiCodePage: 932`, [Input](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/input-function)
+- On double-byte pages 932, 936, 949 and 950, [Input](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/input-function)
   counts decoded characters. For example, after reading `Aあ`, the next byte position is 4.
-  `Seek` and `LOF` keep their byte units. TextStreams apply CP932 in ANSI mode only.
-- The CP932 [Get](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/get-statement)
+  `Seek` and `LOF` keep their byte units. TextStreams use the selected page in ANSI mode only.
+- The double-byte [Get](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/get-statement)
   and [Put](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/put-statement)
   implementation uses encoded byte lengths for String descriptors. For a top-level Binary
   String read, size the destination to the number of bytes. A fixed field reserves its
   declared byte width. Extra space padding may be shortened, and data that cannot fit
   raises error 59. These record choices and malformed byte handling are covered by local
-  tests, pending comparison with Japanese Office.
+  tests, pending comparison with Chinese, Japanese and Korean Office installations.
 - Top-level Binary arrays transfer only their elements. For a dynamic array, use
   `ReDim` before reading to choose the bounds. Random records and array fields
   in user-defined types carry the dimensions of a dynamic array. For example,

@@ -6,7 +6,7 @@ import { scalar, toStr } from '../coerce';
 import { dateParts } from '../date-serial';
 import { printLine, type PrintPart } from '../debug';
 import { chargeWork, DEFAULT_ENV, pollWork } from '../env';
-import { japanesePage, isLead } from '../cp932';
+import { dbcsTable, isDbcs, isLead } from '../dbcs';
 import { VbaRuntimeError } from '../errors';
 import { checkStringLength } from '../limits';
 import type { VbaSession } from '../session';
@@ -98,10 +98,10 @@ const peek = (f: OpenFile): number => (f.pos < f.size ? (f.bytes[f.pos] as numbe
 function readChar(s: VbaSession, f: OpenFile): string {
 	if (f.pos >= f.size) throw new VbaRuntimeError(62);
 	const page = f.ansiCodePage;
-	if (page !== 932) return ansiChar(f.bytes[f.pos++]!, page);
-	const cp = japanesePage(s);
+	if (!isDbcs(page)) return ansiChar(f.bytes[f.pos++]!, page);
+	const cp = dbcsTable(page, s);
 	let code = f.bytes[f.pos++]!;
-	if (isLead(code) && f.pos < f.size && f.bytes[f.pos] !== 0)
+	if (isLead(code, page) && f.pos < f.size && f.bytes[f.pos] !== 0)
 		code = (code << 8) | f.bytes[f.pos++]!;
 	return String.fromCharCode(cp.decode[code]!);
 }
@@ -136,7 +136,7 @@ function readField(s: VbaSession, f: OpenFile, kind: InputKind): Field {
 	let text = '';
 	const add = () => {
 		checkStringLength(text.length + 1, s.limits);
-		if (f.ansiCodePage === 932 && text.length % 4096 === 0) pollWork(s);
+		if (isDbcs(f.ansiCodePage) && text.length % 4096 === 0) pollWork(s);
 		text += readChar(s, f);
 	};
 	const c = peek(f);
@@ -240,7 +240,7 @@ export function fileLineInput(s: VbaSession, n: number): Value {
 	let text = '';
 	while (f.pos < f.size && peek(f) !== CR) {
 		checkStringLength(text.length + 1, s.limits);
-		if (f.ansiCodePage === 932 && text.length % 4096 === 0) pollWork(s);
+		if (isDbcs(f.ansiCodePage) && text.length % 4096 === 0) pollWork(s);
 		text += readChar(s, f);
 	}
 	skipLineEnd(f);
@@ -253,7 +253,7 @@ export function fileInputChars(s: VbaSession, count: number, n: number): Value {
 	const f = input(s, n);
 	if (count < 0) throw new VbaRuntimeError(5);
 	checkStringLength(count, s.limits);
-	if (f.ansiCodePage === 932) {
+	if (isDbcs(f.ansiCodePage)) {
 		if (!f.canRead) throw new VbaRuntimeError(54);
 		const start = f.pos;
 		let text = '';

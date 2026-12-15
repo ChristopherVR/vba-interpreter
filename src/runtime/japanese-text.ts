@@ -1,5 +1,5 @@
-// Width, script and case conversion for StrConv with a Japanese LCID.
-import type { JapanesePage } from './cp932';
+// Width, script and case conversion for StrConv with East Asian LCIDs.
+import type { DbcsTable } from './dbcs';
 import { pollWork, type VbaEnv } from './env';
 import { checkStringLength } from './limits';
 import { lowerUnit, upperUnit } from './text-case';
@@ -7,8 +7,14 @@ import { lowerUnit, upperUnit } from './text-case';
 const FULL_KANA =
 	'。「」、・ヲァィゥェォャュョッーアイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン゛゜';
 
+const NARROW_SYMBOLS = '¢£¬¯¦¥₩';
+
 function wide(unit: number): number {
 	if (unit === 0x20) return 0x3000;
+	if ((unit >= 0xa2 && unit <= 0xaf) || unit === 0x20a9) {
+		const index = NARROW_SYMBOLS.indexOf(String.fromCharCode(unit));
+		if (index !== -1) return 0xffe0 + index;
+	}
 	if (unit >= 0x21 && unit <= 0x7e && unit !== 0x5c) return unit + 0xfee0;
 	if (unit >= 0xff61 && unit <= 0xff9f) return FULL_KANA.charCodeAt(unit - 0xff61);
 	return unit;
@@ -17,8 +23,9 @@ function wide(unit: number): number {
 function narrow(unit: number): number {
 	if (unit === 0x3000) return 0x20;
 	if (unit >= 0xff01 && unit <= 0xff5e && unit !== 0xff3c) return unit - 0xfee0;
-	if (unit === 0xffe5) return 0x5c;
-	if (unit === 0xffe4) return 0x7c;
+	if (unit >= 0xffe0 && unit <= 0xffe6) return NARROW_SYMBOLS.charCodeAt(unit - 0xffe0);
+	if (unit === 0x2018 || unit === 0x2019) return 0x27;
+	if (unit === 0x201c || unit === 0x201d) return 0x22;
 	if (unit >= 0x3000 && unit <= 0x30ff) {
 		const pos = FULL_KANA.indexOf(String.fromCharCode(unit));
 		if (pos >= 0) return 0xff61 + pos;
@@ -48,7 +55,7 @@ function script(unit: number, mode: number): number {
 	return unit;
 }
 
-export function japaneseText(text: string, mode: number, page: JapanesePage, env: VbaEnv): string {
+export function eastAsianText(text: string, mode: number, page: DbcsTable, env: VbaEnv): string {
 	// Excel maps both the input and output through the LCID's ANSI page.
 	const fit = (unit: number) => page.decode[page.encode[unit]!]!;
 	const casing = mode & 3;
@@ -66,6 +73,19 @@ export function japaneseText(text: string, mode: number, page: JapanesePage, env
 		start = unit === 0 || unit === 0x20 || unit === 0x3000 || (unit >= 9 && unit <= 13);
 		if (mode & 4) {
 			unit = wide(unit);
+			if (page.page === 949 && unit >= 0x3131 && unit <= 0x314e && i + 1 < text.length) {
+				const vowel = fit(text.charCodeAt(i + 1));
+				// Windows composes an initial and a following vowel, leaving
+				// compatibility consonants following the syllable separate.
+				if (vowel >= 0x314f && vowel <= 0x3163) {
+					const syllable = String.fromCharCode(unit, vowel).normalize('NFKC');
+					if (syllable.length === 1) {
+						unit = syllable.charCodeAt(0);
+						i++;
+					}
+				}
+			}
+
 			if (i + 1 < text.length && unit >= 0x3041 && unit <= 0x30fe) {
 				const mark = wide(fit(text.charCodeAt(i + 1)));
 				if (mark === 0x309b || mark === 0x309c) {
@@ -77,6 +97,7 @@ export function japaneseText(text: string, mode: number, page: JapanesePage, env
 				}
 			}
 		}
+		if (mode & 4 && (unit === 0x309b || unit === 0x309c)) unit -= 2;
 		unit = script(unit, mode);
 		if (mode & 8) {
 			const parts = split.get(unit);

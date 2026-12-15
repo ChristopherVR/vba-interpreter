@@ -7,8 +7,8 @@ import { checkStringLength } from './limits';
 import { DEFAULT_ENV, chargeWork, pollWork, type VbaEnv } from './env';
 import { ansiChar, ansiCode, ansiRoundTrip } from './ansi';
 import { toLower, toProper, toUpper } from './text-case';
-import { decodeJapanese, encodeJapanese, japanesePage } from './cp932';
-import { japaneseText } from './japanese-text';
+import { decodeDbcs, encodeDbcs, dbcsTable, isDbcs } from './dbcs';
+import { eastAsianText } from './japanese-text';
 import type { WindowsCodePage } from './locale';
 import { given, NULL, VT, vArr, type VStr, vStr, type Value } from './value';
 
@@ -31,6 +31,17 @@ function codePage(localeID: Value | undefined, env: VbaEnv): WindowsCodePage {
 		case 0x400:
 		case 0x800:
 			return env.locale.ansiCodePage ?? 1252;
+		case 0x04:
+		case 0x804: // Chinese (mainland)
+		case 0x1004: // Chinese (Singapore)
+			return 936;
+		case 0x404: // Chinese (Taiwan)
+		case 0xc04: // Chinese (Hong Kong)
+		case 0x1404: // Chinese (Macao)
+			return 950;
+		case 0x12:
+		case 0x412: // Korean
+			return 949;
 		case 0x11:
 		case 0x411: // Japanese
 			return 932;
@@ -58,8 +69,8 @@ function codePage(localeID: Value | undefined, env: VbaEnv): WindowsCodePage {
 export function strConv(s: Value, conversion: Value, env?: VbaEnv): Value;
 /**
  * `StrConv(s, conversion, [LocaleID])`: case (1, 2, 3), vbUnicode (64) and
- * vbFromUnicode (128). Japanese LocaleID 1041 also supports width (4, 8)
- * and kana (16, 32). A locale override does not change the session.
+ * vbFromUnicode (128). East Asian locales support width (4, 8). Japanese
+ * also supports kana (16, 32). A locale override does not change the session.
  */
 export function strConv(s: Value, conversion: Value, localeID?: Value, env?: VbaEnv): Value;
 export function strConv(
@@ -80,7 +91,10 @@ export function strConv(
 	if (
 		mode !== 64 &&
 		mode !== 128 &&
-		(mode < 0 || mode > (page === 932 ? 63 : 3) || (mode & 12) === 12 || (mode & 48) === 48)
+		(mode < 0 ||
+			mode > (page === 932 ? 63 : isDbcs(page) ? 15 : 3) ||
+			(mode & 12) === 12 ||
+			(mode & 48) === 48)
 	)
 		throw new VbaRuntimeError(5);
 	if (v.vt === VT.Null) return NULL;
@@ -94,13 +108,13 @@ export function strConv(
 			? vStr(text)
 			: vStr(text + String.fromCharCode(source.tailByte));
 	}
-	if (page === 932) {
-		const japanese = japanesePage(env);
-		if (mode === 128) return encodeJapanese(text, japanese, env);
-		if (mode === 64) return vStr(decodeJapanese(source, japanese, env));
+	if (isDbcs(page)) {
+		const table = dbcsTable(page, env);
+		if (mode === 128) return encodeDbcs(text, table, env);
+		if (mode === 64) return vStr(decodeDbcs(source, table, env));
 		checkStringLength(text.length, env.limits);
 		chargeWork(env, text.length);
-		return vStr(japaneseText(text, mode, japanese, env));
+		return vStr(eastAsianText(text, mode, table, env));
 	}
 
 	if (mode === 128) return packBytes(text.length, (i) => ansiCode(text.charCodeAt(i), page), env);

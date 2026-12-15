@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { expect, it } from 'vitest';
 import { binaryString } from './binary-string';
-import { buildJapanesePage, decodeJapanese, japanesePage } from './cp932';
+import { buildJapanesePage, japanesePage } from './cp932';
+import { decodeDbcs } from './dbcs';
 import { DEFAULT_ENV, makeEnv } from './env';
 
 const digest = (units: Uint16Array) => {
@@ -50,7 +51,7 @@ it('matches Windows decoding including invalid trails, NUL and private use mappi
 			i < 256
 				? binaryString('', i)
 				: binaryString(String.fromCharCode((i >> 8) | ((i & 255) << 8)));
-		const text = decodeJapanese(bytes, page, DEFAULT_ENV);
+		const text = decodeDbcs(bytes, page, DEFAULT_ENV);
 		return text.length === 1 ? text.charCodeAt(0) : 0;
 	});
 	expect(digest(units)).toBe('7e2c6a89a65098aa37a4f8fa9d89f027beea1fd61a336d03ebb1a325b18e3ea2');

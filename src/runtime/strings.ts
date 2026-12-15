@@ -9,7 +9,7 @@ import { VbaRuntimeError } from './errors';
 import { checkStringLength } from './limits';
 import { DEFAULT_ENV, chargeWork, type VbaEnv } from './env';
 import { ansiChar, ansiCode } from './ansi';
-import { japanesePage, isLead } from './cp932';
+import { dbcsTable, isDbcs, isLead } from './dbcs';
 import { toLower, toUpper } from './text-case';
 import { udtMemoryBytes } from './udt-memory';
 import { EMPTY_STR, NULL, VT, vByte, vInt, vLng, vStr, type Value, given } from './value';
@@ -252,10 +252,9 @@ function repeatString(k: number, c: Value, env: VbaEnv): Value {
 	} else {
 		// Excel coerces the character code to a signed Integer, then uses its low ANSI byte.
 		const b = toInt(c, env) & 0xff;
-		unit =
-			env.locale.ansiCodePage === 932
-				? String.fromCharCode(japanesePage(env).decode[b]!)
-				: ansiChar(b, env.locale.ansiCodePage);
+		unit = isDbcs(env.locale.ansiCodePage)
+			? String.fromCharCode(dbcsTable(env.locale.ansiCodePage, env).decode[b]!)
+			: ansiChar(b, env.locale.ansiCodePage);
 	}
 	checkStringLength(k, env.limits);
 	chargeWork(env, k);
@@ -266,10 +265,9 @@ function repeatString(k: number, c: Value, env: VbaEnv): Value {
 export function asc(v: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	const s = str(v, env) ?? nullUse();
 	if (s === '') invalid();
-	const code =
-		env.locale.ansiCodePage === 932
-			? japanesePage(env).encode[s.charCodeAt(0)]!
-			: ansiCode(s.charCodeAt(0), env.locale.ansiCodePage);
+	const code = isDbcs(env.locale.ansiCodePage)
+		? dbcsTable(env.locale.ansiCodePage, env).encode[s.charCodeAt(0)]!
+		: ansiCode(s.charCodeAt(0), env.locale.ansiCodePage);
 	return vInt(code > 32767 ? code - 65536 : code);
 }
 
@@ -291,11 +289,11 @@ export function ascB(v: Value, env: VbaEnv = DEFAULT_ENV): Value {
 /** `Chr(n)` / `Chr$`: a single byte, or a signed/unsigned DBCS character code. */
 export function chr(n: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	const code = toLng(scalar(n), env);
-	if (env.locale.ansiCodePage === 932) {
+	if (isDbcs(env.locale.ansiCodePage)) {
 		if (code < -32768 || code > 65535) invalid();
 		const key = code & 0xffff;
-		if (key > 255 && !isLead(key >> 8)) invalid();
-		return vStr(String.fromCharCode(japanesePage(env).decode[key]!));
+		if (key > 255 && !isLead(key >> 8, env.locale.ansiCodePage)) invalid();
+		return vStr(String.fromCharCode(dbcsTable(env.locale.ansiCodePage, env).decode[key]!));
 	}
 	if (code < 0 || code > 255) invalid();
 	return vStr(ansiChar(code, env.locale.ansiCodePage));
