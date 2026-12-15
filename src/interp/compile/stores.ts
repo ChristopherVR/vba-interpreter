@@ -27,6 +27,7 @@ import type { MaybeValue } from '../async';
 import type { Frame } from '../frame';
 import { letRef, member, objectOf } from '../objects/members';
 import { TempCell } from '../storage';
+import { asCurrency } from './double-expression';
 import { dynamicCall, invocationValue } from './calls';
 import type { Compiler, Eval, RefEval } from './types';
 import { variableRef } from './variables';
@@ -125,7 +126,8 @@ export function assignment(x: Compiler, s: AssignmentStatement): Eval {
 	const kind = s.assignment === 'Set' || basic === 'object' ? 'set' : 'let';
 	// Direct Variant storage preserves an object reference without reading its
 	// default property. For scalar values this is the same store that Let uses.
-	return assignTo(x, s.target, basic === 'variant' ? 'set' : kind, rhs(x, s.value, kind));
+	const cur = kind === 'let' ? asCurrency(x, s.value, x.ctx.typeOf(s.target)) : undefined;
+	return assignTo(x, s.target, basic === 'variant' ? 'set' : kind, cur ?? rhs(x, s.value, kind));
 }
 
 function dynamicStore(

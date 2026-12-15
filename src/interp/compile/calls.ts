@@ -82,7 +82,7 @@ export function procedureCall(
 	const proc = group.forAccess(access);
 	if (!proc) return fail(access === 'get' ? 451 : 438);
 	const services = x.ctx.services;
-	const argsOf = siteArgs(x, site);
+	const argsOf = siteArgs(x, site, proc.params);
 	const me = receiverOf(x, target);
 	// The object of an early-bound member is evaluated first, then the right-hand side, then the
 	// arguments.

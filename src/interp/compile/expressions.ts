@@ -31,6 +31,7 @@ import {
 } from '../../runtime/index';
 import {
 	DoubleConstants,
+	currencyConversion,
 	doubleExpression,
 	isVariant,
 	type StaticType,
@@ -42,7 +43,7 @@ import { invocationValue } from './calls';
 import type { CompileContext } from './context';
 import { memberValue, nameValue } from './names';
 import { referenceOf, type RefCompiler } from './refs';
-import { doubleValue } from './double-expression';
+import { doubleValue, currencyValue, asCurrency } from './double-expression';
 import { DynamicNames } from './dynamic';
 import type { Access, Eval, RefEval } from './types';
 
@@ -96,6 +97,8 @@ const HANDLERS: Table = {
 	MemberAccess: (x, e) => memberValue(x, e, 'get'),
 	DictionaryAccess: (x, e) => memberValue(x, e, 'get'),
 	CallOrIndex: (x, e) => {
+		const cur = currencyConversion(x.ctx.program, e);
+		if (cur) return currencyValue(x, cur);
 		const plan = doubleExpression(x.ctx.program, e);
 		return plan ? doubleValue(x, plan) : invocationValue(x, e, e.target, e.args, 'get');
 	},
@@ -122,8 +125,13 @@ const HANDLERS: Table = {
 			typed: x.ctx.program.isTypedOperand(e.left) || x.ctx.program.isTypedOperand(e.right),
 		});
 		const raw = e.operator === 'Is';
-		const l = raw ? x.value(e.left) : operand(x.value(e.left));
-		const r = raw ? x.value(e.right) : operand(x.value(e.right));
+		const add = e.operator === '+' || e.operator === '-';
+		const l = raw
+			? x.value(e.left)
+			: ((add ? asCurrency(x, e.left, rt) : undefined) ?? operand(x.value(e.left)));
+		const r = raw
+			? x.value(e.right)
+			: ((add ? asCurrency(x, e.right, lt) : undefined) ?? operand(x.value(e.right)));
 		return (f) => {
 			const a = l(f);
 			if (a instanceof Promise) return a.then((av) => binaryRest(av, r, op, f));

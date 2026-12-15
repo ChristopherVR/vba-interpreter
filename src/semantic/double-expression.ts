@@ -1,11 +1,12 @@
 import { DEFAULT_VBA_LANG_LIMITS, type Expression } from '../lang/index';
+import { isVariant } from './types';
 import type { BoundLookup } from './operands';
 
 /** A chain of typed arithmetic operations. Evaluate each operand through
  * the normal executor, once in the tree's left-to-right order. A procedure call or
  * storage read is a leaf even when its own expression also uses Double. */
 export type DoublePlan =
-	| { readonly kind: 'operand'; readonly expression: Expression }
+	| { readonly kind: 'operand'; readonly expression: Expression; readonly currency?: true }
 	| {
 			readonly kind: 'intrinsic';
 			readonly name: 'Abs' | 'Fix' | 'Int';
@@ -21,7 +22,7 @@ export type DoublePlan =
 
 interface Part {
 	readonly plan: DoublePlan;
-	readonly type: 'double' | 'integer' | 'single';
+	readonly type: 'double' | 'integer' | 'single' | 'currency';
 	readonly steps: number;
 }
 
@@ -36,6 +37,8 @@ function leaf(model: BoundLookup, e: Expression): Part | undefined {
 	switch (type.name) {
 		case 'Double':
 			return { plan, type: 'double', steps: 0 };
+		case 'Currency':
+			return { plan: { ...plan, currency: true }, type: 'currency', steps: 0 };
 		case 'Single':
 			return { plan, type: 'single', steps: 0 };
 		case 'Byte':
@@ -47,17 +50,64 @@ function leaf(model: BoundLookup, e: Expression): Part | undefined {
 	}
 }
 
+function intrinsicArgument(
+	model: BoundLookup,
+	e: Expression,
+	name: string,
+): Expression | undefined {
+	if (
+		e.kind !== 'CallOrIndex' ||
+		e.target.kind !== 'Name' ||
+		e.args.length !== 1 ||
+		e.args[0]?.name
+	)
+		return undefined;
+	const callee = model.binding(e.target);
+	return callee?.kind === 'libraryFunction' && callee.entry.name === name
+		? (e.args[0]?.value ?? undefined)
+		: undefined;
+}
+
 /**
  * Plan connected +, -, * and / operations whose intermediate results are
  * Double. Variant operands break the chain. Other typed operations, including
  * integer arithmetic with its own overflow checks, run as ordinary operands.
- * A single operation has no intermediate result to preserve.
+ * A Currency used in a Double operation also needs a widened conversion.
  */
 export function doubleExpression(
 	model: BoundLookup,
 	expression: Expression,
 ): DoublePlan | undefined {
 	if (expression.kind !== 'Binary' && expression.kind !== 'CallOrIndex') return undefined;
+	const arg = intrinsicArgument(model, expression, 'CDbl');
+	if (arg) {
+		const type = model.typeOf(arg);
+		if (isVariant(type) || (type.kind === 'scalar' && type.name === 'Currency'))
+			return { kind: 'operand', expression: arg, currency: true };
+	}
+	const part = arithmetic(model, expression);
+	return part && part.steps >= 2 ? part.plan : undefined;
+}
+
+/** A typed Double computation consumed directly by a Currency destination. */
+export function currencyExpression(
+	model: BoundLookup,
+	expression: Expression,
+): DoublePlan | undefined {
+	const part = arithmetic(model, expression);
+	return part && part.steps > 0 ? part.plan : undefined;
+}
+
+/** The bare CCur intrinsic consumes the arithmetic result directly. */
+export function currencyConversion(
+	model: BoundLookup,
+	expression: Expression,
+): DoublePlan | undefined {
+	const arg = intrinsicArgument(model, expression, 'CCur');
+	return arg && currencyExpression(model, arg);
+}
+
+function arithmetic(model: BoundLookup, expression: Expression): Part | undefined {
 	let remaining = DEFAULT_VBA_LANG_LIMITS.maxTokens;
 	function visit(e: Expression, depth: number): Part | undefined {
 		if (depth > DEFAULT_VBA_LANG_LIMITS.maxNestingDepth || --remaining < 0) return undefined;
@@ -96,7 +146,17 @@ export function doubleExpression(
 		if (!a) return undefined;
 		const b = visit(e.right, depth + 1);
 		if (!b) return undefined;
-		if (
+		const currency = a.type === 'currency' || b.type === 'currency';
+		if (currency) {
+			if (
+				op !== '/' &&
+				!(
+					op === '*' &&
+					(a.type === 'double' || b.type === 'double' || a.type === 'single' || b.type === 'single')
+				)
+			)
+				return leaf(model, e);
+		} else if (
 			a.type !== 'double' &&
 			b.type !== 'double' &&
 			!(op === '/' && a.type === 'integer' && b.type === 'integer')
@@ -104,10 +164,9 @@ export function doubleExpression(
 			return leaf(model, e);
 		return {
 			type: 'double',
-			steps: a.steps + b.steps + 1,
+			steps: a.steps + b.steps + (currency ? 2 : 1),
 			plan: { kind: 'operation', operator: op, left: a.plan, right: b.plan },
 		};
 	}
-	const part = visit(expression, 0);
-	return part && part.steps >= 2 ? part.plan : undefined;
+	return visit(expression, 0);
 }

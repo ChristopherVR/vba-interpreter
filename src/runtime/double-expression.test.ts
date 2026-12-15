@@ -1,5 +1,8 @@
 import { expect, it } from 'vitest';
 import {
+	doubleOperand,
+	finishCurrency,
+	vCur,
 	extendedDouble,
 	finishDouble,
 	intrinsicDouble,
@@ -41,4 +44,13 @@ it('refuses invalid intermediate representations before shifting', () => {
 	]) {
 		expect(() => extendedDouble(value, '*', 1)).toThrow(expect.objectContaining({ number: 6 }));
 	}
+});
+
+it('checks Currency bounds before widening or storing an intermediate', () => {
+	const units = 9007199254740995n;
+	expect(finishCurrency(doubleOperand(vCur(units)))).toEqual(vCur(units));
+	expect(finishCurrency(Number.MIN_VALUE)).toEqual(vCur(0n));
+	expect(() => doubleOperand(vCur(1n << 70n))).toThrow(expect.objectContaining({ number: 6 }));
+	expect(() => finishCurrency({ m: 1n, e: 1e9 })).toThrow(expect.objectContaining({ number: 6 }));
+	expect(() => finishCurrency(Number.MAX_VALUE)).toThrow(expect.objectContaining({ number: 6 }));
 });

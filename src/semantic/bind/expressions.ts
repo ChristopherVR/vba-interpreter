@@ -242,6 +242,13 @@ export class ExpressionBinder {
 		if (COMPARISONS.has(op)) return scalarType('Boolean');
 		if (op === '&') return scalarType('String');
 		if (op === '/' || op === '^') return scalarType('Double');
+		if (
+			(a.name === 'Currency' && (b.name === 'Single' || b.name === 'Double')) ||
+			(b.name === 'Currency' && (a.name === 'Single' || a.name === 'Double'))
+		) {
+			if (op === '+' || op === '-') return scalarType('Currency');
+			if (op === '*') return scalarType('Double');
+		}
 		if (LOGICAL.has(op) && a.name === 'Boolean' && b.name === 'Boolean') return a;
 		return widerScalar(a, b);
 	}

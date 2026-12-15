@@ -2,13 +2,14 @@
 // assignment to a typed variable and the operand conversions of the operators; `convert` is the
 // C* functions, which differ only in reading Error values (CInt(CVErr(5)) is 5 where assigning
 // CVErr(5) to an Integer raises 13). The numeric conversions live in coerce-num.ts.
+import { narrow, widenCurrency } from '../numeric/extended';
 import { binaryString, fromByteArray } from './binary-string';
 import { checkDate, isDateSerial } from './date-serial';
 import { dateToStr, parseDate } from './date-text';
 import { checkStringLength } from './limits';
 import { chargeWork, currentYear, DEFAULT_ENV, type VbaEnv } from './env';
 import { VbaRuntimeError } from './errors';
-import { curToString, decToString } from './fixed';
+import { curCheck, curToString, decToString } from './fixed';
 import { parseNum, parsesAsDouble, parsedToNumber } from './numparse';
 import { floatToStr, localDecimal } from './numtext';
 import { scalar } from './scalar';
@@ -224,6 +225,7 @@ export function letAs(vt: number, v: Value, env: VbaEnv = DEFAULT_ENV, typed = f
 		return v;
 	}
 	if (v.vt === vt) return v;
+	if (vt === VT.Double && v.vt === 6) return vDbl(narrow(widenCurrency(curCheck(v.v))));
 	if (v.vt === 9) return letAs(vt, scalar(v), env, typed);
 	if (v.vt === 10 && vt !== VT.Error) return mismatch();
 	return coerceTo(vt, v, env, typed);
@@ -253,6 +255,9 @@ export function convert(vt: number, v: Value, env: VbaEnv = DEFAULT_ENV, typed =
 		if (!ERROR_AS_NUMBER.has(vt)) return mismatch();
 		return coerceTo(vt, vLng(x.v), env, typed);
 	}
+	// A qualified VBA.CDbl uses the library conversion, including its binary64
+	// scaling step. The bare intrinsic uses doubleOperand instead.
+	if (vt === VT.Double && x.vt === 6) return vDbl(toDbl(x, env));
 	return letAs(vt, x, env, typed);
 }
 

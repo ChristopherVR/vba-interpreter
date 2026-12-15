@@ -4,12 +4,13 @@
 // plain variables (so ByRef works through `Object` and Variants too) and values otherwise.
 import type { Argument, Expression } from '../../lang/index';
 import { MISSING, type Ref, type Value } from '../../runtime/index';
-import type { Binding, CallSite } from '../../semantic/index';
+import type { Binding, CallSite, ParamSymbol, StaticType } from '../../semantic/index';
 import { andThen, type MaybePromise } from '../async';
 import type { NamedRefs } from '../objects/class-instance';
 import type { Frame } from '../frame';
 import { AutoNewCell, TempCell } from '../storage';
 import type { Access, Compiler } from './types';
+import { asCurrency } from './double-expression';
 import { temp } from './variables';
 
 export type Part<T> = (f: Frame) => MaybePromise<T>;
@@ -39,8 +40,8 @@ async function finish<T>(
 
 const NONE: Part<null> = () => null;
 
-function tempOf(x: Compiler, e: Expression, copy: boolean): Part<Ref> {
-	const v = x.value(e);
+function tempOf(x: Compiler, e: Expression, copy: boolean, destination?: StaticType): Part<Ref> {
+	const v = asCurrency(x, e, destination) ?? x.value(e);
 	return (f) => {
 		const r = v(f);
 		if (r instanceof Promise) return r.then((y) => (copy ? temp(y) : new TempCell(y)));
@@ -54,11 +55,15 @@ export interface SiteArgs {
 }
 
 /** The arguments of a call to a compiled procedure, as the binder matched them. */
-export function siteArgs(x: Compiler, site: CallSite): (f: Frame) => MaybePromise<SiteArgs> {
-	const parts: Part<Ref | null>[] = site.params.map((a) => {
+export function siteArgs(
+	x: Compiler,
+	site: CallSite,
+	params: readonly ParamSymbol[],
+): (f: Frame) => MaybePromise<SiteArgs> {
+	const parts: Part<Ref | null>[] = site.params.map((a, i) => {
 		if (!a || !a.expression) return NONE;
 		if (a.passing === 'ref') return x.ref(a.expression);
-		return tempOf(x, a.expression, a.passing === 'temp');
+		return tempOf(x, a.expression, a.passing === 'temp', params[i]?.type);
 	});
 	const rest: Part<Value>[] = site.rest.map((e) => (e ? x.value(e) : () => MISSING));
 	if (rest.length === 0) {

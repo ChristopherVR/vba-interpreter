@@ -9,7 +9,12 @@
  * @module semantic
  */
 export { bindProgram, type BindOptions, type SourceModuleInput } from './bind/program';
-export { doubleExpression, type DoublePlan } from './double-expression';
+export {
+	currencyExpression,
+	currencyConversion,
+	doubleExpression,
+	type DoublePlan,
+} from './double-expression';
 export { DoubleConstants } from './double-constants';
 export { BoundProgram, BindingTable } from './program';
 export { isTypedOperand, typedLengthVt, type BoundLookup } from './operands';

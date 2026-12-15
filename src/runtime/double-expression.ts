@@ -6,8 +6,13 @@ import {
 	MAX_EXPONENT,
 	narrow,
 	widen,
+	widenCurrency,
 	type Extended,
 } from '../numeric/extended';
+import { toDbl } from './coerce-num';
+import type { VbaEnv } from './env';
+import { curCheck, divRoundEven } from './fixed';
+import { vCur, type Value } from './value';
 import { VbaRuntimeError } from './errors';
 
 /** A numeric input or the result of a typed operation before storage as Double. */
@@ -88,4 +93,20 @@ export function finishDouble(value: DoubleIntermediate): number {
 	const result = typeof value === 'number' ? value : narrow(parts(value));
 	if (!Number.isFinite(result)) throw new VbaRuntimeError(6);
 	return result;
+}
+
+/** Keep all four decimal places of a Currency in typed Double arithmetic.
+ * For an explicit CDbl on a Variant, an Error converts to its numeric code. */
+export function doubleOperand(value: Value, env?: VbaEnv): DoubleIntermediate {
+	if (value.vt === 6) return widenCurrency(curCheck(value.v));
+	return value.vt === 10 ? value.v : toDbl(value, env);
+}
+
+/** A typed expression stored directly to Currency rounds at four places,
+ * without an intervening binary64 store. */
+export function finishCurrency(value: DoubleIntermediate): Value {
+	const { m, e } = parts(extendedDouble(value, '*', 10000));
+	if (m === 0n || e < -64) return vCur(0n);
+	if (e > 0) throw new VbaRuntimeError(6);
+	return vCur(curCheck(divRoundEven(m, 1n << BigInt(-e))));
 }

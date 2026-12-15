@@ -77,7 +77,7 @@ Also not covered:
 | Area                       | Limit today                                                                                                                                           | What to verify next                                                                                                                                          |
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Binary strings             | Host values, dictionary keys and fixed-length assignments have byte-level tests. JavaScript text alone loses the trailing byte.                       | Check transports between the worker and host, including odd bytes in arrays, and compare results with native applications.                                   |
-| Numeric precision          | Typed Double arithmetic preserves intermediate precision within supported expressions.                                                                | Check other Office builds, Currency and transcendental functions.                                                                                            |
+| Numeric precision          | Typed Double arithmetic preserves intermediate precision within supported expressions.                                                                | Check other Office builds and rounding inside mathematical functions.                                                                                        |
 | Regional settings          | English, French, German and Japanese profiles cover date, number, currency and week settings. Seven Windows code pages are available.                 | Compare Chinese, Korean and Japanese Office installations for regional defaults, character and file behavior.                                                |
 | Forms and document objects | The interpreter executes the language and binds host objects; it does not draw UserForms or implement Word, Excel, PowerPoint or Visio object models. | Use host-side conformance fixtures for form lifecycle, Office document events and common read/write object members. Keep the language engine format-neutral. |
 | Interactive execution      | Trusted hosts can pause and step in the interpreter. Synchronous storage reads may require a deferred pause.                                          | Verify editor integration and parity of breakpoint locations in other executors.                                                                             |
@@ -115,8 +115,30 @@ The bare built-ins `Abs`, `Fix` and `Int` can work on an intermediate value.
 With `a = 1#`, `Int(a - 1E-18)` gives 0 while `VBA.Int(a - 1E-18)` gives 1.
 Explicit library qualification passes the argument through a Double store.
 These observations and the arithmetic-only VBA probes are in
-`src/interp/double-expression.test.ts`. Other builds, mixed Currency
-arithmetic and transcendental functions still need independent checks.
+`src/interp/double-expression.test.ts`.
+
+### Currency and Double
+
+On the same Excel build, typed division involving Currency and typed
+multiplication by a Double or Single widen the scaled Currency directly.
+For example, with `m` declared as Currency and set to `0.1@`,
+`(m * 1#) - CDbl(m)` gives `-5.54975987041018E-18`. A Variant holding
+the same Currency rounds through a Double during multiplication.
+
+When the destination is Currency, a typed Double computation can round
+directly to four decimal places. This includes typed assignments, arguments
+to early-bound procedures, bare `CCur` and the Double operand of Currency
+addition or subtraction. With a Currency `u = 0.0001@`, `CCur(u / 2#)`
+gives zero. Both `VBA.CCur(u / 2#)` and `CCur(CDbl(u / 2#))` give
+`0.0001`. The qualified `VBA.CDbl` also has a separate rounding step
+when converting large scaled Currency values.
+
+`src/interp/currency-expression.test.ts` records the expressions and
+observed result types, strings and errors. Its controls for `Sqr`,
+`Exp`, `Log`, trigonometric functions and exponentiation are consistent
+with Double stores at their boundaries. Rounding inside these functions,
+other Office builds and late-bound parameter conversions still need
+independent checks.
 
 ## Binary strings
 

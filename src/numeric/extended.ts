@@ -57,6 +57,11 @@ export function integral(x: Extended, floor: boolean): Extended {
 	return normalise(units, 1n, 0);
 }
 
+/** Widen a signed 64-bit count of ten-thousandths without a Double store. */
+export function widenCurrency(units: bigint): Extended {
+	return normalise(units, 10000n, 0);
+}
+
 /** Widen a finite binary64 literal exactly, including subnormals. */
 export function widen(value: number): Extended {
 	if (value === 0) return ZERO;
