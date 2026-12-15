@@ -1,6 +1,7 @@
 // The sequential file statements: Print #, Write #, Input #, Line Input # and the Input function.
 // Text is ANSI (Windows-1252 by default) and lines end in CR LF, as Office writes them.
 import { ansiChar } from '../ansi';
+import { packBytes } from '../binary-string';
 import { scalar, toStr } from '../coerce';
 import { dateParts } from '../date-serial';
 import { printLine, type PrintPart } from '../debug';
@@ -273,6 +274,20 @@ export function fileInputChars(s: VbaSession, count: number, n: number): Value {
 	let text = '';
 	for (const b of bytes) text += ansiChar(b, f.ansiCodePage);
 	return vStr(text);
+}
+
+/** `InputB(count, #n)`: raw bytes in a String, including any unmatched final byte. */
+export function fileInputBytes(s: VbaSession, count: number, n: number): Value {
+	const f = input(s, n);
+	if (!Number.isSafeInteger(count) || count < 0) throw new VbaRuntimeError(5);
+	checkStringLength(Math.ceil(count / 2), s.limits);
+	if (!f.canRead) throw new VbaRuntimeError(54);
+	const start = f.pos;
+	if (start + count > f.size) throw new VbaRuntimeError(62);
+	const data = packBytes(count, (i) => f.bytes[start + i]!, s);
+	f.pos = start + count;
+	f.lastByte = f.pos;
+	return data;
 }
 
 export { CRLF };

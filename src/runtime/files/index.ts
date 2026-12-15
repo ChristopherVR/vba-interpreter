@@ -13,6 +13,7 @@ export {
 export {
 	fileInput,
 	fileInputChars,
+	fileInputBytes,
 	fileLineInput,
 	filePrint,
 	fileWrite,

@@ -6,7 +6,7 @@ import type { MaybePromise } from '../host';
 import type { VbaSession } from '../session';
 import { given, vInt, vLng, type Value } from '../value';
 import { MODE_NUMBER } from './open-file';
-import { fileInputChars } from './text';
+import { fileInputBytes, fileInputChars } from './text';
 
 const numberArg = (s: VbaSession, v: Value): number => toLng(scalar(v), s);
 
@@ -28,6 +28,11 @@ export function eof(s: VbaSession, n: Value): Value {
 /** `Input(count, #n)`: the next `count` characters of an Input or Binary file. */
 export function inputChars(s: VbaSession, count: Value, n: Value): Value {
 	return fileInputChars(s, numberArg(s, count), numberArg(s, n));
+}
+
+/** `InputB(count, #n)` and `InputB$`: read bytes independently of the session code page. */
+export function inputBytes(s: VbaSession, count: Value, n: Value): Value {
+	return fileInputBytes(s, numberArg(s, count), numberArg(s, n));
 }
 
 /** `LOF(n)`: the size in bytes. */

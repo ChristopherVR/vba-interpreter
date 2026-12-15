@@ -95,7 +95,12 @@ the error numbers of every refusal.
   memory) when opening a file would pass `maxOpenBytes`; too many files raise error 67.
 - File work stops with the run: once a run has ended (a limit, a cancel, `dispose()`), an
   operation still waiting on an asynchronous file system makes no further call.
-- `Input(n, #f)` reads characters; `InputB` is not supported. Lock clauses, `Lock` and `Unlock`
+- `Input(n, #f)` and `Input$(n, #f)` read characters. [InputB](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/input-function)
+  and `InputB$` read raw bytes from Input or Binary files. They preserve NULs, any
+  byte-order mark, and an unmatched final byte. Use `LenB` to count the result and
+  `AscB` or `MidB` to inspect it. For example, reading bytes 65, 0, 255 yields
+  three bytes and one complete UTF-16 code unit. A short read raises error 62.
+- Lock clauses, `Lock` and `Unlock`
   are accepted and do nothing: one program owns its files.
 
 ## Built-in objects
