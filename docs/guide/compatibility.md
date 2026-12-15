@@ -76,7 +76,7 @@ Also not covered:
 | Area                       | Limit today                                                                                                                                                         | What to verify next                                                                                                                                          |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Binary strings             | Host values, dictionary keys and fixed-length assignments have byte-level tests. JavaScript text alone loses the trailing byte.                                     | Check transports between the worker and host, including odd bytes in arrays, and compare results with native applications.                                   |
-| Numeric precision          | Constant folding covers literal Double arithmetic. Expressions containing variables still use binary64 for intermediate results.                                    | Compare expressions mixing typed variables and literals across Office builds.                                                                                |
+| Numeric precision          | Typed Double arithmetic preserves intermediate precision within supported expressions.                                                                              | Check other Office builds, Currency and transcendental functions.                                                                                            |
 | Regional settings          | The corpus uses en-US and an ISO short date. ANSI byte conversions are not a general Windows code-page layer, and East Asian width/kana conversions raise an error. | Compare captures from representative date formats and code pages; document each added locale with expected outputs and tests.                                |
 | Forms and document objects | The interpreter executes the language and binds host objects; it does not draw UserForms or implement Word, Excel, PowerPoint or Visio object models.               | Use host-side conformance fixtures for form lifecycle, Office document events and common read/write object members. Keep the language engine format-neutral. |
 | Interactive execution      | `DoEvents` yields to the host and returns 0. No debugger is exposed.                                                                                                | Define an opt-in host API with bounded scheduling, explicit pause/step/resume behaviour and deterministic tests.                                             |
@@ -93,6 +93,29 @@ work: `Declare`d DLL calls (445), `CreateObject` of anything but the built-in `S
 [platform](./platforms) has files (445), the registry settings functions
 (445), and `MsgBox` or `InputBox` when the host gave no UI (445). The table and an example are on
 the [security page](./security#what-is-refused).
+
+## Double arithmetic
+
+In desktop Excel 16.0.20625 on 64-bit Windows, typed Double arithmetic can
+retain 64 significant binary digits between operations. The interpreter
+uses this precision for chains of `+`, `-`, `*` and `/` with Double results.
+Operands may include typed variables, numeric constants, array elements
+and Double-returning calls. Byte, Integer, Long and Single operands can
+participate in a Double operation. Integer arithmetic still checks overflow
+at the integer operation.
+
+For example, with `a` declared as Double and set to `9007199254740992#`,
+`(a + 1#) - a` gives 1. Assigning `a + 1#` to a second Double variable
+before the subtraction gives 0. A ByVal Double argument, a function result
+or an explicit `CDbl` conversion also rounds to Double. A Variant operand
+breaks the chain. Comparisons use the rounded values.
+
+The bare built-ins `Abs`, `Fix` and `Int` can work on an intermediate value.
+With `a = 1#`, `Int(a - 1E-18)` gives 0 while `VBA.Int(a - 1E-18)` gives 1.
+Explicit library qualification passes the argument through a Double store.
+These observations and the arithmetic-only VBA probes are in
+`src/interp/double-expression.test.ts`. Other builds, mixed Currency
+arithmetic and transcendental functions still need independent checks.
 
 ## Binary strings
 

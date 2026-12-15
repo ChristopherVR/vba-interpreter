@@ -17,12 +17,20 @@ cycles.
 
 | Layer         | Subpath                     | Knows                                                       |
 | ------------- | --------------------------- | ----------------------------------------------------------- |
+| `numeric`     | Internal                    | Bounded arithmetic shared by constant folding and typed Double expressions. No syntax or VBA values. |
 | `lang`        | `vba-interpreter/lang`      | Text only: lexer, conditional compilation, parser, AST.     |
 | `runtime`     | `vba-interpreter/runtime`   | Values only: types, coercions, operators, `Err`, library, host object protocol. No syntax. |
 | `semantic`    | `vba-interpreter/semantic`  | The AST bound into symbols, scopes, static types and call sites. No values. |
 | `exec`        | `vba-interpreter/exec`      | The executor contract: `VbaProgram`, `VbaRunResult`, limits. Types only. |
 | `interp`      | `vba-interpreter/interp`    | The tree-walking executor over the bound model.             |
 | `conformance` | (test helper, not shipped)  | The Excel-captured corpus and `runConformance(compile)`.   |
+
+The `semantic` and `runtime` layers share the dependency-free `numeric` layer.
+The semantic helper `doubleExpression(model, expression)` returns a plan for
+connected typed Double operations. Executors evaluate its leaves in order
+and use `extendedDouble`, `negateDouble` and `intrinsicDouble` for the intermediate
+results. `finishDouble` returns the number at the end of the expression.
+The plan keeps storage reads and user procedure calls as separate operands.
 
 Runtime value operations stay plain functions (`add(a, b, strict, env)`); stateful parts are
 classes with their dependencies passed in.

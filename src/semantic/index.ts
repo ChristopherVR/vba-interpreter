@@ -4,11 +4,12 @@
  * The semantic layer ([MS-VBAL] 5): binds a parsed project into one model both executors use.
  * `bindProgram` resolves every name, call, index and `With` member, types every expression,
  * matches call arguments to parameters and reports compile errors in VBA's wording. It depends
- * only on `lang`; the runtime and the executors build on it.
+ * only on `lang` and pure numeric helpers; the runtime and the executors build on it.
  *
  * @module semantic
  */
 export { bindProgram, type BindOptions, type SourceModuleInput } from './bind/program';
+export { doubleExpression, type DoublePlan } from './double-expression';
 export { DoubleConstants } from './double-constants';
 export { BoundProgram, BindingTable } from './program';
 export { isTypedOperand, typedLengthVt, type BoundLookup } from './operands';

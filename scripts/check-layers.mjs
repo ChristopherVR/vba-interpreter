@@ -3,6 +3,7 @@
 // are not shipped), but still count for nothing else.
 //
 //   lang       syntax: lexer, parser, AST
+//   numeric    bounded pure arithmetic shared by constant folding and runtime operators
 //   runtime    values, operators, library, host object protocol (knows no syntax)
 //   semantic   binding of the AST: symbols, scopes, types, call sites (knows no values)
 //   exec       the executor contract and the pieces every executor shares (guard, outcomes,
@@ -24,8 +25,9 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 
 const ALLOWED = {
 	lang: ['lang'],
-	runtime: ['runtime'],
-	semantic: ['semantic', 'lang'],
+	numeric: ['numeric'],
+	runtime: ['runtime', 'numeric'],
+	semantic: ['semantic', 'lang', 'numeric'],
 	exec: ['exec', 'lang', 'runtime', 'semantic'],
 	interp: ['interp', 'exec', 'semantic', 'runtime', 'lang'],
 	conformance: ['conformance', 'exec', 'runtime'],

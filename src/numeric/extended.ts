@@ -1,12 +1,15 @@
 // Excel 16 keeps 64 significant binary digits between arithmetic operations in
-// a Double constant expression. The literals themselves have Double precision.
+// a typed Double expression. The literals themselves have Double precision.
 // Keep m * 2^e normalised to 64 bits after each operation, rounding ties to even.
 export interface Extended {
 	readonly m: bigint;
 	readonly e: number;
 }
 
-const ZERO: Extended = { m: 0n, e: 0 };
+const ZERO: Extended = Object.freeze({ m: 0n, e: 0 });
+// Extended exponents run from -16382 to 16383, with a 64-bit mantissa.
+const MIN_EXPONENT = -16382 - 63;
+export const MAX_EXPONENT = 16383 - 63;
 const abs = (n: bigint): bigint => (n < 0n ? -n : n);
 
 function roundRatio(n: bigint, d: bigint): bigint {
@@ -29,9 +32,29 @@ function normalise(numerator: bigint, denominator: bigint, e: number): Extended 
 		a <<= 1n;
 		shift++;
 	}
+	// At the subnormal boundary round the original ratio directly to the
+	// smallest quantum. Rounding to a full mantissa first can change a tie.
+	const loss = MIN_EXPONENT - (e - shift);
+	if (loss > 64) return ZERO;
+	if (loss > 0) {
+		const units = roundRatio(a, b << BigInt(loss));
+		if (!units) return ZERO;
+		const pad = 64 - units.toString(2).length;
+		return { m: sign * (units << BigInt(pad)), e: MIN_EXPONENT - pad };
+	}
 	const m = roundRatio(a, b);
 	if (m === 1n << 64n) return { m: sign * (m >> 1n), e: e - shift + 1 };
 	return { m: sign * m, e: e - shift };
+}
+
+/** Truncate toward zero (Fix), or toward negative infinity (Int).
+ * Keep integer results above 2^53 exact until an actual Double store. */
+export function integral(x: Extended, floor: boolean): Extended {
+	if (x.e >= 0 || x.m === 0n) return x;
+	if (x.e <= -64) return floor && x.m < 0n ? widen(-1) : ZERO;
+	const shift = BigInt(-x.e);
+	const units = floor ? x.m >> shift : x.m / (1n << shift);
+	return normalise(units, 1n, 0);
 }
 
 /** Widen a finite binary64 literal exactly, including subnormals. */
@@ -49,7 +72,7 @@ export function widen(value: number): Extended {
 /** Round only the final value to a Double, using a fixed quantum below the normal range. */
 export function narrow({ m, e }: Extended): number {
 	if (e >= -1074) return Number(m) * 2 ** e;
-	if (e < -1138) return 0;
+	if (e < -1138) return m < 0n ? -0 : 0;
 	const units = roundRatio(abs(m), 1n << BigInt(-1074 - e));
 	return (m < 0n ? -1 : 1) * Number(units) * Number.MIN_VALUE;
 }

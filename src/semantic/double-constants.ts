@@ -1,5 +1,5 @@
 import { DEFAULT_VBA_LANG_LIMITS, type Expression } from '../lang/index';
-import { calculate, narrow, widen, type Extended } from './extended';
+import { calculate, narrow, widen, type Extended } from '../numeric/extended';
 
 interface NumericConstant {
 	readonly double: boolean;

@@ -29,7 +29,12 @@ import {
 	type Value,
 	type VbaSession,
 } from '../../runtime/index';
-import { DoubleConstants, isVariant, type StaticType } from '../../semantic/index';
+import {
+	DoubleConstants,
+	doubleExpression,
+	isVariant,
+	type StaticType,
+} from '../../semantic/index';
 import type { MaybeValue } from '../async';
 import { binaryOperator, scalarOf, unaryOperator } from '../ops';
 import { typeOfTest } from '../objects/type-of';
@@ -37,6 +42,7 @@ import { invocationValue } from './calls';
 import type { CompileContext } from './context';
 import { memberValue, nameValue } from './names';
 import { referenceOf, type RefCompiler } from './refs';
+import { doubleValue } from './double-expression';
 import { DynamicNames } from './dynamic';
 import type { Access, Eval, RefEval } from './types';
 
@@ -89,7 +95,10 @@ const HANDLERS: Table = {
 	Me: () => (f) => (f.me ? { vt: 9, v: f.me } : NOTHING),
 	MemberAccess: (x, e) => memberValue(x, e, 'get'),
 	DictionaryAccess: (x, e) => memberValue(x, e, 'get'),
-	CallOrIndex: (x, e) => invocationValue(x, e, e.target, e.args, 'get'),
+	CallOrIndex: (x, e) => {
+		const plan = doubleExpression(x.ctx.program, e);
+		return plan ? doubleValue(x, plan) : invocationValue(x, e, e.target, e.args, 'get');
+	},
 	Paren: (x, e) => x.value(e.expression),
 	Unary: (x, e) => {
 		const strict = !isVariant(x.ctx.typeOf(e.operand));
@@ -103,6 +112,8 @@ const HANDLERS: Table = {
 	Binary: (x, e) => {
 		const folded = x.constants.fold(e);
 		if (folded !== undefined) return constant(vDbl(folded));
+		const plan = doubleExpression(x.ctx.program, e);
+		if (plan) return doubleValue(x, plan);
 		const lt = x.ctx.typeOf(e.left);
 		const rt = x.ctx.typeOf(e.right);
 		const op = binaryOperator(e.operator, {

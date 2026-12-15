@@ -70,6 +70,7 @@ export * from './financial';
 export * from './financial-iter';
 export * from './coerce';
 export * from './arith';
+export * from './double-expression';
 export * from './compare';
 export * from './logical';
 export * from './like';

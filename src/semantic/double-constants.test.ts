@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseExpression, type Expression } from '../lang/index';
 import { DoubleConstants } from './double-constants';
-import { narrow, widen } from './extended';
+import { narrow, widen } from '../numeric/extended';
 
 function fold(text: string) {
 	const { expression, diagnostics } = parseExpression(text);
