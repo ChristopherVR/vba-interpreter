@@ -22,7 +22,7 @@ import {
 import { andThen, type MaybePromise, type MaybeValue } from '../async';
 import { scalarOf } from '../ops';
 import type { RunContext } from '../run-context';
-import { ClassInstance, type Access } from './class-instance';
+import { ClassInstance, type Access, type NamedRefs } from './class-instance';
 import { InterfaceView } from './interface-view';
 import { escape } from './lifetime';
 import { ElementRef, letPlaceOfRef } from '../storage';
@@ -43,13 +43,25 @@ const values = (args: readonly (Ref | null)[], counting: boolean): Value[] =>
 		return v;
 	});
 
+/** Do not expose internal references to a host, even through named arguments. */
+function namedValues(args: NamedRefs | undefined, counting: boolean): NamedArgs | undefined {
+	if (!args) return undefined;
+	const out = new Map<string, Value>();
+	for (const [name, ref] of args) {
+		const value = ref.get();
+		if (!counting) escape(value);
+		out.set(name, value);
+	}
+	return out;
+}
+
 /** Calls a member of an object with argument references (`value` for Let and Set). */
 export function member(
 	o: VbaObject,
 	name: string,
 	access: Access,
 	args: readonly (Ref | null)[],
-	named: NamedArgs | undefined,
+	named: NamedRefs | undefined,
 	run: RunContext,
 	value?: Value,
 ): MaybeValue {
@@ -58,18 +70,28 @@ export function member(
 	if (access === 'let') return done(letMember(o, name, args, value as Value, letPort(run, named)));
 	if (o instanceof ClassInstance) return o.dispatch(name, access, args, named, value, run);
 	if (o instanceof InterfaceView)
-		return o.instance.dispatch(o.member(name), access, args, named, value, run, true);
+		return o.instance.dispatch(
+			o.member(name),
+			access,
+			args,
+			named,
+			value,
+			run,
+			true,
+			o.contract(name, access),
+		);
 	if (name.toLowerCase() === '_newenum' && o.enumerate && args.length === 0)
 		return vObj(enumerator(o));
-	const list = values(args, isCountingStore(o));
+	const counting = isCountingStore(o);
+	const list = values(args, counting);
 	switch (access) {
 		case 'get':
-			return o.get(name, list, named);
+			return o.get(name, list, namedValues(named, counting));
 		case 'call':
-			return o.call(name, list, named);
+			return o.call(name, list, namedValues(named, counting));
 		case 'set':
 			// A store that counts its references (a Dictionary) holds the object counted.
-			if (!isCountingStore(o)) escape(value as Value);
+			if (!counting) escape(value as Value);
 			return done(o.set(name, list, value as VObj));
 	}
 }
@@ -81,13 +103,22 @@ const done = (r: MaybePromise<void>): MaybeValue => andThen(r, () => EMPTY_RESUL
  * Members as `letMember` reaches them: class instances take argument references (ByRef works),
  * host objects values. Named arguments go to the member named, never to a default member.
  */
-function letPort(run: RunContext, named: NamedArgs | undefined): LetPort<Ref | null> {
+function letPort(run: RunContext, named: NamedRefs | undefined): LetPort<Ref | null> {
 	const nm = (name: string) => (name === '' ? undefined : named);
 	return {
 		let(o, name, args, value) {
 			if (o instanceof ClassInstance) return o.dispatch(name, 'let', args, nm(name), value, run);
 			if (o instanceof InterfaceView)
-				return o.instance.dispatch(o.member(name), 'let', args, nm(name), value, run, true);
+				return o.instance.dispatch(
+					o.member(name),
+					'let',
+					args,
+					nm(name),
+					value,
+					run,
+					true,
+					o.contract(name, 'let'),
+				);
 			// A host keeps what it is given, unless it counts its references (a Dictionary).
 			const counting = isCountingStore(o);
 			return hostLet(o, name, values(args, counting), value, counting ? undefined : escape);

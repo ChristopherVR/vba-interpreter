@@ -128,6 +128,27 @@ A second standard module, `Arithmetic`, set `State.counter = 1` and made these c
 | `State.Bump counter`         | 3                              |
 | `State.Bump (State.counter)` | 3                              |
 
+### Named arguments and ByRef
+
+A call through an `Object` variable evaluates arguments in the order written.
+A typed class or interface evaluates them in parameter declaration order.
+A named argument can pass a local variable, module variable, typed array
+element or whole array by reference. Parenthesising the argument expression
+forces a temporary. A host implementing `VbaObject` still receives a map of
+values for named arguments.
+
+In a blank workbook in desktop Excel 16.0.20625, `Tweak` took `ByRef num As Long`
+and two optional `ByVal` arguments, `amount` and `factor`, defaulting to 2 and 1.
+It assigned `num = num * factor + amount` and returned `num`. Each trial below
+started with `n = 3`. The helper `Mark` recorded its argument and returned it.
+
+| Receiver declaration          | Call                                                  | Result | Final `n` | Order of `Mark` calls |
+| ----------------------------- | ----------------------------------------------------- | ------ | --------- | --------------------- |
+| `As Object`                   | `obj.Tweak(factor:=2, amount:=4, num:=n)`             | 10     | 10        | none                  |
+| `As Object`                   | `obj.Tweak(num:=(n))`                                 | 5      | 3         | none                  |
+| `As Object`                   | `obj.Tweak(factor:=Mark(9), amount:=Mark(6), num:=n)` | 33     | 33        | 9, 6                  |
+| `As CalcWorker` or `As ICalc` | `obj.Tweak(factor:=Mark(9), amount:=Mark(6), num:=n)` | 33     | 33        | 6, 9                  |
+
 ## Err and On Error
 
 Errors are thrown as `VbaRuntimeError` (number, description, source, help file and context),

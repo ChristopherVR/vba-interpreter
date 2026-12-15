@@ -49,12 +49,13 @@ export function referenceOf(x: Compiler, e: Expression): RefEval {
 			const base = x.ref(e.target);
 			if (!e.args.length && x.ctx.typeOf(e.target).kind === 'array') return base;
 			const parts = e.args.map((a) => (a.value ? x.value(a.value) : () => ({ vt: 0 }) as Value));
-			const whole = x.value(e);
+			const whole = inv.kind === 'dynamic' ? x.value(e) : undefined;
 			return (f) => {
 				const r = base(f);
 				const go = (ref: Ref): MaybePromise<Ref> => {
 					const v = ref.get();
 					if (v.vt !== 8192) {
+						if (!whole) throw new VbaRuntimeError(13);
 						const w = whole(f);
 						return w instanceof Promise ? w.then(temp) : temp(w);
 					}

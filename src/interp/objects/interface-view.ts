@@ -2,9 +2,9 @@
 // a CCircle. Member `Area` runs the class's `IShape_Area`; identity, TypeName and the reference
 // count are the instance's.
 import type { NamedArgs, Value, VbaObject, VObj } from '../../runtime/index';
-import type { BoundModule } from '../../semantic/index';
+import type { BoundModule, BoundProcedure } from '../../semantic/index';
 import { andThen, type MaybePromise, type MaybeValue } from '../async';
-import type { ClassInstance } from './class-instance';
+import type { Access, ClassInstance } from './class-instance';
 import { VIEW, counted, type Counted } from './lifetime';
 
 export class InterfaceView implements VbaObject, Counted {
@@ -30,8 +30,23 @@ export class InterfaceView implements VbaObject, Counted {
 		return n === undefined ? '' : `${this.iface.name}_${n}`;
 	}
 
+	/** Named arguments address the public interface, even if the implementation renames a parameter. */
+	contract(name: string, access: Access): BoundProcedure | undefined {
+		const group =
+			name === '' ? this.iface.defaultMember : this.iface.groups.get(name.toLowerCase());
+		return group?.forAccess(access) ?? undefined;
+	}
+
 	get(name: string, args: readonly Value[], named?: NamedArgs): MaybeValue {
-		return this.instance.external(this.member(name), 'get', args, named, undefined, true);
+		return this.instance.external(
+			this.member(name),
+			'get',
+			args,
+			named,
+			undefined,
+			true,
+			this.contract(name, 'get'),
+		);
 	}
 
 	let(name: string, args: readonly Value[], value: Value): MaybePromise<void> {
@@ -45,7 +60,15 @@ export class InterfaceView implements VbaObject, Counted {
 	}
 
 	call(name: string, args: readonly Value[], named?: NamedArgs): MaybeValue {
-		return this.instance.external(this.member(name), 'call', args, named, undefined, true);
+		return this.instance.external(
+			this.member(name),
+			'call',
+			args,
+			named,
+			undefined,
+			true,
+			this.contract(name, 'call'),
+		);
 	}
 
 	retain(): void {

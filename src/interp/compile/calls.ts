@@ -14,10 +14,11 @@ import { andThen, type MaybeValue } from '../async';
 import type { Binding, Invocation, PropertyGroup, CallSite } from '../../semantic/index';
 import type { Frame } from '../frame';
 import { ClassInstance, classInstanceOf } from '../objects/class-instance';
+import { InterfaceView } from '../objects/interface-view';
 import { indexOf, indexValue, member, objectOf } from '../objects/members';
 import { scalarOf } from '../ops';
 import { TempCell } from '../storage';
-import { collect, lateArgs, libraryArgs, siteArgs, type Part } from './args';
+import { collect, lateArgs, libraryArgs, memberArguments, siteArgs, type Part } from './args';
 import { fail, type Access, type Compiler, type Eval } from './types';
 
 /**
@@ -240,9 +241,9 @@ function memberCall(
 	access: Access,
 	value: Eval | undefined,
 ): Eval {
-	const argsOf = lateArgs(x, args);
-	const rhsOf = value ?? (() => undefined as unknown as Value);
 	const b = x.ctx.binding(target);
+	const argsOf = lateArgs(x, memberArguments(x, b, access, args));
+	const rhsOf = value ?? (() => undefined as unknown as Value);
 	if (target.kind === 'Name' && b?.kind === 'dynamic') {
 		const n = x.dynamics.of(b.name, b.document, b.fallback);
 		return (f) => {
@@ -263,7 +264,7 @@ function memberCall(
 		const o = object(f);
 		const go = (ov: Value) => {
 			const obj = objectOf(ov);
-			const a = argsOf(f);
+			const a = argsOf(f, obj instanceof ClassInstance || obj instanceof InterfaceView);
 			const call = (r: Awaited<typeof a>) => {
 				const rhs = value ? rhsOf(f) : undefined;
 				if (rhs instanceof Promise)

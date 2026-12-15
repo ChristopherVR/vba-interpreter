@@ -59,14 +59,45 @@ export function placeArgs(
 	named: NamedArgs | undefined,
 	params: readonly string[] | undefined,
 ): Value[] {
+	return placeArguments(args, named, params, MISSING);
+}
+
+/** Place named call arguments without changing the caller's representation.
+ * Executors pass references here, and hosts use the value-only `placeArgs` wrapper.
+ * Supply the number of leading `required` parameters to check VBA class calls
+ * with named arguments. Exclude any ParamArray and the final Let/Set value. */
+export function placeArguments<T>(
+	args: readonly T[],
+	named: ReadonlyMap<string, T> | undefined,
+	params: readonly string[] | undefined,
+	missing: T,
+	required?: number,
+): T[] {
 	if (!named || named.size === 0) return [...args];
 	if (!params) throw new VbaRuntimeError(446);
 	const out = [...args];
+	const slots = new Map<string, number>();
+	params.forEach((param, i) => {
+		const key = param.toLowerCase();
+		if (!slots.has(key)) slots.set(key, i);
+	});
+	let overlap = false;
 	for (const [name, value] of named) {
-		const i = params.findIndex((p) => p.toLowerCase() === name.toLowerCase());
-		if (i < 0) throw new VbaRuntimeError(448);
-		while (out.length <= i) out.push(MISSING);
+		const i = slots.get(name.toLowerCase());
+		if (i === undefined) throw new VbaRuntimeError(448);
+		if (i < args.length && args[i] !== missing) overlap = true;
+		while (out.length <= i) out.push(missing);
 		out[i] = value;
+	}
+	if (required !== undefined) {
+		// Excel checks unknown names first. A required slot skipped by name
+		// gives 450, an explicit omission or too few arguments gives 449.
+		if (required > params.length || args.length + named.size < required)
+			throw new VbaRuntimeError(449);
+		for (let i = 0; i < required; i++)
+			if (i >= out.length || out[i] === missing)
+				throw new VbaRuntimeError(i < args.length ? 449 : 450);
+		if (overlap) throw new VbaRuntimeError(448);
 	}
 	return out;
 }

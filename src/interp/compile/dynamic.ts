@@ -3,15 +3,10 @@
 // global object, then (without Option Explicit) an implicit local. A 438 from an object is
 // remembered per name for the rest of the run, so a local used in a loop asks the host once per
 // run; the next run asks again (the host may have gained the member).
-import {
-	VbaRuntimeError,
-	type NamedArgs,
-	type Ref,
-	type Value,
-	type VbaObject,
-} from '../../runtime/index';
+import { VbaRuntimeError, type Ref, type Value, type VbaObject } from '../../runtime/index';
 import type { VariableSymbol } from '../../semantic/index';
 import { andThen, type MaybeValue } from '../async';
+import type { NamedRefs } from '../objects/class-instance';
 import type { Frame } from '../frame';
 import { indexValue, letRef, member } from '../objects/members';
 import type { CompileContext } from './context';
@@ -76,7 +71,7 @@ export class DynamicNames {
 		f: Frame,
 		access: Access,
 		refs: readonly (Ref | null)[],
-		named: NamedArgs | undefined,
+		named: NamedRefs | undefined,
 		value?: Value,
 	): MaybeValue {
 		return this.attempt(n, f, access, refs, named, value, 0);
@@ -87,7 +82,7 @@ export class DynamicNames {
 		f: Frame,
 		access: Access,
 		refs: readonly (Ref | null)[],
-		named: NamedArgs | undefined,
+		named: NamedRefs | undefined,
 		value: Value | undefined,
 		stage: number,
 	): MaybeValue {
@@ -124,7 +119,7 @@ export class DynamicNames {
 		f: Frame,
 		access: Access,
 		refs: readonly (Ref | null)[],
-		named: NamedArgs | undefined,
+		named: NamedRefs | undefined,
 		value: Value | undefined,
 		miss: () => void,
 	): MaybeValue | typeof MISS {

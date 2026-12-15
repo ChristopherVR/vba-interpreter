@@ -6,6 +6,7 @@ import {
 	letDefault,
 	letInto,
 	letValue,
+	placeArguments,
 	scalar,
 	toLng,
 	VbaRuntimeError,
@@ -23,9 +24,17 @@ import type { Services } from '../services';
 import { AutoNewCell, letPlaceOfRef, TempCell } from '../storage';
 import { counted, type Counted } from './lifetime';
 
+/** Internal VBA calls may lend named storage. The public object protocol carries only values. */
+export type NamedRefs = ReadonlyMap<string, Ref>;
 export type Access = 'get' | 'let' | 'set' | 'call';
 
 const temps = (args: readonly Value[]): Ref[] => args.map((a) => new TempCell(a));
+function namedTemps(named: NamedArgs | undefined): NamedRefs | undefined {
+	if (!named) return undefined;
+	const out = new Map<string, Ref>();
+	for (const [name, value] of named) out.set(name, new TempCell(value));
+	return out;
+}
 const EMPTY: Value = { vt: 0 };
 
 export class ClassInstance implements VbaObject, Counted {
@@ -95,9 +104,11 @@ export class ClassInstance implements VbaObject, Counted {
 		named: NamedArgs | undefined,
 		value: Value | undefined,
 		internal: boolean,
+		contract?: BoundProcedure,
 	): MaybeValue {
 		return this.services.enter(
-			(run) => this.dispatch(name, access, temps(args), named, value, run, internal),
+			(run) =>
+				this.dispatch(name, access, temps(args), namedTemps(named), value, run, internal, contract),
 			EMPTY,
 		);
 	}
@@ -129,10 +140,11 @@ export class ClassInstance implements VbaObject, Counted {
 		name: string,
 		access: Access,
 		args: readonly (Ref | null)[],
-		named: NamedArgs | undefined,
+		named: NamedRefs | undefined,
 		value: Value | undefined,
 		run: RunContext,
 		internal = false,
+		contract?: BoundProcedure,
 	): MaybeValue {
 		const group =
 			name === '' ? this.module.defaultMember : this.module.members.get(name.toLowerCase());
@@ -153,7 +165,7 @@ export class ClassInstance implements VbaObject, Counted {
 			const r = this.services.invoke(proc, [], [], this, run);
 			return andThen(r, (v) => applyArgs(v, args, run));
 		}
-		const placed = place(proc, args, named, value);
+		const placed = place(contract ?? proc, args, named, value);
 		return this.services.invoke(proc, placed.args, placed.rest, this, run);
 	}
 
@@ -224,26 +236,27 @@ function letField(ref: Ref, value: Value): MaybeValue {
 export function place(
 	proc: BoundProcedure,
 	args: readonly (Ref | null)[],
-	named: NamedArgs | undefined,
+	named: NamedRefs | undefined,
 	value: Value | undefined,
 ): { args: (Ref | null)[]; rest: Value[] } {
 	const params = proc.params;
 	const fixed = params.at(-1)?.paramArray ? params.length - 1 : params.length;
 	const valueSlot = value === undefined ? -1 : fixed - 1;
 	const limit = valueSlot >= 0 ? valueSlot : fixed;
-	const out: (Ref | null)[] = params.slice(0, fixed).map(() => null);
-	const rest: Value[] = [];
-	args.forEach((a, i) => {
-		if (i < limit) out[i] = a;
-		else if (fixed < params.length) rest.push(a?.get() ?? MISSING);
-		else throw new VbaRuntimeError(450);
-	});
-	if (named)
-		for (const [n, v] of named) {
-			const i = params.findIndex((p) => p.name.toLowerCase() === n.toLowerCase());
-			if (i < 0 || i >= limit) throw new VbaRuntimeError(448);
-			out[i] = new TempCell(v);
-		}
+	if (args.length > limit && fixed === params.length) throw new VbaRuntimeError(450);
+	let out = args.slice(0, limit);
+	if (named) {
+		const formals = params.slice(0, limit);
+		out = placeArguments(
+			out,
+			named,
+			formals.map((p) => p.name),
+			null,
+			formals.filter((p) => !p.optional).length,
+		);
+	}
+	while (out.length < limit) out.push(null);
+	const rest = args.slice(limit).map((a) => a?.get() ?? MISSING);
 	if (valueSlot >= 0) out[valueSlot] = new TempCell(value as Value);
 	return { args: out, rest };
 }

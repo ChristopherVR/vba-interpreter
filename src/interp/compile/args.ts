@@ -3,19 +3,20 @@
 // parameters by the binder; library functions get values; late-bound members get references for
 // plain variables (so ByRef works through `Object` and Variants too) and values otherwise.
 import type { Argument, Expression } from '../../lang/index';
-import { MISSING, type NamedArgs, type Ref, type Value } from '../../runtime/index';
-import type { CallSite } from '../../semantic/index';
-import type { MaybePromise } from '../async';
+import { MISSING, type Ref, type Value } from '../../runtime/index';
+import type { Binding, CallSite } from '../../semantic/index';
+import { andThen, type MaybePromise } from '../async';
+import type { NamedRefs } from '../objects/class-instance';
 import type { Frame } from '../frame';
-import { TempCell } from '../storage';
-import type { Compiler } from './types';
+import { AutoNewCell, TempCell } from '../storage';
+import type { Access, Compiler } from './types';
 import { temp } from './variables';
 
 export type Part<T> = (f: Frame) => MaybePromise<T>;
 
 /** Runs parts in order; the result is synchronous unless a part returns a Promise. */
 export function collect<T>(parts: readonly Part<T>[], f: Frame): MaybePromise<T[]> {
-	const out: T[] = new Array<T>(parts.length);
+	const out: T[] = [];
 	for (let i = 0; i < parts.length; i++) {
 		const r = (parts[i] as Part<T>)(f);
 		if (r instanceof Promise) return finish(parts, f, out, i, r);
@@ -104,24 +105,58 @@ export function libraryArgs(
 
 export interface LateArgs {
 	readonly refs: (Ref | null)[];
-	readonly named: NamedArgs | undefined;
+	readonly named: NamedRefs | undefined;
 }
 
-/** Arguments of a late-bound member: variables by reference, the rest as temporaries. */
+/** A host sees the current named value, even if another argument later changes it. */
+function snapshot(part: Part<Ref | null>): Part<Ref | null> {
+	return (f) =>
+		andThen(part(f), (ref) => {
+			if (!ref || ref instanceof TempCell) return ref;
+			if (ref instanceof AutoNewCell)
+				return andThen(ref.ensure(f.run), (value) => new TempCell(value));
+			return new TempCell(ref.get());
+		});
+}
+
+/** A typed interface has a parameter order even though the implementing
+ * procedure is chosen at run time. An Object call keeps source order. */
+export function memberArguments(
+	x: Compiler,
+	binding: Binding | undefined,
+	access: Access,
+	args: readonly Argument[],
+): readonly Argument[] {
+	if (
+		binding?.kind !== 'member' ||
+		binding.objectType.kind !== 'object' ||
+		!binding.objectType.classModule ||
+		!args.some((a) => a.name)
+	)
+		return args;
+	const group = x.ctx.program
+		.module(binding.objectType.classModule)
+		?.groups.get(binding.name.toLowerCase());
+	const proc = group?.forAccess(access);
+	if (!proc) return args;
+	const rank = new Map(proc.params.map((p, i) => [p.name.toLowerCase(), i]));
+	const order = (a: Argument) =>
+		a.name ? (rank.get(a.name.name.toLowerCase()) ?? proc.params.length) : -1;
+	return [...args].sort((a, b) => order(a) - order(b));
+}
+
+/** Evaluate arguments in source order before matching names to formal parameters. */
 export function lateArgs(
 	x: Compiler,
 	args: readonly Argument[],
-): (f: Frame) => MaybePromise<LateArgs> {
-	const positional = args.filter((a) => !a.name);
-	const named = args.filter((a) => a.name);
-	const parts: Part<Ref | null>[] = positional.map((a) => {
+): (f: Frame, internal?: boolean) => MaybePromise<LateArgs> {
+	const names = args.map((a) => a.name?.name.toLowerCase());
+	const parts: Part<Ref | null>[] = args.map((a) => {
 		if (!a.value) return NONE;
 		if (!a.byVal && x.isVariable(a.value)) return x.ref(a.value);
 		return tempOf(x, a.value, true);
 	});
-	const names = named.map((a) => (a.name?.name ?? '').toLowerCase());
-	const values: Part<Value>[] = named.map((a) => (a.value ? x.value(a.value) : () => MISSING));
-	if (named.length === 0) {
+	if (!names.some(Boolean)) {
 		if (parts.length === 0) return () => ({ refs: [], named: undefined });
 		return (f) => {
 			const r = collect(parts, f);
@@ -130,14 +165,19 @@ export function lateArgs(
 				: { refs: r, named: undefined };
 		};
 	}
-	const all: Part<Ref | null | Value>[] = [...parts, ...values];
-	const n = parts.length;
-	return (f) => {
-		const r = collect(all, f);
-		const split = (list: (Ref | null | Value)[]): LateArgs => ({
-			refs: list.slice(0, n) as (Ref | null)[],
-			named: new Map(names.map((name, i) => [name, list[n + i] as Value])),
+	const hostParts = parts.map((part, i) => (names[i] ? snapshot(part) : part));
+	const split = (list: (Ref | null)[]): LateArgs => {
+		const refs: (Ref | null)[] = [];
+		const named = new Map<string, Ref>();
+		list.forEach((ref, i) => {
+			const name = names[i];
+			if (name) named.set(name, ref ?? new TempCell(MISSING));
+			else refs.push(ref);
 		});
+		return { refs, named };
+	};
+	return (f, internal = false) => {
+		const r = collect(internal ? parts : hostParts, f);
 		return r instanceof Promise ? r.then(split) : split(r);
 	};
 }
