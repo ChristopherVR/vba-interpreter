@@ -2,6 +2,7 @@
 // names, classes, Public members of standard modules, Public enums), then VBA's library, then the
 // host's named globals. What none of them declares is left to the caller (dynamic or implicit).
 import type { Binding } from './bindings';
+import { basicFunctions } from './library/basic';
 import { libraryEntry } from './library/index';
 import type { BoundModule, ModuleMemberSymbol } from './module';
 import { PropertyGroup } from './procedure';
@@ -154,7 +155,8 @@ export class ScopeChain {
 		if (own) return memberBinding(own, this.module.perInstance ? 'self' : 'none');
 		const project = this.project.lookup(name, this.module);
 		if (project) return project;
-		const entry = libraryEntry(name);
+		const basic = this.module.basic ? basicFunctions.get(name.toLowerCase()) : undefined;
+		const entry = basic ?? libraryEntry(name);
 		if (entry) {
 			if (entry.kind === 'function') return { kind: 'libraryFunction', entry };
 			if (entry.kind === 'constant') return { kind: 'libraryConstant', entry };

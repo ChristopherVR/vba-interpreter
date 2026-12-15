@@ -4,8 +4,8 @@ import { VbaRuntimeError } from './errors';
 import { currentYear, DEFAULT_ENV, type VbaEnv } from './env';
 import { parseNum, parsesAsDouble } from './numparse';
 import { inspected } from './scalar';
-import { toInt } from './coerce';
-import { FALSE, TRUE, MISSING_CODE, VT, vLng, vStr, type Value } from './value';
+import { toInt, toLng } from './coerce';
+import { FALSE, TRUE, MISSING_CODE, VT, vInt, vLng, vStr, type Value } from './value';
 
 const NAMES: Readonly<Record<number, string>> = {
 	0: 'Empty',
@@ -125,4 +125,32 @@ export function rgb(r: Value, g: Value, b: Value, env: VbaEnv = DEFAULT_ENV): Va
 	if (blue < 0 || green < 0 || red < 0) throw new VbaRuntimeError(5);
 	const channel = (n: number): number => Math.min(255, n);
 	return vLng((channel(blue) << 16) | (channel(green) << 8) | channel(red));
+}
+
+// Plain Basic stores red in the high byte of a 24-bit color. These functions
+// are selected by the module's binding, never by changing a session setting.
+function component(v: Value, env: VbaEnv): number {
+	const n = toLng(v, env);
+	if (n < 0 || n > 255) throw new VbaRuntimeError(5);
+	return n;
+}
+
+/** Plain Basic RGB(red, green, blue), returning a Long in &HRRGGBB order. */
+export function basicRgb(r: Value, g: Value, b: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	return vLng((component(r, env) << 16) | (component(g, env) << 8) | component(b, env));
+}
+
+/** Plain Basic Red(colorNumber), returning an Integer. */
+export function basicRed(color: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	return vInt((toLng(color, env) >>> 16) & 255);
+}
+
+/** Plain Basic Green(color), returning an Integer. */
+export function basicGreen(color: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	return vInt((toLng(color, env) >>> 8) & 255);
+}
+
+/** Plain Basic Blue(color), returning an Integer. */
+export function basicBlue(color: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	return vInt(toLng(color, env) & 255);
 }

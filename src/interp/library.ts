@@ -85,7 +85,8 @@ export class LibraryDispatch {
 		typed = false,
 		arrayBase = module.options.base,
 	): LibraryCall {
-		const key = `${module.name}\u0000${entry.name}\u0000${typed}\u0000${arrayBase}`;
+		// Plain Basic RGB and VBA.RGB can occur in the same module.
+		const key = `${module.name}\u0000${entry.runtime}\u0000${entry.name}\u0000${typed}\u0000${arrayBase}`;
 		let call = this.cache.get(key);
 		if (!call) {
 			call = this.build(entry, module, typed, arrayBase);

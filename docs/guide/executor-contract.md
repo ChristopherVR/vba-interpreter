@@ -31,7 +31,7 @@ UI or trust logic.
 ## Plain Basic modules
 
 Set `basic: true` on an individual source module to enable the interpreter's plain Basic
-assignment rules. Other modules keep VBA semantics. The same flag is available on
+assignment and color rules. Other modules keep VBA semantics. The same flag is available on
 `parseModule` options and `bindProgram` source inputs.
 
 ::: code-group
@@ -54,6 +54,27 @@ cannot switch dialects. Plain Basic modules reject conditional compilation and
 `Option VBASupport 1`. The [optional Set syntax](https://help.libreoffice.org/latest/en-US/text/sbasic/shared/03103700.html)
 adds no services, object models or host permissions. Other language and library behavior
 continues to follow the interpreter's VBA subset.
+
+### Colors in plain Basic
+
+The module selects the color packing order. Plain Basic
+[`RGB`](https://help.libreoffice.org/latest/en-US/text/sbasic/shared/03010305.html)
+returns a Long in `&HRRGGBB` order. For example, `RGB(1, 2, 3)` gives 66051.
+VBA modules and explicitly qualified `VBA.RGB` calls use `&HBBGGRR` and give 197121.
+For a LibreOffice module with `Option VBASupport 1`, the host selects ordinary VBA
+and removes the header before parsing. A single project can contain both kinds of
+module. An existing Long keeps its bits when passed between them.
+
+In a plain Basic module, [`Red`](https://help.libreoffice.org/latest/en-US/text/sbasic/shared/03010303.html),
+[`Green`](https://help.libreoffice.org/latest/en-US/text/sbasic/shared/03010302.html)
+and [`Blue`](https://help.libreoffice.org/latest/en-US/text/sbasic/shared/03010301.html)
+return Integer components from a Long using the plain Basic order. The interpreter
+supports the documented channel range 0 to 255 and raises error 5 outside it.
+The VBA functions and qualified VBA library catalogue are unchanged.
+
+Executors can use the bound entry's `runtime` name for dispatch. The semantic
+package exports the plain Basic entries as `BASIC_FUNCTIONS`. A cache keyed only
+by function name could confuse plain `RGB` with `VBA.RGB` in the same procedure.
 
 ### Compatible declarations and external data structures
 
