@@ -72,8 +72,7 @@ export class RunScheduler {
 		if (this.disposed) return notRun(51, 'The program was disposed');
 		const run = this.start();
 		try {
-			run.guard.checkCancel();
-			this.core.ensureModules();
+			this.initialize(run);
 			const value = await body(run);
 			// The host holds what it receives: it never terminates behind the host's back.
 			if (isFunction) escape(value);
@@ -143,8 +142,7 @@ export class RunScheduler {
 		};
 		let r: MaybePromise<T>;
 		try {
-			run.guard.checkCancel();
-			this.core.ensureModules();
+			this.initialize(run);
 			r = work(run);
 		} catch (e) {
 			return this.fail(run, e, halted);
@@ -173,6 +171,15 @@ export class RunScheduler {
 			throw new VbaCallbackFailure(result);
 		};
 		return closing instanceof Promise ? closing.then(end) : end();
+	}
+
+	private initialize(run: RunContext): void {
+		run.guard.checkCancel();
+		if (this.core.host.debugger) {
+			run.debugger = this.core.host.debugger.start(run);
+			run.guard.poll();
+		}
+		this.core.ensureModules();
 	}
 
 	private start(): RunContext {

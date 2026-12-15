@@ -124,11 +124,20 @@ as sensitive data and keep them inside the authorized session.
 The returned program advertises `supportsDebugger: true`. Set `breakOnEntry` for
 the first executable statement in each run. A host can also request a pause by
 returning true once from the synchronous `shouldPause()` callback. Breakpoints use
-case-insensitive module names and 1-based physical source lines. They are copied
+case-insensitive module names and 1-based physical source lines. Static breakpoints are copied
 when the program is created, with at most 1,024 entries and 128 UTF-16 units per
 module name. A line breakpoint fires on entry to the line and on a backwards jump
 within it. Stepping visits individual statements separated by colons. Labels,
 declarations and compiler-generated jumps have no separate step.
+
+To change breakpoints while keeping module state, supply a synchronous `settings()`
+callback. The interpreter calls it once as each independent run, event or object
+callback starts. Nested procedures and notifications share that selection.
+Return a `DebugRunSettings` object to override `breakOnEntry` or `breakpoints`.
+Omitted fields inherit the static settings. An empty array clears breakpoints.
+Returning `undefined` disables all debugging for that run, including pauses on
+`Stop` and `Debug.Assert`. Dynamic breakpoint lists have the same limits as
+static ones and are copied before execution begins.
 
 `onPause` receives the reason (`entry`, `breakpoint`, `pause`, `step`, `stop` or
 `assert`) and a read-only `stack`, innermost frame first. Each frame identifies

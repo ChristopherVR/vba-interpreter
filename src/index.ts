@@ -11,6 +11,7 @@ export {
 	createInterpreter,
 	type InterpreterOptions,
 	type InterpreterDebugger,
+	type DebugRunSettings,
 	type DebugLocal,
 	type DebugFrame,
 	type DebugPause,
