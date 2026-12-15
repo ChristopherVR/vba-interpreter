@@ -1,15 +1,16 @@
 // Weekday and week-of-year rules shared by Weekday, DatePart, DateDiff and Format
 // ([MS-VBAL] 6.1.1.7 VbDayOfWeek, 6.1.1.9 VbFirstWeekOfYear).
+import type { VbaLocale } from './locale';
 import { dateParts, serialDay } from './date-serial';
 
-/** The first day of the week `vbUseSystemDayOfWeek` (0) resolves to: 1, Sunday, as in en-US. */
+/** Default for vbUseSystemDayOfWeek when the host supplies no first day. */
 export const SYSTEM_FIRST_DAY = 1;
-/** The first-week rule `vbUseSystem` (0) resolves to: 1, the week of January 1, as in en-US. */
+/** Default for vbUseSystem when the host supplies no first-week rule. */
 export const SYSTEM_FIRST_WEEK = 1;
 
 /** 1..7 relative to `firstDay` (1 = Sunday ... 7 = Saturday; 0 = system). */
-export function weekdayOf(serial: number, firstDay = 1): number {
-	const first = firstDay === 0 ? SYSTEM_FIRST_DAY : firstDay;
+export function weekdayOf(serial: number, firstDay = 1, locale?: VbaLocale): number {
+	const first = firstDay === 0 ? (locale?.firstDay ?? SYSTEM_FIRST_DAY) : firstDay;
 	const dow = dateParts(serial).weekday;
 	return ((dow - first + 7) % 7) + 1;
 }
@@ -40,9 +41,10 @@ export function weekOfYear(
 	firstDay = 1,
 	firstWeek = 1,
 	formatQuirk = false,
+	locale?: VbaLocale,
 ): number {
-	const fw = firstWeek === 0 ? SYSTEM_FIRST_WEEK : firstWeek;
-	const fd = firstDay === 0 ? SYSTEM_FIRST_DAY : firstDay;
+	const fw = firstWeek === 0 ? (locale?.firstWeek ?? SYSTEM_FIRST_WEEK) : firstWeek;
+	const fd = firstDay === 0 ? (locale?.firstDay ?? SYSTEM_FIRST_DAY) : firstDay;
 	const day = Math.floor(serial < 0 ? Math.ceil(serial) : serial);
 	const { year, weekday } = dateParts(day);
 	let start = weekOneStart(year, fd, fw);

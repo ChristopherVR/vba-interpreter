@@ -6,7 +6,7 @@ import { parseDate, windowYear } from './date-text';
 import { VbaRuntimeError } from './errors';
 import { currentYear, DEFAULT_ENV, localNow, type LocalTime, type VbaEnv } from './env';
 import { NULL, vDate, vInt, vSng, vStr, type Value, given } from './value';
-import { weekdayOf } from './week';
+import { SYSTEM_FIRST_DAY, weekdayOf } from './week';
 
 /**
  * A date argument as a serial, or undefined for Null (the caller returns Null). A number outside
@@ -62,7 +62,7 @@ export function weekday(v: Value, firstDay?: Value, env: VbaEnv = DEFAULT_ENV): 
 	// Native VBA coerces the optional Long first, but a Null date skips its enum range check.
 	const first = given(firstDay) ? toLng(firstDay, env) : 1;
 	const d = dateArg(v, env);
-	return d === undefined ? NULL : vInt(weekdayOf(d, checkedDayOfWeek(first)));
+	return d === undefined ? NULL : vInt(weekdayOf(d, checkedDayOfWeek(first), env.locale));
 }
 
 /**
@@ -130,7 +130,7 @@ export function weekdayName(
 	const short = given(abbreviate) && toBool(abbreviate, env);
 	const n = toLng(weekdayNo, env);
 	if (n < 1 || n > 7 || first < 0 || first > 7) throw new VbaRuntimeError(5);
-	const index = (n - 1 + (first || 1) - 1) % 7;
+	const index = (n - 1 + (first || env.locale.firstDay || SYSTEM_FIRST_DAY) - 1) % 7;
 	return vStr((short ? env.locale.dayAbbr : env.locale.dayNames)[index] ?? '');
 }
 

@@ -183,7 +183,7 @@ export function parseDate(
 ): number | undefined {
 	const source = text.trim();
 	if (source === '' || source.length > 64) return undefined;
-	const parts = source.match(/\d+|[^\W\d_]+|[:/.,\- ]+|\S/gu) ?? [];
+	const parts = source.normalize('NFC').match(/\d+|[\p{L}\p{M}]+|[:/.,\- ]+|\S/gu) ?? [];
 	const timeSeps = new Set([':', loc.timeSep, ...(loc.dateSep === '.' ? [] : ['.'])]);
 	const isTimeSep = (sep: string | undefined): boolean => timeSeps.has(sep?.trim() ?? '');
 	const dateNums: DateNum[] = [];
@@ -197,7 +197,7 @@ export function parseDate(
 			if (!inTime) dateNums.push({ value: Number(part), digits: part.length });
 			else if (part.length > 2) return undefined;
 			else timeNums.push(Number(part));
-		} else if (/^[^\W\d_]+$/u.test(part)) {
+		} else if (/^[\p{L}\p{M}]+$/u.test(part)) {
 			const lower = part.toLowerCase();
 			if (pm !== undefined) return undefined;
 			if (lower === loc.am.toLowerCase() || lower === 'am' || lower === 'a') pm = false;

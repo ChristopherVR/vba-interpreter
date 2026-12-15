@@ -121,8 +121,8 @@ export function renderDate(
 			case 'w':
 				out +=
 					t === 'w'
-						? String(weekdayOf(serial, opts.firstDay))
-						: String(weekOfYear(serial, opts.firstDay, opts.firstWeek, true));
+						? String(weekdayOf(serial, opts.firstDay, loc))
+						: String(weekOfYear(serial, opts.firstDay, opts.firstWeek, true, loc));
 				break;
 			case 'm':
 				if (afterHour && t.length <= 2) out += t.length === 2 ? pad(p.minute) : String(p.minute);

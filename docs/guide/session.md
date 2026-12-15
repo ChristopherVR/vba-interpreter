@@ -42,13 +42,39 @@ fails. The [optional interpreter debugger](./running#interactive-debugging) then
 
 ## Regional settings
 
-The runtime never reads the machine's locale. `locale` is a `VbaLocale`: decimal and grouping
-symbols, list separator, date order and separators, short and long date and time formats, AM and
-PM, currency symbol and placement, month and day names, and the collation tag used for
-`Option Compare Text`. `makeLocale(overrides)` starts from `EN_US`.
+The runtime uses the `VbaLocale` passed in `session.locale`. It never reads the
+machine's regional settings. Import a preset from `vba-interpreter/runtime` or
+use `makeLocale(overrides)` to replace individual settings from `EN_US`. The
+tag identifies the profile. Setting a tag alone keeps the other fields unchanged.
 
-It matters more than it may seem: `CDbl("1,5")` is 1.5 with a comma decimal and 15 with a comma
-grouping symbol, exactly as in Office.
+| Profile           | 4 March 2024 | 15:04:05   | Negative currency example | First week of the year         |
+| ----------------- | ------------ | ---------- | ------------------------- | ------------------------------ |
+| `EN_US` (default) | 3/4/2024     | 3:04:05 PM | ($1,234.50)               | Contains 1 January             |
+| `EN_AU`           | 4/03/2024    | 3:04:05 PM | -$1,234.50                | Contains 1 January             |
+| `EN_GB`           | 04/03/2024   | 15:04:05   | -£1,234.50                | At least four days in the year |
+| `DE_DE`           | 04.03.2024   | 15:04:05   | -1.234,50 €               | At least four days in the year |
+| `FR_FR`           | 04/03/2024   | 15:04:05   | -1 234,50 €               | At least four days in the year |
+
+French digit groups use a narrow non-breaking space (U+202F). Numeric conversions
+and formatting share the selected punctuation. `CDbl("1,5")` gives 1.5 in
+`DE_DE` and 15 in `EN_US`. [DateValue](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/datevalue-function)
+and `CDate` use the selected date order and accept full and abbreviated month names,
+including `März` and `févr.`.
+
+The optional `firstDay` and `firstWeek` fields use VBA numbering. Zero in a
+[DatePart](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/datepart-function),
+`DateDiff`, `Weekday` or `Format` week argument selects the regional setting.
+Omitting those arguments keeps VBA's Sunday and 1 January defaults.
+[WeekdayName](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/weekdayname-function)
+uses the system day by default. That day is Sunday in `EN_US` and Monday in the
+other four profiles.
+
+The four additional profiles use Windows NLS reference data obtained with
+[CultureInfo](https://learn.microsoft.com/en-us/dotnet/api/system.globalization.cultureinfo.-ctor?view=netframework-4.8.1)
+on .NET Framework with user overrides disabled. The reference probe in
+`src/runtime/locale.test.ts` records the Windows version and examples.
+Actual Office settings can vary. The profiles do not localize every Boolean
+format, change text collation or model all regional calendars.
 
 ## Clock and time zone
 

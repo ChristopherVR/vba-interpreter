@@ -66,22 +66,22 @@ Also not covered:
 - The [interactive debugger](./running#interactive-debugging) is interpreter-only. It offers
   bounded scalar inspection. Evaluating watches and editing suspended variables are unsupported.
 - `DoEvents` yields to the host's event loop and returns 0.
-- Date literals and conversions were observed on one machine configuration (en-US, a
-  `yyyy-MM-dd` short date); other regional settings are supported through `VbaLocale` but less
-  tested.
+- The Excel capture suite uses en-US and an ISO short date. Additional
+  [regional profiles](./session#regional-settings) have Windows NLS reference fixtures.
+  Captures from Office under these settings are still needed.
 - Visio's Macros dialog rules have not been observed; `listProcedures` uses the generic rules for
   it.
 
 ### Priority for parity work
 
-| Area                       | Limit today                                                                                                                                                         | What to verify next                                                                                                                                          |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Binary strings             | Host values, dictionary keys and fixed-length assignments have byte-level tests. JavaScript text alone loses the trailing byte.                                     | Check transports between the worker and host, including odd bytes in arrays, and compare results with native applications.                                   |
-| Numeric precision          | Typed Double arithmetic preserves intermediate precision within supported expressions.                                                                              | Check other Office builds, Currency and transcendental functions.                                                                                            |
-| Regional settings          | The corpus uses en-US and an ISO short date. ANSI byte conversions are not a general Windows code-page layer, and East Asian width/kana conversions raise an error. | Compare captures from representative date formats and code pages; document each added locale with expected outputs and tests.                                |
-| Forms and document objects | The interpreter executes the language and binds host objects; it does not draw UserForms or implement Word, Excel, PowerPoint or Visio object models.               | Use host-side conformance fixtures for form lifecycle, Office document events and common read/write object members. Keep the language engine format-neutral. |
-| Interactive execution      | Trusted hosts can pause and step in the interpreter. Synchronous storage reads may require a deferred pause.                                                        | Verify editor integration and parity of breakpoint locations in other executors.                                                                             |
-| Macro discovery            | Visio uses generic rules for listing procedures.                                                                                                                    | Compare benign representative projects with the Visio Macros dialog and record rules before implementing them.                                               |
+| Area                       | Limit today                                                                                                                                           | What to verify next                                                                                                                                          |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Binary strings             | Host values, dictionary keys and fixed-length assignments have byte-level tests. JavaScript text alone loses the trailing byte.                       | Check transports between the worker and host, including odd bytes in arrays, and compare results with native applications.                                   |
+| Numeric precision          | Typed Double arithmetic preserves intermediate precision within supported expressions.                                                                | Check other Office builds, Currency and transcendental functions.                                                                                            |
+| Regional settings          | Australian and UK English, French and German profiles cover date, number, currency and week settings. ANSI conversion currently uses Windows-1252.    | Compare additional Office locales and code pages, including East Asian width and kana conversions.                                                           |
+| Forms and document objects | The interpreter executes the language and binds host objects; it does not draw UserForms or implement Word, Excel, PowerPoint or Visio object models. | Use host-side conformance fixtures for form lifecycle, Office document events and common read/write object members. Keep the language engine format-neutral. |
+| Interactive execution      | Trusted hosts can pause and step in the interpreter. Synchronous storage reads may require a deferred pause.                                          | Verify editor integration and parity of breakpoint locations in other executors.                                                                             |
+| Macro discovery            | Visio uses generic rules for listing procedures.                                                                                                      | Compare benign representative projects with the Visio Macros dialog and record rules before implementing them.                                               |
 
 Sandbox refusals and source-only execution are security boundaries, not parity work.
 

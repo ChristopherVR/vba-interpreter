@@ -7,7 +7,7 @@
  * {@link makeLocale}; {@link EN_US} is the default.
  */
 export interface VbaLocale {
-	/** BCP 47 tag used for text collation (`Option Compare Text`). */
+	/** BCP 47 tag identifying the profile. Collation remains locale-independent. */
 	readonly tag: string;
 	/** Decimal symbol, e.g. "." or ",". */
 	readonly decimal: string;
@@ -19,6 +19,10 @@ export interface VbaLocale {
 	readonly dateOrder: 'mdy' | 'dmy' | 'ymd';
 	/** Date separator, e.g. "/". */
 	readonly dateSep: string;
+	/** System week start for an explicit zero argument (1 Sunday through 7 Saturday). */
+	readonly firstDay?: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+	/** System week one for an explicit zero argument (1 January 1, 2 four days, 3 full week). */
+	readonly firstWeek?: 1 | 2 | 3;
 	/** Time separator, e.g. ":". */
 	readonly timeSep: string;
 	/** Short date in Format codes, e.g. "m/d/yyyy". */
@@ -67,6 +71,8 @@ export const EN_US: VbaLocale = Object.freeze({
 	list: ',',
 	dateOrder: 'mdy',
 	dateSep: '/',
+	firstDay: 1,
+	firstWeek: 1,
 	timeSep: ':',
 	shortDate: 'm/d/yyyy',
 	longDate: 'dddd, mmmm d, yyyy',
@@ -125,3 +131,79 @@ export const EN_US: VbaLocale = Object.freeze({
 /** A locale built from en-US with some settings replaced. */
 export const makeLocale = (overrides: Partial<VbaLocale>): VbaLocale =>
 	Object.freeze({ ...EN_US, ...overrides });
+
+// Windows NLS profiles captured without user overrides. See locale.test.ts for
+// the read-only reference probe and examples. Only the host selects a profile.
+const names = (text: string): readonly string[] => Object.freeze(text.split(' '));
+
+/** English (Australia), day first and a 12-hour clock. */
+export const EN_AU: VbaLocale = makeLocale({
+	tag: 'en-AU',
+	dateOrder: 'dmy',
+	shortDate: 'd/mm/yyyy',
+	longDate: 'dddd, d mmmm yyyy',
+	currencyNegative: 1,
+	firstDay: 2,
+});
+
+/** English (United Kingdom), day first and a 24-hour clock. */
+export const EN_GB: VbaLocale = makeLocale({
+	tag: 'en-GB',
+	dateOrder: 'dmy',
+	shortDate: 'dd/mm/yyyy',
+	longDate: 'dd mmmm yyyy',
+	longTime: 'hh:mm:ss',
+	currencySymbol: '£',
+	currencyNegative: 1,
+	firstDay: 2,
+	firstWeek: 2,
+});
+
+const european = {
+	decimal: ',',
+	list: ';',
+	dateOrder: 'dmy',
+	longTime: 'hh:mm:ss',
+	am: '',
+	pm: '',
+	currencySymbol: '€',
+	currencyPositive: 3,
+	currencyNegative: 8,
+	firstDay: 2,
+	firstWeek: 2,
+} as const;
+
+/** German (Germany). */
+export const DE_DE: VbaLocale = makeLocale({
+	...european,
+	tag: 'de-DE',
+	thousands: '.',
+	dateSep: '.',
+	shortDate: 'dd.mm.yyyy',
+	longDate: 'dddd, d. mmmm yyyy',
+	monthNames: names(
+		'Januar Februar März April Mai Juni Juli August September Oktober November Dezember',
+	),
+	monthAbbr: names('Jan Feb Mrz Apr Mai Jun Jul Aug Sep Okt Nov Dez'),
+	dayNames: names('Sonntag Montag Dienstag Mittwoch Donnerstag Freitag Samstag'),
+	dayAbbr: names('So Mo Di Mi Do Fr Sa'),
+	trueName: 'Wahr',
+	falseName: 'Falsch',
+});
+
+/** French (France), using a narrow non-breaking space for digit grouping. */
+export const FR_FR: VbaLocale = makeLocale({
+	...european,
+	tag: 'fr-FR',
+	thousands: '\u202f',
+	shortDate: 'dd/mm/yyyy',
+	longDate: 'dddd d mmmm yyyy',
+	monthNames: names(
+		'janvier février mars avril mai juin juillet août septembre octobre novembre décembre',
+	),
+	monthAbbr: names('janv. févr. mars avr. mai juin juil. août sept. oct. nov. déc.'),
+	dayNames: names('dimanche lundi mardi mercredi jeudi vendredi samedi'),
+	dayAbbr: names('dim. lun. mar. mer. jeu. ven. sam.'),
+	trueName: 'Vrai',
+	falseName: 'Faux',
+});

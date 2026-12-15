@@ -12,7 +12,7 @@ import { dateArg } from './datetime';
 import { VbaRuntimeError } from './errors';
 import { DEFAULT_ENV, type VbaEnv } from './env';
 import { NULL, VT, vDate, vDbl, vInt, vLng, type Value, given } from './value';
-import { weekdayOf, weekOfYear } from './week';
+import { SYSTEM_FIRST_DAY, weekdayOf, weekOfYear } from './week';
 
 type Interval = 'yyyy' | 'q' | 'm' | 'y' | 'd' | 'w' | 'ww' | 'h' | 'n' | 's';
 const INTERVALS = new Set<string>(['yyyy', 'q', 'm', 'y', 'd', 'w', 'ww', 'h', 'n', 's']);
@@ -144,7 +144,9 @@ export function dateDiff(
 		case 'ww': {
 			// Count the first days of the week passed: weeks starting on `fd`.
 			const shift = (x: number): number =>
-				Math.floor((splitSerial(x).day - weekStartOffset(fd || 1)) / 7);
+				Math.floor(
+					(splitSerial(x).day - weekStartOffset(fd || env.locale.firstDay || SYSTEM_FIRST_DAY)) / 7,
+				);
 			r = shift(b) - shift(a);
 			break;
 		}
@@ -195,9 +197,9 @@ export function datePart(
 		case 'd':
 			return vInt(p.day);
 		case 'w':
-			return vInt(weekdayOf(d, fd));
+			return vInt(weekdayOf(d, fd, env.locale));
 		case 'ww':
-			return vInt(weekOfYear(splitSerial(d).day, fd, fw));
+			return vInt(weekOfYear(splitSerial(d).day, fd, fw, false, env.locale));
 		case 'h':
 			return vInt(p.hour);
 		case 'n':
