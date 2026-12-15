@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { assignArray } from './array-build';
 import { letAs } from './coerce';
+import { alignString } from './index';
 import { cat } from './concat';
 import { makeEnv } from './env';
 import { makeLimits } from './limits';
@@ -40,4 +41,18 @@ it('round trips every byte across odd boundaries including embedded NULs', () =>
 	const bytes = assignArray(VT.Byte, packed);
 	expect(bytes.values().map((b) => b.vt === VT.Byte && b.v)).toEqual([97, 0, 98, 128, 67]);
 	expect(strConv(packed, vInt(64))).toEqual(input);
+});
+
+it('aligns only complete units, checking output size including the preserved final byte', () => {
+	const input = cat(vStr('AB'), chrB(vInt(0)));
+	const source = cat(vStr('Z'), chrB(vInt(255)));
+	expect(alignString(input, source, 'left')).toEqual({ vt: VT.String, v: 'Z ', tailByte: 0 });
+	expect(alignString(input, source, 'right')).toEqual({ vt: VT.String, v: ' Z', tailByte: 0 });
+	expect(alignString(vStr('AB'), source, 'right', small)).toEqual(vStr(' Z'));
+	expect(() => alignString(input, source, 'left', small)).toThrow(
+		expect.objectContaining({ number: 14 }),
+	);
+	const charge = vi.fn();
+	alignString(vStr('A'.repeat(2048)), source, 'left', makeEnv({ meter: { charge } }));
+	expect(charge).toHaveBeenCalledWith(2048);
 });

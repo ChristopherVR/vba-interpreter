@@ -19,6 +19,7 @@ import {
 	type Value,
 } from '../value';
 import { arrayOf } from '../array-build';
+import { binaryString } from '../binary-string';
 import { vArr } from '../value';
 import { createDictionary } from './dictionary';
 import { hashKey, keyText } from './dictionary-keys';
@@ -128,6 +129,56 @@ describe('Scripting.Dictionary', () => {
 		expect(keys(d)).toEqual([vStr('')]);
 	});
 
+	it('distinguishes all one-byte keys, with Empty resolving the most recent match', () => {
+		const d = newDict({ maxCollectionItems: 258 });
+		add(d, vStr(''), vStr('text'));
+		add(d, vInt(0), vStr('number'));
+		for (let i = 0; i < 256; i++) add(d, binaryString('', i), vInt(i));
+		expect(count(d)).toBe(258);
+		expect(code(() => add(d, binaryString('x', 1), EMPTY))).toBe(7);
+		expect(code(() => add(d, binaryString('', 0), EMPTY))).toBe(457);
+		expect(code(() => add(d, EMPTY, EMPTY))).toBe(457);
+		for (let i = 255; i >= 0; i--) {
+			expect(d.get('', [EMPTY])).toEqual(vInt(i));
+			expect(d.get('', [binaryString('', i)])).toEqual(vInt(i));
+			d.call('Remove', [EMPTY]);
+		}
+		expect(keys(d)).toEqual([vStr(''), vInt(0)]);
+		d.call('RemoveAll', []);
+		expect(has(d, EMPTY)).toBe(false);
+		add(d, EMPTY, vInt(5));
+		expect(has(d, binaryString('', 0))).toBe(true);
+		expect(has(d, binaryString('\0', 0))).toBe(false);
+	});
+
+	it('keeps the original bytes when assigning an equivalent key', () => {
+		const first = binaryString('', 1);
+		const second = binaryString('', 2);
+		const d = newDict();
+		add(d, first, vStr('a'));
+		add(d, second, vStr('b'));
+		d.let('Key', [first], EMPTY);
+		d.let('Key', [second], EMPTY);
+		expect(keys(d)).toEqual([first, second]);
+		expect(d.get('', [EMPTY])).toEqual(vStr('b'));
+		d.call('RemoveAll', []);
+		d.let('CompareMode', [], vInt(1));
+		add(d, first, vStr('a'));
+		d.let('Key', [first], second);
+		expect(keys(d)).toEqual([first]);
+	});
+
+	it('checks the complete byte length for host-supplied keys and hashes', () => {
+		const d = newDict({ maxStringLength: 2 });
+		const fits = binaryString('A', 0);
+		const over = binaryString('AA', 0);
+		add(d, fits, EMPTY);
+		expect(code(() => add(d, over, EMPTY))).toBe(14);
+		expect(code(() => d.get('HashVal', [over]))).toBe(14);
+		expect(code(() => d.let('Key', [fits], over))).toBe(14);
+		expect(keys(d)).toEqual([fits]);
+	});
+
 	it('compares objects by identity, and Nothing with Nothing', () => {
 		const d = newDict();
 		const a = newDict();
@@ -154,7 +205,7 @@ describe('Scripting.Dictionary', () => {
 		const d = newDict();
 		for (const k of ['a', 'b', 'c', 'd']) add(d, vStr(k), vInt(0));
 		const seen: string[] = [];
-		for (const k of d.enumerate?.() as Iterable<Value>) {
+		for (const k of d.enumerate!() as Iterable<Value>) {
 			const s = (k as { v: string }).v;
 			seen.push(s);
 			if (s === 'a') {

@@ -8,14 +8,12 @@ import {
 	VbaArray,
 	VbaRuntimeError,
 	debugPrint,
-	fixLen,
+	alignString,
 	midAssign,
 	midBAssign,
 	scalar,
 	toLng,
-	toStr,
 	vArr,
-	vStr,
 	type PrintPart,
 	type Ref,
 	type Value,
@@ -232,11 +230,7 @@ function padStatement(
 					lsetRecord(cur.v, v);
 					return undefined;
 				}
-				const n = toStr(scalar(cur), f.session).length;
-				const s = toStr(v, f.session);
-				cell.set(
-					vStr(side === 'left' ? fixLen(s, n) : s.length >= n ? s.slice(0, n) : s.padStart(n, ' ')),
-				);
+				cell.set(alignString(cur, v, side, f.session));
 				return undefined;
 			};
 			return r instanceof Promise ? r.then(put) : put(r);

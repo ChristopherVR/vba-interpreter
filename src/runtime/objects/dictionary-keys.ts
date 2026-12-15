@@ -6,7 +6,9 @@
 //   Single (0.1 and CSng(0.1) are one key); otherwise values compare exactly (16777217 is not
 //   CSng(16777216), and 0.1 is not CDbl(CSng(0.1))).
 // - A String never equals a number ("1" and 1 are two keys). Empty equals "" and every numeric
-//   zero, though "" and 0 are two keys; a lookup that could mean either finds the newer one.
+//   zero, plus any one-byte String (Len = 0). The newest such match wins.
+// - Binary comparisons include a final unmatched byte. HashVal, text and database
+//   comparisons only see complete code units, even for a one-byte key.
 // - Null equals only Null, an Error value only the same Error, Nothing only Nothing, and an object
 //   only itself (its identity, never its default member). Arrays raise error 5.
 // - CompareMode 1 (text) and any mode from 3 up compare strings without case, with the Windows
@@ -19,10 +21,11 @@
 // Single, Empty, Null and Nothing 0. The table itself is not needed for lookups: keys are filed
 // in a Map by the identity above.
 import { toDbl } from '../coerce';
-import type { VbaEnv } from '../env';
+import { chargeWork, type VbaEnv } from '../env';
 import { VbaRuntimeError } from '../errors';
+import { checkStringLength } from '../limits';
 import { lowerUnit } from '../text-case';
-import type { Value } from '../value';
+import type { Value, VStr } from '../value';
 
 /** The slot of the Empty key. */
 export const EMPTY_SLOT = 'E';
@@ -38,6 +41,7 @@ export type NumberKind = 'single' | 'float' | 'exact';
 export interface KeyInfo {
 	/** Equal keys share the slot (a string, or the object itself for an object key). */
 	readonly slot: unknown;
+	readonly singleByte?: true;
 	/** For a number: its value and kind. */
 	readonly num?: { readonly value: number; readonly kind: NumberKind };
 }
@@ -79,6 +83,17 @@ function badKey(): never {
 	throw new VbaRuntimeError(5);
 }
 
+/** An Empty key also matches strings with no complete characters and numeric zero. */
+export function matchesEmpty(info: KeyInfo): boolean {
+	return info.slot === ZERO_SLOT || info.slot === EMPTY_TEXT_SLOT || info.singleByte === true;
+}
+
+function checkTextKey(key: VStr, env: VbaEnv): void {
+	const length = key.v.length + (key.tailByte === undefined ? 0 : 1);
+	checkStringLength(length, env.limits);
+	chargeWork(env, length);
+}
+
 /** Files a key: its slot, and for a number its value. */
 export function keyInfo(key: Value, mode: number, env: VbaEnv): KeyInfo {
 	switch (key.vt) {
@@ -87,6 +102,11 @@ export function keyInfo(key: Value, mode: number, env: VbaEnv): KeyInfo {
 		case 1:
 			return { slot: 'Z' };
 		case 8:
+			checkTextKey(key, env);
+			if (mode === 0 && key.tailByte !== undefined) {
+				const slot = `b:${key.tailByte}:${key.v}`;
+				return key.v === '' ? { slot, singleByte: true } : { slot };
+			}
 			return { slot: `s:${keyText(key.v, mode)}` };
 		case 9:
 			return { slot: key.v === null ? 'N' : (key.v.identity?.() ?? key.v) };
@@ -149,6 +169,7 @@ export function hashKey(
 		case 1:
 			return 0;
 		case 8:
+			checkTextKey(key, env);
 			return hashText(key.v, mode);
 		case 9:
 			return key.v === null ? 0 : objectHash(key.v) % 1201;

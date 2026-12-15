@@ -75,7 +75,7 @@ Also not covered:
 
 | Area                       | Limit today                                                                                                                                                         | What to verify next                                                                                                                                          |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Binary strings             | A host that extracts plain JavaScript text sees complete UTF-16 units only.                                                                                         | Verify odd-length values passed through host objects, dictionary keys and fixed-length fields.                                                               |
+| Binary strings             | Host values, dictionary keys and fixed-length assignments have byte-level tests. JavaScript text alone loses the trailing byte.                                     | Check transports between the worker and host, including odd bytes in arrays, and compare results with native applications.                                   |
 | Numeric precision          | Constant folding covers literal Double arithmetic. Expressions containing variables still use binary64 for intermediate results.                                    | Compare expressions mixing typed variables and literals across Office builds.                                                                                |
 | Regional settings          | The corpus uses en-US and an ISO short date. ANSI byte conversions are not a general Windows code-page layer, and East Asian width/kana conversions raise an error. | Compare captures from representative date formats and code pages; document each added locale with expected outputs and tests.                                |
 | Forms and document objects | The interpreter executes the language and binds host objects; it does not draw UserForms or implement Word, Excel, PowerPoint or Visio object models.               | Use host-side conformance fixtures for form lifecycle, Office document events and common read/write object members. Keep the language engine format-neutral. |
@@ -110,6 +110,21 @@ less than 1 raises error 5 before the optional length is converted.
 `StrConv` uses Windows-1252 for `vbFromUnicode` and `vbUnicode`, preserving the
 byte count and trailing NUL bytes. Mixed casing and byte-conversion flags
 raise error 5, and arrays other than one-dimensional Byte arrays raise error 13.
+
+Assigning to a fixed-length `String * n` variable, array element or record field
+uses whole characters and pads with spaces. `MidB` can then replace individual
+bytes. `LSet` and `RSet` align whole characters and leave any unmatched byte
+in the **destination** untouched. Hosts can use `alignString(target, source, side, env)`
+from `vba-interpreter/runtime`, where `side` is `'left'` or `'right'`.
+
+In a `Scripting.Dictionary`, binary comparison distinguishes keys by every byte.
+`HashVal` and compare modes 1 and 2 use complete characters. `Keys` and `Items`
+retain the original bytes. A lookup with `Empty` matches zero, the empty string
+or any one-byte string. The most recently added or renamed match wins.
+
+These results were checked in a blank workbook in desktop Excel 16.0.20625.
+The VBA functions in `src/interp/binary-storage.test.ts` return hexadecimal
+text to preserve embedded zeros across the automation boundary.
 
 When writing a host, keep the whole `VStr` value to preserve an odd final
 byte. Its `v` field holds complete UTF-16 units. Its optional `tailByte` field

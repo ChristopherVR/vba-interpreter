@@ -8,11 +8,10 @@ import { VbaRuntimeError } from '../errors';
 import { EMPTY, type Value } from '../value';
 import {
 	EMPTY_SLOT,
-	EMPTY_TEXT_SLOT,
 	hashKey,
 	keyInfo,
 	singleOf,
-	ZERO_SLOT,
+	matchesEmpty,
 	type KeyInfo,
 } from './dictionary-keys';
 
@@ -40,6 +39,8 @@ export class DictionaryStore extends CountingStore {
 	private tail: Entry | null = null;
 	private seq = 0;
 	private readonly slots = new Map<unknown, Entry>();
+	/** At most 256 one-byte strings, the empty string and numeric zero, in filing order. */
+	private readonly emptyMatches: Entry[] = [];
 	/** Number keys that take part in the Single comparison, by their Single value. */
 	private readonly singles = new Map<number, Entry[]>();
 	private readonly objectIds = new WeakMap<object, number>();
@@ -62,12 +63,8 @@ export class DictionaryStore extends CountingStore {
 		const consider = (e: Entry | undefined): void => {
 			if (e && (!best || e.seq > best.seq)) best = e;
 		};
-		if (info.slot === EMPTY_SLOT) {
-			consider(this.slots.get(EMPTY_TEXT_SLOT));
-			consider(this.slots.get(ZERO_SLOT));
-		} else if (info.slot === EMPTY_TEXT_SLOT || info.slot === ZERO_SLOT) {
-			consider(this.slots.get(EMPTY_SLOT));
-		}
+		if (info.slot === EMPTY_SLOT) consider(this.emptyMatches.at(-1));
+		else if (matchesEmpty(info)) consider(this.slots.get(EMPTY_SLOT));
 		const num = info.num;
 		if (num && num.kind !== 'exact') {
 			const others = this.singles.get(singleOf(num.value)) ?? [];
@@ -103,6 +100,7 @@ export class DictionaryStore extends CountingStore {
 
 	private file(e: Entry): void {
 		this.slots.set(e.info.slot, e);
+		if (matchesEmpty(e.info)) this.emptyMatches.push(e);
 		const num = e.info.num;
 		if (num && num.kind !== 'exact') {
 			const s = singleOf(num.value);
@@ -114,6 +112,7 @@ export class DictionaryStore extends CountingStore {
 
 	private unfile(e: Entry): void {
 		this.slots.delete(e.info.slot);
+		if (matchesEmpty(e.info)) this.emptyMatches.splice(this.emptyMatches.indexOf(e), 1);
 		const num = e.info.num;
 		if (num && num.kind !== 'exact') {
 			const s = singleOf(num.value);
@@ -176,6 +175,7 @@ export class DictionaryStore extends CountingStore {
 		for (const e of all) e.removed = true;
 		this.head = this.tail = null;
 		this.slots.clear();
+		this.emptyMatches.length = 0;
 		this.singles.clear();
 		this.count = 0;
 		for (const e of all) {
@@ -189,7 +189,10 @@ export class DictionaryStore extends CountingStore {
 		const e = this.find(oldKey) ?? notFound();
 		const info = this.info(newKey);
 		const clash = this.lookup(info);
-		if (clash && clash !== e) throw new VbaRuntimeError(457);
+		// Assigning an equivalent key preserves the original bytes, type and order.
+		// Empty can match several entries, even when lookup found a newer one.
+		if (clash === e || (info.slot === EMPTY_SLOT && matchesEmpty(e.info))) return;
+		if (clash) throw new VbaRuntimeError(457);
 		this.unfile(e);
 		const old = e.key;
 		e.key = newKey;

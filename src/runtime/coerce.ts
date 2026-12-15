@@ -2,10 +2,11 @@
 // assignment to a typed variable and the operand conversions of the operators; `convert` is the
 // C* functions, which differ only in reading Error values (CInt(CVErr(5)) is 5 where assigning
 // CVErr(5) to an Integer raises 13). The numeric conversions live in coerce-num.ts.
-import { fromByteArray } from './binary-string';
+import { binaryString, fromByteArray } from './binary-string';
 import { checkDate, isDateSerial } from './date-serial';
 import { dateToStr, parseDate } from './date-text';
-import { currentYear, DEFAULT_ENV, type VbaEnv } from './env';
+import { checkStringLength } from './limits';
+import { chargeWork, currentYear, DEFAULT_ENV, type VbaEnv } from './env';
 import { VbaRuntimeError } from './errors';
 import { curToString, decToString } from './fixed';
 import { parseNum, parsesAsDouble, parsedToNumber } from './numparse';
@@ -29,6 +30,7 @@ import {
 	vSng,
 	vStr,
 	type Value,
+	type VStr,
 } from './value';
 
 export { toBigInt, toByte, toCur, toDbl, toDec, toInt, toLLng, toLng, toSng } from './coerce-num';
@@ -266,3 +268,25 @@ export const fixedInit = (n: number): string => String.fromCharCode(0).repeat(n)
 /** Pads or truncates a string to a fixed length (`String * n`, [MS-VBAL] 5.5.1.2.5). */
 export const fixLen = (s: string, n: number): string =>
 	s.length >= n ? s.slice(0, n) : s.padEnd(n, ' ');
+
+/**
+ * String `LSet` and `RSet` replace only complete UTF-16 units. An unmatched
+ * byte in the destination stays in place, even when it is the entire string.
+ */
+export function alignString(
+	target: Value,
+	source: Value,
+	side: 'left' | 'right',
+	env: VbaEnv = DEFAULT_ENV,
+): VStr {
+	const dest = scalar(target);
+	const width = toStr(dest, env).length;
+	const tail = dest.vt === VT.String ? dest.tailByte : undefined;
+	const length = width + (tail === undefined ? 0 : 1);
+	checkStringLength(length, env.limits);
+	chargeWork(env, length);
+	const text = toStr(scalar(source), env);
+	const result =
+		side === 'left' || text.length >= width ? fixLen(text, width) : text.padStart(width, ' ');
+	return binaryString(result, tail);
+}
