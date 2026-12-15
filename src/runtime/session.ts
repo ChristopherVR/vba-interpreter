@@ -126,6 +126,10 @@ export function createSession(options: SessionOptions = {}): VbaSession {
 		projectName,
 		platform,
 		objectFactories,
-		files: new FileTable(platform.files, () => options.meter?.poll?.()),
+		files: new FileTable(
+			platform.files,
+			() => options.meter?.poll?.(),
+			options.locale?.ansiCodePage,
+		),
 	};
 }

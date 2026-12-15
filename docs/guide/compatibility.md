@@ -78,7 +78,7 @@ Also not covered:
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Binary strings             | Host values, dictionary keys and fixed-length assignments have byte-level tests. JavaScript text alone loses the trailing byte.                       | Check transports between the worker and host, including odd bytes in arrays, and compare results with native applications.                                   |
 | Numeric precision          | Typed Double arithmetic preserves intermediate precision within supported expressions.                                                                | Check other Office builds, Currency and transcendental functions.                                                                                            |
-| Regional settings          | Australian and UK English, French and German profiles cover date, number, currency and week settings. ANSI conversion currently uses Windows-1252.    | Compare additional Office locales and code pages, including East Asian width and kana conversions.                                                           |
+| Regional settings          | Australian and UK English, French and German profiles cover date, number, currency and week settings. ANSI supports Windows-1250, 1251 and 1252.      | Compare additional Office locales and code pages, including East Asian width and kana conversions.                                                           |
 | Forms and document objects | The interpreter executes the language and binds host objects; it does not draw UserForms or implement Word, Excel, PowerPoint or Visio object models. | Use host-side conformance fixtures for form lifecycle, Office document events and common read/write object members. Keep the language engine format-neutral. |
 | Interactive execution      | Trusted hosts can pause and step in the interpreter. Synchronous storage reads may require a deferred pause.                                          | Verify editor integration and parity of breakpoint locations in other executors.                                                                             |
 | Macro discovery            | Visio uses generic rules for listing procedures.                                                                                                      | Compare benign representative projects with the Visio Macros dialog and record rules before implementing them.                                               |
@@ -131,7 +131,8 @@ With a valid Long argument, a Null String propagates as Null in the Variant
 form and raises error 94 in the `$` form. For non-Null `MidB` text, a start
 less than 1 raises error 5 before the optional length is converted.
 
-`StrConv` uses Windows-1252 for `vbFromUnicode` and `vbUnicode`, preserving the
+`StrConv` uses the [selected ANSI code page](./session#ansi-code-pages) for
+`vbFromUnicode` and `vbUnicode` (Windows-1252 by default), preserving the
 byte count and trailing NUL bytes. Mixed casing and byte-conversion flags
 raise error 5, and arrays other than one-dimensional Byte arrays raise error 13.
 

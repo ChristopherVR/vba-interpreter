@@ -53,7 +53,8 @@ function wrapS(v: Value, env: VbaEnv, f: (s: string) => string): Value {
 /** `Len(s)`: the length of the string form; Null gives Null; a UDT, its record length. */
 export function len(v: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	// A user-defined type: the bytes its record takes in a file (Excel: no padding, ANSI text).
-	if (v.vt === 36) return vLng(encodeRecord(v, { variant: false }, false).length);
+	if (v.vt === 36)
+		return vLng(encodeRecord(v, { variant: false }, false, env.locale.ansiCodePage).length);
 	const s = str(v, env);
 	return s === undefined ? NULL : vLng(s.length);
 }
@@ -249,7 +250,7 @@ function repeatString(k: number, c: Value, env: VbaEnv): Value {
 		unit = c.v[0] as string;
 	} else {
 		// Excel coerces the character code to a signed Integer, then uses its low ANSI byte.
-		unit = ansiChar(toInt(c, env) & 0xff);
+		unit = ansiChar(toInt(c, env) & 0xff, env.locale.ansiCodePage);
 	}
 	checkStringLength(k, env.limits);
 	chargeWork(env, k);
@@ -260,7 +261,7 @@ function repeatString(k: number, c: Value, env: VbaEnv): Value {
 export function asc(v: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	const s = str(v, env) ?? nullUse();
 	if (s === '') invalid();
-	return vInt(ansiCode(s.charCodeAt(0)));
+	return vInt(ansiCode(s.charCodeAt(0), env.locale.ansiCodePage));
 }
 
 /** `AscW(s)`: the first UTF-16 code unit, as a signed Integer. */
@@ -282,7 +283,7 @@ export function ascB(v: Value, env: VbaEnv = DEFAULT_ENV): Value {
 export function chr(n: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	const code = toLng(scalar(n), env);
 	if (code < 0 || code > 255) invalid();
-	return vStr(ansiChar(code));
+	return vStr(ansiChar(code, env.locale.ansiCodePage));
 }
 
 /** `ChrW(n)` / `ChrW$`: a UTF-16 code unit, -32768..65535. */

@@ -40,7 +40,7 @@ export class Reader {
 	}
 	text(n: number): string {
 		const d = this.take(n);
-		return decodeAnsi(new Uint8Array(d.buffer));
+		return decodeAnsi(new Uint8Array(d.buffer), this.f.ansiCodePage);
 	}
 }
 

@@ -5,6 +5,7 @@ import {
 	decodeAnsi,
 	encodeAnsi,
 	resolvePath,
+	type AnsiCodePage,
 	type VbaDirEntry,
 	type VbaFileAttributes,
 	type VbaFileLimits,
@@ -37,9 +38,11 @@ type Node = FileNode | FolderNode;
 export interface MemoryFileSystemOptions {
 	/**
 	 * Files to start with, by path (`data/in.csv` or `C:\data\in.csv`); text is stored as ANSI
-	 * (Windows-1252), as VBA reads it. Their folders are created.
+	 * (by default Windows-1252). Their folders are created.
 	 */
 	readonly files?: Readonly<Record<string, string | Uint8Array>>;
+	/** Code page for string seeds and readText. Raw file bytes are independent. */
+	readonly ansiCodePage?: AnsiCodePage;
 	/** False makes every change fail with error 75 (default true). */
 	readonly writable?: boolean;
 	/** The drive letter the program sees (default `C`). */
@@ -58,6 +61,7 @@ export class MemoryFileSystem implements VbaFileSystem {
 	readonly drive: string;
 	readonly limits: Partial<VbaFileLimits>;
 	private readonly root: FolderNode;
+	private readonly ansiCodePage: AnsiCodePage;
 	private readonly now: () => Date;
 	private readonly maxTotalBytes: number;
 	private readonly maxEntries: number;
@@ -66,6 +70,7 @@ export class MemoryFileSystem implements VbaFileSystem {
 
 	constructor(options: MemoryFileSystemOptions = {}) {
 		this.writable = options.writable ?? true;
+		this.ansiCodePage = options.ansiCodePage ?? 1252;
 		this.drive = options.drive ?? 'C';
 		this.limits = options.limits ?? {};
 		this.now = options.now ?? (() => new Date());
@@ -75,7 +80,10 @@ export class MemoryFileSystem implements VbaFileSystem {
 		for (const [path, content] of Object.entries(options.files ?? {})) {
 			const names = this.parse(path);
 			for (let i = 1; i < names.length; i++) this.ensureFolder(names.slice(0, i));
-			this.put(names, typeof content === 'string' ? encodeAnsi(content) : content.slice());
+			this.put(
+				names,
+				typeof content === 'string' ? encodeAnsi(content, this.ansiCodePage) : content.slice(),
+			);
 		}
 	}
 
@@ -263,6 +271,6 @@ export class MemoryFileSystem implements VbaFileSystem {
 	readText(path: string): string | undefined {
 		const node = this.find(this.parse(path));
 		if (node?.kind !== 'file') return undefined;
-		return decodeAnsi(node.data);
+		return decodeAnsi(node.data, this.ansiCodePage);
 	}
 }

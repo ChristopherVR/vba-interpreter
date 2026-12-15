@@ -76,6 +76,31 @@ on .NET Framework with user overrides disabled. The reference probe in
 Actual Office settings can vary. The profiles do not localize every Boolean
 format, change text collation or model all regional calendars.
 
+### ANSI code pages
+
+Set `session.locale` to `makeLocale({ ansiCodePage: 1251 })` for Cyrillic text.
+This field is independent of date and number formats. The
+[single-byte Windows code pages](https://learn.microsoft.com/en-us/windows/win32/intl/code-page-identifiers)
+available are 1250 for Central European, 1251 for Cyrillic and 1252 for Western
+European text. All built-in profiles use 1252 unless overridden.
+
+The selected page applies to `Asc`, `Chr`, numeric character arguments to `String`,
+[StrConv](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/strconv-function),
+sequential file text, strings in `Get` and `Put` records, and ANSI TextStreams.
+`Chr(163)` produces `Ł`, `Ј` or `£` on pages 1250, 1251 or 1252 respectively.
+`AscW`, `ChrW`, Unicode TextStreams and raw byte transfers are unchanged.
+For in-memory file seeds and host-side reads, see [file settings](./platforms#how-files-behave).
+
+Encoding works one UTF-16 code unit at a time. A character without an exact
+representation can become a best fit or `?`, so conversion can lose information.
+The reference tests in `src/runtime/ansi-pages.test.ts` check all 65,536 units
+and all 256 byte values against Windows
+[WideCharToMultiByte](https://learn.microsoft.com/en-us/windows/win32/api/stringapiset/nf-stringapiset-widechartomultibyte)
+and [MultiByteToWideChar](https://learn.microsoft.com/en-us/windows/win32/api/stringapiset/nf-stringapiset-multibytetowidechar).
+The Windows-1252 results also agree with the existing Excel conversion fixture.
+The additional pages have Windows reference data only. Double-byte code pages
+and East Asian width and kana modes remain unsupported.
+
 ## Clock and time zone
 
 `clock` returns the current instant as a JavaScript `Date`; VBA's date functions read it as local

@@ -1,5 +1,5 @@
 // The sequential file statements: Print #, Write #, Input #, Line Input # and the Input function.
-// Text is ANSI (Windows-1252) and lines end in CR LF, as Office writes them.
+// Text is single-byte ANSI (Windows-1252 by default) and lines end in CR LF, as Office writes them.
 import { ansiChar } from '../ansi';
 import { scalar, toStr } from '../coerce';
 import { dateParts } from '../date-serial';
@@ -121,7 +121,7 @@ function readField(s: VbaSession, f: OpenFile, kind: InputKind): Field {
 	if (f.pos >= f.size) throw new VbaRuntimeError(62);
 	let text = '';
 	const add = (b: number) => {
-		text += ansiChar(b);
+		text += ansiChar(b, f.ansiCodePage);
 		checkStringLength(text.length, s.limits);
 	};
 	const c = peek(f);
@@ -224,7 +224,7 @@ export function fileLineInput(s: VbaSession, n: number): Value {
 	if (f.pos >= f.size) throw new VbaRuntimeError(62);
 	let text = '';
 	while (f.pos < f.size && peek(f) !== CR) {
-		text += ansiChar(f.bytes[f.pos++] as number);
+		text += ansiChar(f.bytes[f.pos++] as number, f.ansiCodePage);
 		checkStringLength(text.length, s.limits);
 	}
 	skipLineEnd(f);
@@ -239,7 +239,7 @@ export function fileInputChars(s: VbaSession, count: number, n: number): Value {
 	checkStringLength(count, s.limits);
 	const bytes = f.readBytes(count);
 	let text = '';
-	for (const b of bytes) text += ansiChar(b);
+	for (const b of bytes) text += ansiChar(b, f.ansiCodePage);
 	return vStr(text);
 }
 

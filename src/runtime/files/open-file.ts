@@ -2,6 +2,7 @@
 // bytes of every open file of a session come out of one budget (`maxOpenBytes`), so a program
 // cannot hold more in open files than the platform allows, however many it opens.
 import { ansiChar, ansiCode } from '../ansi';
+import type { AnsiCodePage } from '../locale';
 import { raise } from '../errors';
 import type { VbaFilePath } from '../platform';
 
@@ -65,6 +66,7 @@ export class OpenFile {
 		data: Uint8Array,
 		private readonly maxBytes: number,
 		private readonly budget: BufferBudget,
+		readonly ansiCodePage: AnsiCodePage = 1252,
 	) {
 		this.bytes = data;
 		this.size = data.length;
@@ -122,7 +124,7 @@ export class OpenFile {
 
 	/** Writes text as ANSI bytes, keeping the output column. */
 	writeText(text: string): void {
-		this.writeBytes(encodeAnsi(text));
+		this.writeBytes(encodeAnsi(text, this.ansiCodePage));
 		const lastBreak = Math.max(text.lastIndexOf('\n'), text.lastIndexOf('\r'));
 		this.column = lastBreak >= 0 ? text.length - lastBreak - 1 : this.column + text.length;
 	}
@@ -133,16 +135,16 @@ export class OpenFile {
 	}
 }
 
-/** A string as ANSI (Windows-1252) bytes; characters outside it take their best fit or "?". */
-export function encodeAnsi(text: string): Uint8Array {
+/** A string as single-byte ANSI (Windows-1252 by default); characters outside it take their best fit or "?". */
+export function encodeAnsi(text: string, page: AnsiCodePage = 1252): Uint8Array {
 	const out = new Uint8Array(text.length);
-	for (let i = 0; i < text.length; i++) out[i] = ansiCode(text.charCodeAt(i));
+	for (let i = 0; i < text.length; i++) out[i] = ansiCode(text.charCodeAt(i), page);
 	return out;
 }
 
 /** ANSI bytes as a string. */
-export function decodeAnsi(bytes: Uint8Array): string {
+export function decodeAnsi(bytes: Uint8Array, page: AnsiCodePage = 1252): string {
 	let out = '';
-	for (const b of bytes) out += ansiChar(b);
+	for (const b of bytes) out += ansiChar(b, page);
 	return out;
 }

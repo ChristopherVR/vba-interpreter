@@ -4,6 +4,7 @@
 // 2-byte rank, then a 4-byte count and a 4-byte lower bound per dimension).
 import type { VbaArray } from '../array';
 import { VbaRuntimeError, notSupported } from '../errors';
+import type { AnsiCodePage } from '../locale';
 import type { VbaSession } from '../session';
 import type { Udt } from '../udt';
 import type { Value } from '../value';
@@ -14,6 +15,7 @@ import { fieldShape, type RecordShape } from './record-shape';
 export type { RecordShape } from './record-shape';
 
 class Writer {
+	constructor(readonly ansiCodePage: AnsiCodePage) {}
 	private chunks: Uint8Array[] = [];
 	length = 0;
 	push(b: Uint8Array): void {
@@ -64,7 +66,7 @@ function putString(w: Writer, s: string, prefixed: boolean): void {
 		if (s.length > 0xffff) throw new VbaRuntimeError(59);
 		w.num(2, (d) => d.setUint16(0, s.length, true));
 	}
-	w.push(encodeAnsi(s));
+	w.push(encodeAnsi(s, w.ansiCodePage));
 }
 
 function putArray(w: Writer, a: VbaArray, descriptor: boolean, binary: boolean): void {
@@ -113,8 +115,13 @@ function putUdt(w: Writer, u: Udt, binary: boolean): void {
 }
 
 /** The bytes `Put` writes for `v`. */
-export function encodeRecord(v: Value, shape: RecordShape, binary: boolean): Uint8Array {
-	const w = new Writer();
+export function encodeRecord(
+	v: Value,
+	shape: RecordShape,
+	binary: boolean,
+	page: AnsiCodePage = 1252,
+): Uint8Array {
+	const w = new Writer(page);
 	putValue(w, v, shape, true, binary);
 	return w.bytes();
 }
@@ -145,7 +152,7 @@ export function filePut(
 	shape: RecordShape,
 ): void {
 	const f = fileFor(s, n);
-	const bytes = encodeRecord(v, shape, f.mode === 'Binary');
+	const bytes = encodeRecord(v, shape, f.mode === 'Binary', f.ansiCodePage);
 	f.pos = startOf(f, record);
 	if (f.mode === 'Random' && bytes.length > f.recordLength) throw new VbaRuntimeError(59);
 	f.writeBytes(bytes);

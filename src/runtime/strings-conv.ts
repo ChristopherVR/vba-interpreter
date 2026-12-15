@@ -31,7 +31,7 @@ export function strConv(s: Value, conversion: Value, env: VbaEnv = DEFAULT_ENV):
 	if (v.vt === 8192 && (v.v.elemVt !== VT.Byte || v.v.bounds.length > 1)) {
 		throw new VbaRuntimeError(13);
 	}
-	// Under the supported en-US/ANSI modes, casing cannot be combined with byte conversion.
+	// Under the supported single-byte ANSI modes, casing cannot be combined with byte conversion.
 	if (mode !== 0 && mode !== 1 && mode !== 2 && mode !== 3 && mode !== 64 && mode !== 128) {
 		throw new VbaRuntimeError(5);
 	}
@@ -39,7 +39,8 @@ export function strConv(s: Value, conversion: Value, env: VbaEnv = DEFAULT_ENV):
 	const source =
 		v.vt === VT.Array ? fromByteArray(v, env) : v.vt === VT.String ? v : vStr(toStr(v, env));
 	const text = source.v;
-	if (mode === 128) return packBytes(text.length, (i) => ansiCode(text.charCodeAt(i)), env);
+	const page = env.locale.ansiCodePage;
+	if (mode === 128) return packBytes(text.length, (i) => ansiCode(text.charCodeAt(i), page), env);
 	if (mode === 64) {
 		const size = byteLength(source);
 		checkStringLength(size, env.limits);
@@ -47,7 +48,7 @@ export function strConv(s: Value, conversion: Value, env: VbaEnv = DEFAULT_ENV):
 		let decoded = '';
 		for (let i = 0; i < size; i++) {
 			if (i % 4096 === 0) pollWork(env);
-			decoded += ansiChar(byteAt(source, i));
+			decoded += ansiChar(byteAt(source, i), page);
 		}
 		return vStr(decoded);
 	}
@@ -60,7 +61,7 @@ export function strConv(s: Value, conversion: Value, env: VbaEnv = DEFAULT_ENV):
 	// The case conversions work on the ANSI form of the text, as Office's do (StrConv("A", vbUpperCase)
 	// is "A"), and never change its length.
 	const caseMode = mode & 3;
-	let out = caseMode === 0 ? text : ansiRoundTrip(text);
+	let out = caseMode === 0 ? text : ansiRoundTrip(text, page);
 	if (caseMode === 1) out = toUpper(out);
 	else if (caseMode === 2) out = toLower(out);
 	else if (caseMode === 3) out = toProper(out);

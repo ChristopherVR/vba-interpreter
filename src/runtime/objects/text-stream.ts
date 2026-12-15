@@ -78,7 +78,7 @@ function write(st: StreamState, text: string): void {
 	const f = open(st);
 	if (st.reading) throw new VbaRuntimeError(54);
 	checkStringLength(text.length, st.session.limits);
-	f.writeBytes(st.unicode ? utf16(text) : encodeAnsi(text));
+	f.writeBytes(st.unicode ? utf16(text) : encodeAnsi(text, f.ansiCodePage));
 	advance(st, text);
 }
 
@@ -174,7 +174,12 @@ export function openTextStream(
 				file,
 				unicode,
 				reading: mode === 1,
-				text: mode === 1 ? (unicode ? fromUtf16(file.content()) : decodeAnsi(file.content())) : '',
+				text:
+					mode === 1
+						? unicode
+							? fromUtf16(file.content())
+							: decodeAnsi(file.content(), file.ansiCodePage)
+						: '',
 				at: 0,
 				line: 1,
 				column: 1,

@@ -1,6 +1,9 @@
 // The regional settings VBA's conversions and formats read ([MS-VBAL] 5.5.1.2.4 "host-defined
 // regional settings"). The runtime never reads the machine's locale: the host passes one of these.
 
+/** Supported single-byte Windows ANSI code pages. */
+export type AnsiCodePage = 1250 | 1251 | 1252;
+
 /**
  * The regional settings VBA's conversions and formats read ([MS-VBAL] 5.5.1.2.4). The runtime
  * never reads the machine's locale: the host passes one in the environment. Build one with
@@ -9,6 +12,8 @@
 export interface VbaLocale {
 	/** BCP 47 tag identifying the profile. Collation remains locale-independent. */
 	readonly tag: string;
+	/** Independent of the regional date and number settings. Defaults to Windows-1252. */
+	readonly ansiCodePage?: AnsiCodePage;
 	/** Decimal symbol, e.g. "." or ",". */
 	readonly decimal: string;
 	/** Digit grouping symbol, e.g. "," or ".". */
@@ -66,6 +71,7 @@ export interface VbaLocale {
 /** United States English regional settings: the default locale. */
 export const EN_US: VbaLocale = Object.freeze({
 	tag: 'en-US',
+	ansiCodePage: 1252,
 	decimal: '.',
 	thousands: ',',
 	list: ',',

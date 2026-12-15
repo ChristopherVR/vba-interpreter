@@ -72,7 +72,9 @@ and `Width #`, `Write #` quoting, how `Input #` types each field, `Loc` and `See
 `EOF` of Binary files, the record layout of `Get` and `Put`, which files may be open twice, and
 the error numbers of every refusal.
 
-- Text is ANSI (Windows-1252), lines end in CR LF.
+- File statements use the session's [ANSI code page](./session#ansi-code-pages) with CR LF line endings.
+  Set the same `ansiCodePage` on `MemoryFileSystem` to encode its initial strings and decode
+  `readText` results. Both default to 1252. `Uint8Array` seeds and `snapshot()` keep exact bytes.
 - An open file is read when it is opened and written back when it is closed, at the end of each
   run, and on `End`, `Reset` or `dispose()`. The statements in between never wait.
 - Each file is limited to 16 MiB, a program to 64 open files and its open files together to
