@@ -86,7 +86,7 @@ function decide(
 				kind: 'library',
 				entry: b.entry,
 				site: matchLibrary(binder, b.entry, args, target),
-				...(b.entry.name === 'Array'
+				...(b.entry.name === 'Array' || b.entry.name === 'DimArray'
 					? { arrayBase: target.kind === 'MemberAccess' ? 0 : ctx.module.options.base }
 					: {}),
 			};
@@ -185,6 +185,7 @@ function matchLibrary(
 		}
 		if (position >= fixed) {
 			if (entry.paramArray && a.value) rest.push(a.value);
+			else if (entry.name === 'DimArray') ctx.report('argument-not-optional', a.span, entry.name);
 			else if (!entry.paramArray) ctx.report('wrong-number-of-arguments', a.span, entry.name);
 			if (a.value) binder.value(a.value);
 			position++;

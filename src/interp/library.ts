@@ -50,6 +50,8 @@ function special(entry: LibraryFunction, arrayBase: 0 | 1): LibraryCall {
 				if (!args[0]) throw new VbaRuntimeError(449);
 				return f.run.services.forms.statement(entry.name === 'Unload', args[0], f.run);
 			};
+		case 'dimarray':
+			return (_args, rest, f) => runtime.basicDimArray(rest, f.session, arrayBase);
 		case 'array':
 			return (_args, rest, f) => vArr(arrayOf(rest, arrayBase, f.session));
 		case 'lbound':

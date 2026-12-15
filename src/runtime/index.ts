@@ -92,6 +92,8 @@ export * from './type-is';
 export * from './information';
 export * from './strings';
 export * from './strings-search';
+export * from './basic-text';
+export * from './basic-date';
 export * from './strings-conv';
 export * from './conversion';
 export * from './interaction';

@@ -31,7 +31,7 @@ UI or trust logic.
 ## Plain Basic modules
 
 Set `basic: true` on an individual source module to enable the interpreter's plain Basic
-assignment and color rules. Other modules keep VBA semantics. The same flag is available on
+assignment, color, search, calendar, array and conversion rules. Other modules keep VBA semantics. The same flag is available on
 `parseModule` options and `bindProgram` source inputs.
 
 ::: code-group
@@ -75,6 +75,73 @@ The VBA functions and qualified VBA library catalogue are unchanged.
 Executors can use the bound entry's `runtime` name for dispatch. The semantic
 package exports the plain Basic entries as `BASIC_FUNCTIONS`. A cache keyed only
 by function name could confuse plain `RGB` with `VBA.RGB` in the same procedure.
+
+### Search and comparison in plain Basic
+
+Unqualified [`InStr`](https://help.libreoffice.org/latest/en-US/text/sbasic/shared/03120401.html)
+and [`Replace`](https://help.libreoffice.org/latest/en-US/text/sbasic/shared/replace.html)
+ignore case by default. For example, `InStr("Invoice Total", "total")` gives 9.
+For `InStr`, supply `Start` when specifying `Compare`. A comparison value of 0
+requires matching case. The result is an Integer when it fits, and the
+interpreter uses a Long for larger positions to avoid truncating the offset.
+`Replace` accepts Boolean comparison flags, so
+`Replace("aBb", "b", "X", Compare:=False)` gives `"aBX"`.
+
+[`StrComp`](https://help.libreoffice.org/latest/en-US/text/sbasic/shared/03120403.html)
+uses the opposite explicit flags. Zero ignores case and one respects case.
+The published reference leaves its omitted flag unspecified, so the interpreter
+retains the module comparison setting in that case. These functions share the
+runtime's bounded text search and collation rules. Locale-specific matches can
+differ from LibreOffice. The same defaults apply with `Option Compatible`.
+Qualified calls such as `VBA.InStr` use VBA rules.
+
+### Calendar functions in plain Basic
+
+[`DateSerial`](https://help.libreoffice.org/latest/en-US/text/sbasic/shared/03030101.html)
+maps years 0 to 99 to 1900 through 1999. For example, `DateSerial(24, 2, 29)`
+gives 29 February 1924. It accepts months 1 through 12 and days 1 through 31.
+An excess day in a short month carries into the next month.
+
+[`CDateFromIso`](https://help.libreoffice.org/latest/en-US/text/sbasic/shared/03030108.html)
+accepts complete dates in `YYYYMMDD` or `YYYY-MM-DD` form and rejects nonexistent
+days. [`CDateToIso`](https://help.libreoffice.org/latest/en-US/text/sbasic/shared/03030107.html)
+returns `YYYYMMDD` from a date serial. Both functions use the proleptic Gregorian
+calendar and the interpreter's supported years 0100 through 9999. Two-digit
+ISO years, BCE dates and extended years are outside this subset and raise
+error 5. These functions are also available with `Option Compatible`.
+
+### Arrays in plain Basic
+
+[`DimArray`](https://help.libreoffice.org/latest/en-US/text/sbasic/shared/03104300.html)
+creates a resizable Variant array from an upper bound per dimension.
+For example, `DimArray(2, 2, 4)` with the default base has 45 elements,
+all initially Empty. `DimArray()` returns an empty sequence. The same
+rank, element count and work limits apply as for an array allocated by
+`ReDim`. VBA modules and qualified VBA library calls do not expose this function.
+
+The interpreter applies [`Option Base`](https://help.libreoffice.org/latest/en-US/text/sbasic/shared/03103200.html)
+to implicit lower bounds in `Dim`, `ReDim` and `DimArray`. It treats
+each supplied upper bound as inclusive. The reference specifies the lower
+bound for base 1 but gives no matching upper-bound example, so that case
+has not been independently verified in LibreOffice.
+
+### Integer conversion and type constants in plain Basic
+
+[`CInt`](https://help.libreoffice.org/latest/en-US/text/sbasic/shared/03100500.html)
+reads a leading number from a string. For example, `CInt("12 kg")`
+returns 12, and `CInt("unknown")` returns zero. It recognizes regional
+decimal and group separators, decimal exponents using E or D, and
+`&H` and `&O` integer prefixes. Invalid radix digits or more than eight
+hexadecimal digits or eleven octal digits produce zero. Values outside
+the Integer range after rounding raise error 6. Exact ties follow the
+runtime's existing round-to-even rule. Regular VBA and qualified
+`VBA.CInt` calls retain the stricter VBA numeric parser.
+
+The [Basic type constants](https://help.libreoffice.org/latest/en-US/text/sbasic/shared/03103600.html)
+`V_EMPTY`, `V_NULL`, `V_INTEGER`, `V_LONG`, `V_SINGLE`, `V_DOUBLE`,
+`V_CURRENCY`, `V_DATE` and `V_STRING` name the corresponding `VarType`
+values from 0 through 8. They are available through `BASIC_CONSTANTS`
+in the semantic package and in unqualified plain Basic source.
 
 ### Compatible declarations and external data structures
 

@@ -19,7 +19,7 @@ import {
 } from './functions';
 
 export * from './entry';
-export { BASIC_FUNCTIONS } from './basic';
+export { BASIC_CONSTANTS, BASIC_FUNCTIONS } from './basic';
 export { LIBRARY_CONSTANTS } from './constants';
 export { LIBRARY_FUNCTIONS } from './functions';
 

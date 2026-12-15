@@ -159,7 +159,7 @@ export type Invocation =
 			readonly kind: 'library';
 			readonly entry: LibraryFunction;
 			readonly site: CallSite;
-			/** Array uses the module's Option Base, except that VBA.Array always starts at 0. */
+			/** Array and DimArray use the module's Option Base, except that VBA.Array always starts at 0. */
 			readonly arrayBase?: 0 | 1;
 			/**
 			 * `Len`/`LenB` of a variable declared with a non-String scalar type: the VT whose size

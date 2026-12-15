@@ -103,13 +103,30 @@ End Function`),
 	);
 
 	it('binds the correct runtime exports and leaves the VBA catalogue unchanged', () => {
-		const p = bindProgram([plain(main('RGB(Red(1),Green(1),Blue(1)) + VBA.RGB(1,2,3)'))]);
+		const p = bindProgram([
+			plain(
+				main(
+					'RGB(Red(1),Green(1),Blue(1)) + VBA.RGB(1,2,3)' +
+						' + InStr("Ab","a") + StrComp(Replace("a","a","b"),"B",0)' +
+						' & IsArray(DimArray(CInt("1"))) & CDateToIso(DateSerial(24,2,1)) & CDateFromIso("20240201")',
+				),
+			),
+		]);
 		const entries = p.module('Plain')?.procedures[0]?.facts.library;
 		expect([...(entries ?? [])].map((e) => e.runtime).sort()).toEqual([
 			'basicBlue',
+			'basicCDateFromIso',
+			'basicCDateToIso',
+			'basicCInt',
+			'basicDateSerial',
+			'basicDimArray',
 			'basicGreen',
+			'basicInStr',
 			'basicRed',
+			'basicReplace',
 			'basicRgb',
+			'basicStrComp',
+			'isArray',
 			'rgb',
 		]);
 		expect(libraryEntry('RGB')).toMatchObject({ runtime: 'rgb' });

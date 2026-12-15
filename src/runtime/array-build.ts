@@ -3,11 +3,12 @@
 // (`assignArray`).
 import { VbaArray } from './array';
 import { byteLength } from './binary-string';
+import { toLng } from './coerce-num';
 import { copyValue } from './copy';
 import { chargeWork, pollWork, DEFAULT_ENV, type VbaEnv } from './env';
 import { VbaRuntimeError } from './errors';
 import { checkArraySize } from './limits';
-import { VT, vByte, type Value } from './value';
+import { VT, vArr, vByte, type Value } from './value';
 
 /** Builds a one-dimensional Variant array from values (the `Array` function, ParamArray). */
 export function arrayOf(values: readonly Value[], lo = 0, env: VbaEnv = DEFAULT_ENV): VbaArray {
@@ -20,6 +21,19 @@ export function arrayOf(values: readonly Value[], lo = 0, env: VbaEnv = DEFAULT_
 	a.bounds = [{ lo, hi: lo + values.length - 1 }];
 	a.data = values.map(copyValue);
 	return a;
+}
+
+/** Basic DimArray takes one inclusive upper bound per argument. As with
+ * Dim, an omitted lower bound comes from the declaring module. */
+export function basicDimArray(
+	upper: readonly Value[],
+	env: VbaEnv = DEFAULT_ENV,
+	base: 0 | 1 = 0,
+): Value {
+	checkArraySize(0, Math.max(1, upper.length), env.limits);
+	if (!upper.length) return vArr(arrayOf([], base, env));
+	const bounds = upper.map((v) => ({ lo: base, hi: toLng(v, env) }));
+	return vArr(new VbaArray(VT.Variant, bounds, { env }));
 }
 
 /**

@@ -3,9 +3,9 @@
 import { convert, letAs, scalar, toBigInt, toErr, toLng, toStr } from './coerce';
 import { errorMessage, VbaRuntimeError } from './errors';
 import { checkStringLength } from './limits';
-import { DOUBLE_ORDER, floatingZero } from './numparse';
+import { basicIntegerPrefix, DOUBLE_ORDER, floatingZero, parsedToNumber } from './numparse';
 import { floatToStr } from './numtext';
-import { DEFAULT_ENV, type VbaEnv } from './env';
+import { chargeWork, DEFAULT_ENV, type VbaEnv } from './env';
 import { EMPTY_STR, NULL, VT, vDbl, vStr, type Value } from './value';
 
 /**
@@ -36,6 +36,17 @@ export const cDbl = conv(VT.Double);
 export const cDec = conv(VT.Decimal);
 /** VBA's `CInt` function: rounds half to even; error 6 outside -32768 to 32767. */
 export const cInt = conv(VT.Integer);
+
+/** Unqualified CInt in plain Basic reads a numeric prefix, with zero
+ * for an unrecognised string. Other inputs keep the usual conversion. */
+export function basicCInt(input: Value, env: VbaEnv = DEFAULT_ENV): Value {
+	const value = scalar(input);
+	if (value.vt !== VT.String) return cInt(value, env);
+	chargeWork(env, value.v.length);
+	const prefix = basicIntegerPrefix(value.v, env.locale);
+	return cInt(vDbl(prefix ? parsedToNumber(prefix) : 0), env);
+}
+
 /** VBA's `CLng` function: rounds half to even; error 6 outside the 32-bit signed range. */
 export const cLng = conv(VT.Long);
 /** VBA's `CLngLng` function: rounds half to even; error 6 outside the 64-bit signed range. */

@@ -78,7 +78,12 @@ const isGroup = (text: string, i: number, sep: string): boolean =>
 	sep !== '' && text.startsWith(sep, i) && isDigit(text.charCodeAt(i + sep.length));
 
 /** Scans `[int][dec frac][E[+-]exp]` with grouping between integer digits; undefined if malformed. */
-function scanDigits(text: string, loc: VbaLocale, neg: boolean): ParsedNum | undefined {
+function scanDigits(
+	text: string,
+	loc: VbaLocale,
+	neg: boolean,
+	prefix = false,
+): ParsedNum | undefined {
 	const sep = loc.thousands;
 	const dec = loc.decimal;
 	let i = 0;
@@ -103,7 +108,11 @@ function scanDigits(text: string, loc: VbaLocale, neg: boolean): ParsedNum | und
 	const intStart = i;
 	for (; i < text.length; i++) {
 		if (isDigit(text.charCodeAt(i))) intDigits++;
-		else if (isGroup(text, i, sep) && intDigits > 0) i += sep.length - 1;
+		else if (
+			intDigits > 0 &&
+			(prefix ? sep !== '' && text.startsWith(sep, i) : isGroup(text, i, sep))
+		)
+			i += sep.length - 1;
 		else break;
 	}
 	for (let k = intStart, place = intDigits - 1; k < i; k++) {
@@ -130,10 +139,10 @@ function scanDigits(text: string, loc: VbaLocale, neg: boolean): ParsedNum | und
 		for (; i < text.length && isDigit(text.charCodeAt(i)); i++) {
 			if (exp < MAX_EXPONENT) exp = Math.min(exp * 10 + (text.charCodeAt(i) - 48), MAX_EXPONENT);
 		}
-		if (i === start) return undefined;
+		if (i === start && !prefix) return undefined;
 		if (expNeg) exp = -exp;
 	}
-	if (i !== text.length) return undefined;
+	if (!prefix && i !== text.length) return undefined;
 	if (first === undefined) {
 		const order = 1 + exp - fracDigits;
 		return neg ? { m: 0n, s: 0, order, negativeZero: true } : { m: 0n, s: 0, order };
@@ -146,6 +155,23 @@ function scanDigits(text: string, loc: VbaLocale, neg: boolean): ParsedNum | und
 	}
 	const m = BigInt(digits);
 	return { m: neg ? -m : m, s: -(lastPlace + exp), order: first + 1 + exp };
+}
+
+/** Plain Basic CInt accepts a decimal prefix and ignores the suffix. For
+ * radix input it validates the entire alphanumeric token, including zeros
+ * before the first significant digit, before accepting any of its digits. */
+export function basicIntegerPrefix(input: string, loc: VbaLocale): ParsedNum | undefined {
+	const text = input.trimStart();
+	if (text.startsWith('&')) {
+		const radix = /^&([ho])([a-z0-9]{1,11})(?![a-z0-9])/i.exec(text);
+		if (!radix || (radix[1]?.toLowerCase() === 'h' && radix[0].length > 10)) return undefined;
+		return parseRadix(radix[0]);
+	}
+	const negative = text.startsWith('-');
+	const signed = negative || text.startsWith('+');
+	if (!signed && !isDigit(text.charCodeAt(0))) return undefined;
+	const body = signed ? text.slice(1) : text;
+	return scanDigits(body, loc, negative, true);
 }
 
 /**
