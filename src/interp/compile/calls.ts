@@ -150,7 +150,7 @@ function indexCall(
 			if (a.vt === 8192 && (i.vt === 2 || i.vt === 3)) return a.v.get([i.v]);
 			if (a.vt === 8192) {
 				const s = scalarOf(i);
-				if (!(s instanceof Promise)) return a.v.get([indexOf(s, f.session)]);
+				return andThen(s, (resolved) => a.v.get([indexOf(resolved, f.session)]));
 			}
 			return indexValue(a, [i], [], f);
 		};

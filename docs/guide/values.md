@@ -111,6 +111,23 @@ ByRef parameters are references (`Ref`: `get` and `set`) to the caller's variabl
 expression or a parenthesised argument passed ByRef is a temporary copy, so writes do not reach
 it, as in VBA.
 
+Qualifying a variable with its standard module name still identifies the same storage, even when a
+local variable hides the unqualified name. The same applies to typed array elements
+(`State.items(1)`) and whole arrays (`State.items` or `State.items()`). In
+`Call State.Bump(State.counter)` the parentheses delimit the argument list. An extra pair around
+the [argument expression](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/byref-argument-type-mismatch)
+forces a temporary.
+
+In a blank workbook in desktop Excel 16.0.20625, the standard module `State` declared
+`Public counter As Long` and `Public Sub Bump(ByRef n As Long)` with the body `n = n + 1`.
+A second standard module, `Arithmetic`, set `State.counter = 1` and made these calls in order.
+
+| Call from `Arithmetic`       | `State.counter` after the call |
+| ---------------------------- | ------------------------------ |
+| `State.Bump State.counter`   | 2                              |
+| `State.Bump counter`         | 3                              |
+| `State.Bump (State.counter)` | 3                              |
+
 ## Err and On Error
 
 Errors are thrown as `VbaRuntimeError` (number, description, source, help file and context),

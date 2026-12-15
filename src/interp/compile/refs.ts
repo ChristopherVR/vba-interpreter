@@ -2,10 +2,9 @@
 // the callee writes through; anything else is a temporary holding the value.
 import type { Expression } from '../../lang/index';
 import { VbaRuntimeError, type Ref, type Value } from '../../runtime/index';
-import type { MaybePromise } from '../async';
+import { andThen, type MaybePromise } from '../async';
 import type { Frame } from '../frame';
-import { indexOf } from '../objects/members';
-import { scalarOf } from '../ops';
+import { arrayIndices } from '../objects/members';
 import { ElementRef, FieldRef } from '../storage';
 import { collect } from './args';
 import type { Compiler, RefEval } from './types';
@@ -48,6 +47,7 @@ export function referenceOf(x: Compiler, e: Expression): RefEval {
 			const inv = x.ctx.invocation(e);
 			if (inv?.kind !== 'index' && inv?.kind !== 'dynamic') return valueTemp(x, e);
 			const base = x.ref(e.target);
+			if (!e.args.length && x.ctx.typeOf(e.target).kind === 'array') return base;
 			const parts = e.args.map((a) => (a.value ? x.value(a.value) : () => ({ vt: 0 }) as Value));
 			const whole = x.value(e);
 			return (f) => {
@@ -58,23 +58,19 @@ export function referenceOf(x: Compiler, e: Expression): RefEval {
 						const w = whole(f);
 						return w instanceof Promise ? w.then(temp) : temp(w);
 					}
-					const list = collect(parts, f);
-					const at = (vals: Value[]): MaybePromise<Ref> => {
-						const idx: number[] = [];
-						for (const a of vals) {
-							const s = scalarOf(a);
-							if (s instanceof Promise) return s.then(() => at(vals));
-							idx.push(indexOf(s, f.session));
-						}
-						v.v.offset(idx);
-						return new ElementRef(v.v, idx);
-					};
-					return list instanceof Promise ? list.then(at) : at(list);
+					return andThen(collect(parts, f), (vals) =>
+						andThen(arrayIndices(vals, f.session), (idx) => {
+							v.v.offset(idx);
+							return new ElementRef(v.v, idx);
+						}),
+					);
 				};
 				return r instanceof Promise ? r.then(go) : go(r);
 			};
 		}
 		case 'MemberAccess': {
+			if (b?.kind === 'variable' && b.symbol.scope === 'module')
+				return x.ctx.services.forms.variable(b.symbol, variableRef(x.ctx, b.symbol));
 			if (b?.kind !== 'udtField') return valueTemp(x, e);
 			const object = x.qualifier(e);
 			const i = b.index;

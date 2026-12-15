@@ -3,13 +3,14 @@
 // arguments of compiled procedures and library functions to their parameters.
 import { isStaticallyTyped, typedLengthVt, type BoundLookup } from '../operands';
 import type { Argument, Expression, Statement } from '../../lang/index';
-import type { ArgumentPassing, Binding, BoundArgument, CallSite, Invocation } from '../bindings';
+import type { Binding, BoundArgument, CallSite, Invocation } from '../bindings';
 import type { LibraryFunction } from '../library/index';
 import type { BoundProcedure, PropertyGroup } from '../procedure';
 import type { ParamSymbol } from '../symbols';
 import { VARIANT, type StaticType } from '../types';
 import type { BindContext } from './context';
 import type { ExpressionBinder } from './expressions';
+import { bindArgument, isReference, referenceTarget } from './references';
 import { bindName, bindingType } from './names';
 
 /**
@@ -55,7 +56,8 @@ export function bindInvocation(
 	if (invocation.kind === 'index') return invocation.elementType;
 	// A late-bound member receives its arguments by reference: it may write a variable passed.
 	for (const a of args)
-		if (a.value && isReference(binder, a.value)) binder.markWrite(a.value, 'byref');
+		if (a.value && isReference(binder, a.value))
+			binder.markWrite(referenceTarget(binder, a.value), 'byref');
 	return VARIANT;
 }
 
@@ -128,7 +130,7 @@ export function matchArgs(
 				ctx.report('named-argument-not-found', a.name.span, a.name.name);
 				continue;
 			}
-			slots[i] = bound(binder, list[i] as ParamSymbol, a.value);
+			slots[i] = bindArgument(binder, list[i] as ParamSymbol, a.value);
 			continue;
 		}
 		if (paramArray >= 0 && position >= paramArray) {
@@ -141,7 +143,7 @@ export function matchArgs(
 			ctx.report('wrong-number-of-arguments', a.span);
 			break;
 		}
-		slots[position] = omitted(a) ? null : bound(binder, p, a.value);
+		slots[position] = omitted(a) ? null : bindArgument(binder, p, a.value);
 		position++;
 	}
 	list.forEach((p, i) => {
@@ -149,62 +151,6 @@ export function matchArgs(
 			ctx.report('argument-not-optional', at.span, p.name);
 	});
 	return { params: slots, rest };
-}
-
-/** The passing form of one argument, marking a variable passed ByRef. */
-function bound(
-	binder: ExpressionBinder,
-	p: ParamSymbol,
-	e: Expression | null,
-): BoundArgument | null {
-	if (!e) return null;
-	// An object passed to a Variant or Object parameter stays an object; a typed parameter reads
-	// its default member.
-	if (p.type.kind === 'variant' || p.type.kind === 'object') binder.objectValue(e);
-	else binder.value(e);
-	let passing: ArgumentPassing = 'value';
-	if (p.passing === 'ByRef') passing = isReference(binder, e) ? 'ref' : 'temp';
-	if (passing === 'ref') {
-		binder.markWrite(e, 'byref');
-		checkByRefType(binder, p, e);
-	}
-	return { expression: e, passing };
-}
-
-/** True when an argument names storage the callee can write through: a variable, element or field. */
-export function isReference(binder: ExpressionBinder, e: Expression): boolean {
-	const t = binder.ctx.table;
-	const b = t.bindings.get(e);
-	switch (e.kind) {
-		case 'Name':
-			return (
-				b?.kind === 'variable' ||
-				b?.kind === 'param' ||
-				b?.kind === 'implicit' ||
-				b?.kind === 'result' ||
-				(b?.kind === 'dynamic' && b.fallback !== null)
-			);
-		case 'CallOrIndex': {
-			const inv = t.invocations.get(e);
-			return (inv?.kind === 'index' || inv?.kind === 'dynamic') && isReference(binder, e.target);
-		}
-		case 'MemberAccess':
-			return b?.kind === 'udtField' && (e.object === null || isReference(binder, e.object));
-		default:
-			return false;
-	}
-}
-
-function checkByRefType(binder: ExpressionBinder, p: ParamSymbol, e: Expression): void {
-	if (e.kind !== 'Name' || p.type.kind === 'variant') return;
-	const b = binder.ctx.table.bindings.get(e);
-	if (b?.kind !== 'variable' && b?.kind !== 'param' && b?.kind !== 'implicit') return;
-	const a = b.symbol.type;
-	const mismatch =
-		(p.type.kind === 'scalar' && (a.kind !== 'scalar' || a.vt !== p.type.vt)) ||
-		(p.type.kind === 'udt' && (a.kind !== 'udt' || a.udt !== p.type.udt)) ||
-		(p.type.kind === 'array' && a.kind !== 'array' && a.kind !== 'variant');
-	if (mismatch) binder.ctx.report('byref-argument-type-mismatch', e.span, e.name.name);
 }
 
 /** Matches arguments to a library function; every argument is passed by value. */

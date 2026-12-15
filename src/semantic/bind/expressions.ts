@@ -70,6 +70,10 @@ export class ExpressionBinder {
 		while (node.kind === 'CallOrIndex' || node.kind === 'MemberAccess' || node.kind === 'Paren') {
 			if (node.kind === 'Paren') return;
 			const b = this.ctx.table.bindings.get(node);
+			// State.counter is the module slot itself. Only descend through
+			// actual record fields or indexes when tracking writes to its parts.
+			if (node.kind === 'MemberAccess' && b?.kind === 'variable' && b.symbol.scope === 'module')
+				break;
 			if (node.kind === 'MemberAccess' && b?.kind !== 'udtField') return this.sharedWrite();
 			const inv = this.ctx.table.invocations.get(node);
 			if (node.kind === 'CallOrIndex' && inv?.kind !== 'index' && inv?.kind !== 'dynamic')
@@ -210,6 +214,7 @@ export class ExpressionBinder {
 			objectType = q.type;
 		} else objectType = this.withSubject(e);
 		const b = bindMember(this.ctx, e, objectBinding, objectType, use);
+		this.markRead(b, use);
 		if (
 			use !== 'qualifier' &&
 			use !== 'target' &&

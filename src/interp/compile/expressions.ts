@@ -173,8 +173,16 @@ export class ExpressionCompiler implements RefCompiler {
 	}
 
 	isVariable(e: Expression): boolean {
+		if (e.kind === 'CallOrIndex')
+			return (
+				(this.ctx.invocation(e)?.kind === 'index' ||
+					(!e.args.length && this.ctx.typeOf(e.target).kind === 'array')) &&
+				this.isVariable(e.target)
+			);
+		const b = this.ctx.binding(e);
+		if (e.kind === 'MemberAccess') return b?.kind === 'variable' && b.symbol.scope === 'module';
 		if (e.kind !== 'Name') return false;
-		const k = this.ctx.binding(e)?.kind;
+		const k = b?.kind;
 		return k === 'variable' || k === 'param' || k === 'implicit' || k === 'result';
 	}
 

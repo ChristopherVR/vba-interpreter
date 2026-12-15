@@ -1,0 +1,92 @@
+// Procedure argument aliasing ([MS-VBAL] 5.3.1.11). Bind storage rather than
+// treating every dotted expression as a property access.
+import type { Expression } from '../../lang/index';
+import type { ArgumentPassing, BoundArgument } from '../bindings';
+import type { ParamSymbol } from '../symbols';
+import type { StaticType } from '../types';
+import type { ExpressionBinder } from './expressions';
+
+/** The passing form of one argument, marking a variable passed ByRef. */
+export function bindArgument(
+	binder: ExpressionBinder,
+	p: ParamSymbol,
+	e: Expression | null,
+): BoundArgument | null {
+	if (!e) return null;
+	// An object passed to a Variant or Object parameter stays an object; a typed parameter reads
+	// its default member.
+	if (p.type.kind === 'variant' || p.type.kind === 'object') binder.objectValue(e);
+	else binder.value(e);
+	let passing: ArgumentPassing = 'value';
+	if (p.passing === 'ByRef') {
+		passing = isReference(binder, e) ? 'ref' : 'temp';
+	}
+	if (passing === 'ref') {
+		e = referenceTarget(binder, e);
+		binder.markWrite(e, 'byref');
+		checkByRefType(binder, p, e);
+	}
+	return { expression: e, passing };
+}
+
+/** A declared array passed with an empty subscript list still names its
+ * storage. Parentheses around the argument itself are a separate Paren node. */
+export function referenceTarget(binder: ExpressionBinder, e: Expression): Expression {
+	return e.kind === 'CallOrIndex' &&
+		!e.args.length &&
+		binder.ctx.table.types.get(e.target)?.kind === 'array'
+		? e.target
+		: e;
+}
+
+/** True when an argument names storage the callee can write through: a variable, element or field. */
+export function isReference(binder: ExpressionBinder, e: Expression): boolean {
+	const t = binder.ctx.table;
+	const b = t.bindings.get(e);
+	switch (e.kind) {
+		case 'Name':
+			return (
+				b?.kind === 'variable' ||
+				b?.kind === 'param' ||
+				b?.kind === 'implicit' ||
+				b?.kind === 'result' ||
+				(b?.kind === 'dynamic' && b.fallback !== null)
+			);
+		case 'CallOrIndex': {
+			const inv = t.invocations.get(e);
+			return (inv?.kind === 'index' || inv?.kind === 'dynamic') && isReference(binder, e.target);
+		}
+		case 'MemberAccess':
+			if (b?.kind === 'variable' && b.symbol.scope === 'module') return true;
+			return b?.kind === 'udtField' && (e.object === null || isReference(binder, e.object));
+		default:
+			return false;
+	}
+}
+
+function checkByRefType(binder: ExpressionBinder, p: ParamSymbol, e: Expression): void {
+	if (p.type.kind === 'variant') return;
+	const table = binder.ctx.table;
+	const target =
+		e.kind === 'CallOrIndex' && table.invocations.get(e)?.kind === 'index' ? e.target : e;
+	if (target.kind !== 'Name' && target.kind !== 'MemberAccess') return;
+	const b = table.bindings.get(target);
+	if (b?.kind !== 'variable' && b?.kind !== 'param' && b?.kind !== 'implicit') return;
+	const actual = target === e ? b.symbol.type : table.types.get(e);
+	if (!actual || !mismatchedReference(p.type, actual)) return;
+	const name = target.kind === 'Name' ? target.name : target.member;
+	binder.ctx.report('byref-argument-type-mismatch', name.span, name.name);
+}
+
+function mismatchedReference(expected: StaticType, actual: StaticType): boolean {
+	if (expected.kind === 'scalar') return actual.kind !== 'scalar' || actual.vt !== expected.vt;
+	if (expected.kind === 'udt') return actual.kind !== 'udt' || actual.udt !== expected.udt;
+	if (expected.kind === 'array') {
+		if (actual.kind !== 'array') return actual.kind !== 'variant';
+		return (
+			expected.element.kind !== actual.element.kind ||
+			mismatchedReference(expected.element, actual.element)
+		);
+	}
+	return false;
+}

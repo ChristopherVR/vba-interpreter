@@ -3,7 +3,8 @@
 // and collects the procedure facts (jumps, error handling, End).
 import type { Expression, Statement } from '../../lang/index';
 import { VARIANT } from '../types';
-import { bindInvocation, isReference, propertySite } from './calls';
+import { isReference } from './references';
+import { bindInvocation, propertySite } from './calls';
 import type { ExpressionBinder } from './expressions';
 import { JUMP_HANDLERS } from './jumps';
 import { declareLocal, declareLocalConst } from './locals';

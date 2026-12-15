@@ -152,20 +152,35 @@ export function indexValue(
 	newValue?: Value,
 ): MaybeValue {
 	if (value.vt === 8192) {
-		const idx: number[] = [];
-		for (let i = 0; i < args.length; i++) {
-			const s = scalarOf(args[i] as Value);
-			if (s instanceof Promise)
-				return s.then(() => indexValue(value, args, refs, f, access, newValue));
-			idx.push(indexOf(s, f.session));
-		}
-		if (access === 'let') return letRef(new ElementRef(value.v, idx), newValue as Value, f.run);
-		if (access === 'set') {
-			new ElementRef(value.v, idx).set(newValue as Value);
-			return EMPTY_RESULT;
-		}
-		return value.v.get(idx);
+		const apply = (idx: number[]) => {
+			if (access === 'let') return letRef(new ElementRef(value.v, idx), newValue as Value, f.run);
+			if (access === 'set') {
+				new ElementRef(value.v, idx).set(newValue as Value);
+				return EMPTY_RESULT;
+			}
+			return value.v.get(idx);
+		};
+		return andThen(arrayIndices(args, f.session), apply);
 	}
 	if (value.vt === 9) return member(objectOf(value), '', access, refs, undefined, f.run, newValue);
 	throw new VbaRuntimeError(13);
+}
+
+/** Resolve every subscript once. Restarting a list after an asynchronous
+ * default member read would ask the host for that same subscript forever. */
+export function arrayIndices(args: readonly Value[], session: VbaSession): MaybePromise<number[]> {
+	const idx: number[] = [];
+	const resume = (from: number): MaybePromise<number[]> => {
+		for (let i = from; i < args.length; i++) {
+			const s = scalarOf(args[i] as Value);
+			if (s instanceof Promise)
+				return s.then((value) => {
+					idx.push(indexOf(value, session));
+					return resume(i + 1);
+				});
+			idx.push(indexOf(s, session));
+		}
+		return idx;
+	};
+	return resume(0);
 }
