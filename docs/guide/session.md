@@ -54,22 +54,24 @@ tag identifies the profile. Setting a tag alone keeps the other fields unchanged
 | `EN_GB`           | 04/03/2024   | 15:04:05   | -£1,234.50                | At least four days in the year |
 | `DE_DE`           | 04.03.2024   | 15:04:05   | -1.234,50 €               | At least four days in the year |
 | `FR_FR`           | 04/03/2024   | 15:04:05   | -1 234,50 €               | At least four days in the year |
+| `JA_JP`           | 2024/03/04   | 15:04:05   | -¥1,235                   | Contains 1 January             |
 
 French digit groups use a narrow non-breaking space (U+202F). Numeric conversions
 and formatting share the selected punctuation. `CDbl("1,5")` gives 1.5 in
 `DE_DE` and 15 in `EN_US`. [DateValue](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/datevalue-function)
 and `CDate` use the selected date order and accept full and abbreviated month names,
-including `März` and `févr.`.
+including `März` and `févr.`. Japanese supports Gregorian dates such as
+`2024年3月4日` and numeric year/month/day. Imperial era dates are unsupported.
 
 The optional `firstDay` and `firstWeek` fields use VBA numbering. Zero in a
 [DatePart](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/datepart-function),
 `DateDiff`, `Weekday` or `Format` week argument selects the regional setting.
 Omitting those arguments keeps VBA's Sunday and 1 January defaults.
 [WeekdayName](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/weekdayname-function)
-uses the system day by default. That day is Sunday in `EN_US` and Monday in the
+uses the system day by default. That day is Sunday in `EN_US` and `JA_JP`, and Monday in the
 other four profiles.
 
-The four additional profiles use Windows NLS reference data obtained with
+The five additional profiles use Windows NLS reference data obtained with
 [CultureInfo](https://learn.microsoft.com/en-us/dotnet/api/system.globalization.cultureinfo.-ctor?view=netframework-4.8.1)
 on .NET Framework with user overrides disabled. The reference probe in
 `src/runtime/locale.test.ts` records the Windows version and examples.
@@ -82,7 +84,20 @@ Set `session.locale` to `makeLocale({ ansiCodePage: 1251 })` for Cyrillic text.
 This field is independent of date and number formats. The
 [single-byte Windows code pages](https://learn.microsoft.com/en-us/windows/win32/intl/code-page-identifiers)
 available are 1250 for Central European, 1251 for Cyrillic and 1252 for Western
-European text. All built-in profiles use 1252 unless overridden.
+European text. `JA_JP` selects Windows-932 for mixed single and double byte
+Japanese text. Other built-in profiles use 1252 unless overridden. Set
+`makeLocale({ ansiCodePage: 932 })` to use that encoding without changing dates.
+`WindowsCodePage` accepts all four pages. `AnsiCodePage`, `ansiChar` and
+`ansiCode` retain their single-byte contract.
+
+On page 932, [Asc](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/asc-function)
+returns a signed Integer. For example, `Asc("あ")` gives -32096 (hex 82A0).
+[Chr](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/chr-function)
+accepts that value and the unsigned code 33440. Two-byte codes must start
+with a lead byte. For numeric [String](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/string-function)
+arguments, only the low byte of the Integer is used. Use `String(2, "あ")`
+to repeat a Japanese character. The [decoder requirement](#strconv-locale-overrides)
+applies to all CP932 operations.
 
 The selected page applies to `Asc`, `Chr`, numeric character arguments to `String`,
 [StrConv](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/strconv-function),
@@ -121,7 +136,7 @@ returns `が`. Unrepresentable characters can change when the input and result
 pass through Windows-932. `vbFromUnicode` and `vbUnicode` convert Japanese text
 to and from packed bytes, including a final unmatched byte. Combining either
 byte flag with another flag raises error 5, as do unsupported IDs or conflicting
-directions. Chinese and Korean pages remain unsupported. The Japanese override
+directions. Chinese and Korean pages remain unsupported. An explicit Japanese override
 does not change session `Asc`, `Chr`, files, or regional formatting.
 
 Japanese conversion requires a compatible `TextDecoder('shift_jis')` in the

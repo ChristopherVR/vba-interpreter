@@ -1,4 +1,4 @@
-export { encodeRecord, fileGet, filePut, type RecordShape } from './binary';
+export { encodeRecord, fileGet, fileGetInto, filePut, type RecordShape } from './binary';
 export * from './ops';
 export { displayPath, resolvePath, wildcardMatcher, type PathOptions } from './paths';
 export { fileClose, fileLock, fileOpen, fileWidth } from './statements';

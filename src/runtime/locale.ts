@@ -4,6 +4,9 @@
 /** Supported single-byte Windows ANSI code pages. */
 export type AnsiCodePage = 1250 | 1251 | 1252;
 
+/** Windows single-byte pages and Japanese double-byte text. */
+export type WindowsCodePage = AnsiCodePage | 932;
+
 /**
  * The regional settings VBA's conversions and formats read ([MS-VBAL] 5.5.1.2.4). The runtime
  * never reads the machine's locale: the host passes one in the environment. Build one with
@@ -13,7 +16,7 @@ export interface VbaLocale {
 	/** BCP 47 tag identifying the profile. Collation remains locale-independent. */
 	readonly tag: string;
 	/** Independent of the regional date and number settings. Defaults to Windows-1252. */
-	readonly ansiCodePage?: AnsiCodePage;
+	readonly ansiCodePage?: WindowsCodePage;
 	/** Decimal symbol, e.g. "." or ",". */
 	readonly decimal: string;
 	/** Digit grouping symbol, e.g. "," or ".". */
@@ -212,4 +215,23 @@ export const FR_FR: VbaLocale = makeLocale({
 	dayAbbr: names('dim. lun. mar. mer. jeu. ven. sam.'),
 	trueName: 'Vrai',
 	falseName: 'Faux',
+});
+
+/** Japanese (Japan), using Gregorian dates and the Windows-932 code page. */
+export const JA_JP: VbaLocale = makeLocale({
+	tag: 'ja-JP',
+	ansiCodePage: 932,
+	dateOrder: 'ymd',
+	shortDate: 'yyyy/mm/dd',
+	longDate: 'yyyy年m月d日',
+	longTime: 'h:mm:ss',
+	am: '午前',
+	pm: '午後',
+	currencySymbol: '¥',
+	currencyNegative: 1,
+	currencyDigits: 0,
+	monthNames: names('1月 2月 3月 4月 5月 6月 7月 8月 9月 10月 11月 12月'),
+	monthAbbr: names('1 2 3 4 5 6 7 8 9 10 11 12'),
+	dayNames: names('日曜日 月曜日 火曜日 水曜日 木曜日 金曜日 土曜日'),
+	dayAbbr: names('日 月 火 水 木 金 土'),
 });

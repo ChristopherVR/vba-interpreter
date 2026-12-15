@@ -3,11 +3,14 @@
 // length except at the top level of a Binary file; a dynamic array starts with a descriptor (a
 // 2-byte rank, then a 4-byte count and a 4-byte lower bound per dimension).
 import type { VbaArray } from '../array';
+import { DEFAULT_ENV, type VbaEnv } from '../env';
 import { VbaRuntimeError, notSupported } from '../errors';
-import type { AnsiCodePage } from '../locale';
+import { checkStringLength } from '../limits';
+import type { WindowsCodePage } from '../locale';
 import type { VbaSession } from '../session';
 import type { Udt } from '../udt';
-import type { Value } from '../value';
+import type { Ref } from '../ref';
+import { VT, type Value } from '../value';
 import { encodeAnsi, type OpenFile } from './open-file';
 import { Reader, getValue } from './record-read';
 import { fieldShape, type RecordShape } from './record-shape';
@@ -15,7 +18,10 @@ import { fieldShape, type RecordShape } from './record-shape';
 export type { RecordShape } from './record-shape';
 
 class Writer {
-	constructor(readonly ansiCodePage: AnsiCodePage) {}
+	constructor(
+		readonly ansiCodePage: WindowsCodePage,
+		readonly env: VbaEnv,
+	) {}
 	private chunks: Uint8Array[] = [];
 	length = 0;
 	push(b: Uint8Array): void {
@@ -61,12 +67,21 @@ function putScalar(w: Writer, v: Value): void {
 	}
 }
 
-function putString(w: Writer, s: string, prefixed: boolean): void {
-	if (prefixed) {
-		if (s.length > 0xffff) throw new VbaRuntimeError(59);
-		w.num(2, (d) => d.setUint16(0, s.length, true));
+function putString(w: Writer, s: string, prefixed: boolean, fixedLength?: number): void {
+	if (prefixed && s.length > 0xffff) throw new VbaRuntimeError(59);
+	const bytes = encodeAnsi(s, w.ansiCodePage, w.env);
+	if (fixedLength !== undefined && bytes.length > fixedLength) {
+		// Only trailing space padding may be shortened to fit the field.
+		for (let i = fixedLength; i < bytes.length; i++)
+			if (bytes[i] !== 32) throw new VbaRuntimeError(59);
+		w.push(bytes.subarray(0, fixedLength));
+		return;
 	}
-	w.push(encodeAnsi(s, w.ansiCodePage));
+	if (prefixed) {
+		if (bytes.length > 0xffff) throw new VbaRuntimeError(59);
+		w.num(2, (d) => d.setUint16(0, bytes.length, true));
+	}
+	w.push(bytes);
 }
 
 function putArray(w: Writer, a: VbaArray, descriptor: boolean, binary: boolean): void {
@@ -96,8 +111,15 @@ function putValue(w: Writer, v: Value, shape: RecordShape, top: boolean, binary:
 	}
 	switch (v.vt) {
 		case 8:
-			if (shape.fixedLength !== undefined)
-				return putString(w, v.v.padEnd(shape.fixedLength).slice(0, shape.fixedLength), false);
+			if (shape.fixedLength !== undefined) {
+				checkStringLength(shape.fixedLength, w.env.limits);
+				return putString(
+					w,
+					v.v.padEnd(shape.fixedLength).slice(0, shape.fixedLength),
+					false,
+					shape.fixedLength,
+				);
+			}
 			return putString(w, v.v, !(top && binary));
 		case 36:
 			return putUdt(w, v.v, binary);
@@ -119,9 +141,10 @@ export function encodeRecord(
 	v: Value,
 	shape: RecordShape,
 	binary: boolean,
-	page: AnsiCodePage = 1252,
+	page: WindowsCodePage = 1252,
+	env: VbaEnv = DEFAULT_ENV,
 ): Uint8Array {
-	const w = new Writer(page);
+	const w = new Writer(page, env);
 	putValue(w, v, shape, true, binary);
 	return w.bytes();
 }
@@ -152,7 +175,7 @@ export function filePut(
 	shape: RecordShape,
 ): void {
 	const f = fileFor(s, n);
-	const bytes = encodeRecord(v, shape, f.mode === 'Binary', f.ansiCodePage);
+	const bytes = encodeRecord(v, shape, f.mode === 'Binary', f.ansiCodePage, s);
 	f.pos = startOf(f, record);
 	if (f.mode === 'Random' && bytes.length > f.recordLength) throw new VbaRuntimeError(59);
 	f.writeBytes(bytes);
@@ -169,10 +192,24 @@ export function fileGet(
 ): Value {
 	const f = fileFor(s, n);
 	if (!f.canRead) throw new VbaRuntimeError(54);
-	const r = new Reader(f, startOf(f, record));
+	const r = new Reader(f, startOf(f, record), s);
 	const v = getValue(s, r, current, shape, true, f.mode === 'Binary');
 	f.pos = f.mode === 'Random' ? f.lastRecord * f.recordLength : r.at;
 	f.lastByte = r.at;
 	f.pastEnd = r.short;
 	return v;
+}
+
+/** Read a record into a variable. Arrays are already filled in place by fileGet.
+ * Storing them again would copy a dynamic array and illegally reassign a fixed one.
+ */
+export function fileGetInto(
+	s: VbaSession,
+	n: number,
+	record: number | null,
+	target: Ref,
+	shape: RecordShape,
+): void {
+	const value = fileGet(s, n, record, target.get(), shape);
+	if (value.vt !== VT.Array) target.set(value);
 }

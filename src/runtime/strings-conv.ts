@@ -9,7 +9,7 @@ import { ansiChar, ansiCode, ansiRoundTrip } from './ansi';
 import { toLower, toProper, toUpper } from './text-case';
 import { decodeJapanese, encodeJapanese, japanesePage } from './cp932';
 import { japaneseText } from './japanese-text';
-import type { AnsiCodePage } from './locale';
+import type { WindowsCodePage } from './locale';
 import { given, NULL, VT, vArr, type VStr, vStr, type Value } from './value';
 
 /** A string's UTF-16LE bytes as a zero-based Byte() array (`b = s` for a Byte array). */
@@ -24,7 +24,7 @@ export function bytesOf(v: Value): string {
 }
 
 // Explicitly supported Windows LCIDs. Locale overrides last for this call alone.
-function codePage(localeID: Value | undefined, env: VbaEnv): AnsiCodePage | 932 {
+function codePage(localeID: Value | undefined, env: VbaEnv): WindowsCodePage {
 	const id = given(localeID) ? toLng(scalar(localeID), env) : 0;
 	switch (id) {
 		case 0:

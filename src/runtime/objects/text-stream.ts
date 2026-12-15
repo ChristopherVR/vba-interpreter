@@ -78,7 +78,7 @@ function write(st: StreamState, text: string): void {
 	const f = open(st);
 	if (st.reading) throw new VbaRuntimeError(54);
 	checkStringLength(text.length, st.session.limits);
-	f.writeBytes(st.unicode ? utf16(text) : encodeAnsi(text, f.ansiCodePage));
+	f.writeBytes(st.unicode ? utf16(text) : encodeAnsi(text, f.ansiCodePage, st.session));
 	advance(st, text);
 }
 
@@ -168,24 +168,30 @@ export function openTextStream(
 		const fileMode = mode === 1 ? 'Input' : mode === 2 ? 'Output' : 'Append';
 		const loaded = denying(70, () => t.load(path, fileMode, null, null, 0, 70));
 		return andThen(loaded, (file) => {
-			t.streams.add(file);
-			const st: StreamState = {
-				session: s,
-				file,
-				unicode,
-				reading: mode === 1,
-				text:
-					mode === 1
-						? unicode
-							? fromUtf16(file.content())
-							: decodeAnsi(file.content(), file.ansiCodePage)
-						: '',
-				at: 0,
-				line: 1,
-				column: 1,
-			};
-			if (unicode && mode !== 1 && file.size === 0) file.writeBytes(new Uint8Array([0xff, 0xfe]));
-			return makeStream(st);
+			try {
+				const st: StreamState = {
+					session: s,
+					file,
+					unicode,
+					reading: mode === 1,
+					text:
+						mode === 1
+							? unicode
+								? fromUtf16(file.content())
+								: decodeAnsi(file.content(), file.ansiCodePage, s)
+							: '',
+					at: 0,
+					line: 1,
+					column: 1,
+				};
+				if (unicode && mode !== 1 && file.size === 0) file.writeBytes(new Uint8Array([0xff, 0xfe]));
+				const stream = makeStream(st);
+				t.streams.add(file);
+				return stream;
+			} catch (error) {
+				file.release();
+				throw error;
+			}
 		});
 	});
 }

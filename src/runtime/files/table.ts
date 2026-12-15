@@ -3,7 +3,7 @@
 // written back on `Close`, at the end of a run and on `Reset`/`End`, so the statements between are
 // synchronous and only opening, closing and folder operations wait on the platform.
 import { VbaRuntimeError, notSupported, raise } from '../errors';
-import type { AnsiCodePage } from '../locale';
+import type { WindowsCodePage } from '../locale';
 import type { MaybePromise } from '../host';
 import {
 	DEFAULT_FILE_LIMITS,
@@ -44,7 +44,7 @@ export class FileTable {
 		private readonly system: VbaFileSystem | undefined,
 		/** Throws when the run in progress is out of time or cancelled (the session's meter). */
 		private readonly poll?: () => void,
-		private readonly ansiCodePage: AnsiCodePage = 1252,
+		private readonly ansiCodePage: WindowsCodePage = 1252,
 	) {
 		this.limits = { ...DEFAULT_FILE_LIMITS, ...system?.limits };
 		this.buffers = new BufferBudget(this.limits.maxOpenBytes);

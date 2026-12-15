@@ -1,10 +1,11 @@
 // The sequential file statements: Print #, Write #, Input #, Line Input # and the Input function.
-// Text is single-byte ANSI (Windows-1252 by default) and lines end in CR LF, as Office writes them.
+// Text is ANSI (Windows-1252 by default) and lines end in CR LF, as Office writes them.
 import { ansiChar } from '../ansi';
 import { scalar, toStr } from '../coerce';
 import { dateParts } from '../date-serial';
 import { printLine, type PrintPart } from '../debug';
-import { DEFAULT_ENV } from '../env';
+import { chargeWork, DEFAULT_ENV, pollWork } from '../env';
+import { japanesePage, isLead } from '../cp932';
 import { VbaRuntimeError } from '../errors';
 import { checkStringLength } from '../limits';
 import type { VbaSession } from '../session';
@@ -47,7 +48,7 @@ function input(s: VbaSession, n: number): OpenFile {
 export function filePrint(s: VbaSession, n: number, parts: readonly PrintPart[]): void {
 	const f = output(s, n);
 	const { text, newline } = printLine(parts, s, f.column, f.width);
-	f.writeText(newline ? text + CRLF : text);
+	f.writeText(newline ? text + CRLF : text, s);
 }
 
 /** One `Write #` item: strings quoted (inner quotes doubled), numbers with a period, the rest between `#`s. */
@@ -87,10 +88,22 @@ export function fileWrite(
 ): void {
 	const f = output(s, n);
 	const text = items.map(writeItem).join(',');
-	f.writeText(newline ? text + CRLF : `${text},`);
+	f.writeText(newline ? text + CRLF : `${text},`, s);
 }
 
 const peek = (f: OpenFile): number => (f.pos < f.size ? (f.bytes[f.pos] as number) : -1);
+
+/** Advance one character, keeping file positions in bytes. */
+function readChar(s: VbaSession, f: OpenFile): string {
+	if (f.pos >= f.size) throw new VbaRuntimeError(62);
+	const page = f.ansiCodePage;
+	if (page !== 932) return ansiChar(f.bytes[f.pos++]!, page);
+	const cp = japanesePage(s);
+	let code = f.bytes[f.pos++]!;
+	if (isLead(code) && f.pos < f.size && f.bytes[f.pos] !== 0)
+		code = (code << 8) | f.bytes[f.pos++]!;
+	return String.fromCharCode(cp.decode[code]!);
+}
 
 /** Skips a line end (CR, CR LF or LF) at the position. */
 function skipLineEnd(f: OpenFile): void {
@@ -120,21 +133,22 @@ function readField(s: VbaSession, f: OpenFile, kind: InputKind): Field {
 	while (isBlank(peek(f))) f.pos++;
 	if (f.pos >= f.size) throw new VbaRuntimeError(62);
 	let text = '';
-	const add = (b: number) => {
-		text += ansiChar(b, f.ansiCodePage);
-		checkStringLength(text.length, s.limits);
+	const add = () => {
+		checkStringLength(text.length + 1, s.limits);
+		if (f.ansiCodePage === 932 && text.length % 4096 === 0) pollWork(s);
+		text += readChar(s, f);
 	};
 	const c = peek(f);
 	let form: Field['form'] = 'plain';
 	if (c === 34 || c === 35) {
 		form = c === 34 ? 'quoted' : 'hash';
 		f.pos++;
-		while (f.pos < f.size && peek(f) !== c) add(f.bytes[f.pos++] as number);
+		while (f.pos < f.size && peek(f) !== c) add();
 		if (f.pos < f.size) f.pos++;
 	} else if (kind !== 'string' && NUMBER_START.test(String.fromCharCode(c))) {
-		while (!endsField(peek(f)) && !isBlank(peek(f))) add(f.bytes[f.pos++] as number);
+		while (!endsField(peek(f)) && !isBlank(peek(f))) add();
 	} else {
-		while (!endsField(peek(f))) add(f.bytes[f.pos++] as number);
+		while (!endsField(peek(f))) add();
 		text = text.replace(/[ \t]+$/, '');
 	}
 	while (isBlank(peek(f))) f.pos++;
@@ -224,8 +238,9 @@ export function fileLineInput(s: VbaSession, n: number): Value {
 	if (f.pos >= f.size) throw new VbaRuntimeError(62);
 	let text = '';
 	while (f.pos < f.size && peek(f) !== CR) {
-		text += ansiChar(f.bytes[f.pos++] as number, f.ansiCodePage);
-		checkStringLength(text.length, s.limits);
+		checkStringLength(text.length + 1, s.limits);
+		if (f.ansiCodePage === 932 && text.length % 4096 === 0) pollWork(s);
+		text += readChar(s, f);
 	}
 	skipLineEnd(f);
 	f.lastByte = f.pos;
@@ -237,6 +252,23 @@ export function fileInputChars(s: VbaSession, count: number, n: number): Value {
 	const f = input(s, n);
 	if (count < 0) throw new VbaRuntimeError(5);
 	checkStringLength(count, s.limits);
+	if (f.ansiCodePage === 932) {
+		if (!f.canRead) throw new VbaRuntimeError(54);
+		const start = f.pos;
+		let text = '';
+		chargeWork(s, count);
+		try {
+			for (let i = 0; i < count; i++) {
+				if (i % 4096 === 0) pollWork(s);
+				text += readChar(s, f);
+			}
+		} catch (error) {
+			f.pos = start;
+			throw error;
+		}
+		f.lastByte = f.pos;
+		return vStr(text);
+	}
 	const bytes = f.readBytes(count);
 	let text = '';
 	for (const b of bytes) text += ansiChar(b, f.ansiCodePage);

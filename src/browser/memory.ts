@@ -5,7 +5,7 @@ import {
 	decodeAnsi,
 	encodeAnsi,
 	resolvePath,
-	type AnsiCodePage,
+	type WindowsCodePage,
 	type VbaDirEntry,
 	type VbaFileAttributes,
 	type VbaFileLimits,
@@ -42,7 +42,7 @@ export interface MemoryFileSystemOptions {
 	 */
 	readonly files?: Readonly<Record<string, string | Uint8Array>>;
 	/** Code page for string seeds and readText. Raw file bytes are independent. */
-	readonly ansiCodePage?: AnsiCodePage;
+	readonly ansiCodePage?: WindowsCodePage;
 	/** False makes every change fail with error 75 (default true). */
 	readonly writable?: boolean;
 	/** The drive letter the program sees (default `C`). */
@@ -61,7 +61,7 @@ export class MemoryFileSystem implements VbaFileSystem {
 	readonly drive: string;
 	readonly limits: Partial<VbaFileLimits>;
 	private readonly root: FolderNode;
-	private readonly ansiCodePage: AnsiCodePage;
+	private readonly ansiCodePage: WindowsCodePage;
 	private readonly now: () => Date;
 	private readonly maxTotalBytes: number;
 	private readonly maxEntries: number;

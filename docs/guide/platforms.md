@@ -75,6 +75,18 @@ the error numbers of every refusal.
 - File statements use the session's [ANSI code page](./session#ansi-code-pages) with CR LF line endings.
   Set the same `ansiCodePage` on `MemoryFileSystem` to encode its initial strings and decode
   `readText` results. Both default to 1252. `Uint8Array` seeds and `snapshot()` keep exact bytes.
+- With `ansiCodePage: 932`, [Input](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/input-function)
+  counts decoded characters. For example, after reading `Aあ`, the next byte position is 4.
+  `Seek` and `LOF` keep their byte units. TextStreams apply CP932 in ANSI mode only.
+- The CP932 [Get](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/get-statement)
+  and [Put](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/put-statement)
+  implementation uses encoded byte lengths for String descriptors. For a top-level Binary
+  String read, size the destination to the number of bytes. A fixed field reserves its
+  declared byte width. Extra space padding may be shortened, and data that cannot fit
+  raises error 59. These record choices and malformed byte handling are covered by local
+  tests, pending comparison with Japanese Office.
+- `fileGetInto(session, number, record, target, shape)` reads into a runtime `Ref`.
+  Array values are populated in place so fixed arrays can receive records.
 - An open file is read when it is opened and written back when it is closed, at the end of each
   run, and on `End`, `Reset` or `dispose()`. The statements in between never wait.
 - Each file is limited to 16 MiB, a program to 64 open files and its open files together to

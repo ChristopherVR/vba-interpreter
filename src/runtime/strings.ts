@@ -9,6 +9,7 @@ import { VbaRuntimeError } from './errors';
 import { checkStringLength } from './limits';
 import { DEFAULT_ENV, chargeWork, type VbaEnv } from './env';
 import { ansiChar, ansiCode } from './ansi';
+import { japanesePage, isLead } from './cp932';
 import { toLower, toUpper } from './text-case';
 import { udtMemoryBytes } from './udt-memory';
 import { EMPTY_STR, NULL, VT, vByte, vInt, vLng, vStr, type Value, given } from './value';
@@ -54,7 +55,7 @@ function wrapS(v: Value, env: VbaEnv, f: (s: string) => string): Value {
 export function len(v: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	// A user-defined type: the bytes its record takes in a file (Excel: no padding, ANSI text).
 	if (v.vt === 36)
-		return vLng(encodeRecord(v, { variant: false }, false, env.locale.ansiCodePage).length);
+		return vLng(encodeRecord(v, { variant: false }, false, env.locale.ansiCodePage, env).length);
 	const s = str(v, env);
 	return s === undefined ? NULL : vLng(s.length);
 }
@@ -250,7 +251,11 @@ function repeatString(k: number, c: Value, env: VbaEnv): Value {
 		unit = c.v[0] as string;
 	} else {
 		// Excel coerces the character code to a signed Integer, then uses its low ANSI byte.
-		unit = ansiChar(toInt(c, env) & 0xff, env.locale.ansiCodePage);
+		const b = toInt(c, env) & 0xff;
+		unit =
+			env.locale.ansiCodePage === 932
+				? String.fromCharCode(japanesePage(env).decode[b]!)
+				: ansiChar(b, env.locale.ansiCodePage);
 	}
 	checkStringLength(k, env.limits);
 	chargeWork(env, k);
@@ -261,7 +266,11 @@ function repeatString(k: number, c: Value, env: VbaEnv): Value {
 export function asc(v: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	const s = str(v, env) ?? nullUse();
 	if (s === '') invalid();
-	return vInt(ansiCode(s.charCodeAt(0), env.locale.ansiCodePage));
+	const code =
+		env.locale.ansiCodePage === 932
+			? japanesePage(env).encode[s.charCodeAt(0)]!
+			: ansiCode(s.charCodeAt(0), env.locale.ansiCodePage);
+	return vInt(code > 32767 ? code - 65536 : code);
 }
 
 /** `AscW(s)`: the first UTF-16 code unit, as a signed Integer. */
@@ -279,9 +288,15 @@ export function ascB(v: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	return vByte(byteAt(s, 0));
 }
 
-/** `Chr(n)` / `Chr$`: an ANSI code 0..255 (error 5 otherwise). */
+/** `Chr(n)` / `Chr$`: a single byte, or a signed/unsigned DBCS character code. */
 export function chr(n: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	const code = toLng(scalar(n), env);
+	if (env.locale.ansiCodePage === 932) {
+		if (code < -32768 || code > 65535) invalid();
+		const key = code & 0xffff;
+		if (key > 255 && !isLead(key >> 8)) invalid();
+		return vStr(String.fromCharCode(japanesePage(env).decode[key]!));
+	}
 	if (code < 0 || code > 255) invalid();
 	return vStr(ansiChar(code, env.locale.ansiCodePage));
 }

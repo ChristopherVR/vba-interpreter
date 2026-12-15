@@ -4,7 +4,7 @@
 import type { Expression, OutputItem } from '../../lang/index';
 import {
 	fileClose,
-	fileGet,
+	fileGetInto,
 	fileInput,
 	fileLineInput,
 	fileLock,
@@ -144,14 +144,12 @@ export const FILES: Pick<
 		emitWith(c, [valueOf(c, s.fileNumber), optional(c, s.recordNumber)], ([n, rec], f) => {
 			const r = ref(f);
 			const read = (cell: Ref) =>
-				cell.set(
-					fileGet(
-						f.session,
-						number(n, f),
-						rec === undefined ? null : number(rec, f),
-						cell.get(),
-						shape,
-					),
+				fileGetInto(
+					f.session,
+					number(n, f),
+					rec === undefined ? null : number(rec, f),
+					cell,
+					shape,
 				);
 			return r instanceof Promise ? r.then(read) : read(r);
 		});

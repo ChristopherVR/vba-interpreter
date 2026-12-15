@@ -2,7 +2,10 @@
 // bytes of every open file of a session come out of one budget (`maxOpenBytes`), so a program
 // cannot hold more in open files than the platform allows, however many it opens.
 import { ansiChar, ansiCode } from '../ansi';
-import type { AnsiCodePage } from '../locale';
+import { decodeJapanese, eachJapaneseByte, japanesePage } from '../cp932';
+import { chargeWork, pollWork, DEFAULT_ENV, type VbaEnv } from '../env';
+import { checkStringLength } from '../limits';
+import type { WindowsCodePage } from '../locale';
 import { raise } from '../errors';
 import type { VbaFilePath } from '../platform';
 
@@ -66,7 +69,7 @@ export class OpenFile {
 		data: Uint8Array,
 		private readonly maxBytes: number,
 		private readonly budget: BufferBudget,
-		readonly ansiCodePage: AnsiCodePage = 1252,
+		readonly ansiCodePage: WindowsCodePage = 1252,
 	) {
 		this.bytes = data;
 		this.size = data.length;
@@ -123,8 +126,8 @@ export class OpenFile {
 	}
 
 	/** Writes text as ANSI bytes, keeping the output column. */
-	writeText(text: string): void {
-		this.writeBytes(encodeAnsi(text, this.ansiCodePage));
+	writeText(text: string, env: VbaEnv = DEFAULT_ENV): void {
+		this.writeBytes(encodeAnsi(text, this.ansiCodePage, env));
 		const lastBreak = Math.max(text.lastIndexOf('\n'), text.lastIndexOf('\r'));
 		this.column = lastBreak >= 0 ? text.length - lastBreak - 1 : this.column + text.length;
 	}
@@ -135,15 +138,40 @@ export class OpenFile {
 	}
 }
 
-/** A string as single-byte ANSI (Windows-1252 by default); characters outside it take their best fit or "?". */
-export function encodeAnsi(text: string, page: AnsiCodePage = 1252): Uint8Array {
+/** A string as ANSI (Windows-1252 by default); characters outside it take their best fit or "?". */
+export function encodeAnsi(
+	text: string,
+	page: WindowsCodePage = 1252,
+	env: VbaEnv = DEFAULT_ENV,
+): Uint8Array {
+	if (page === 932) {
+		checkStringLength(text.length, env.limits);
+		chargeWork(env, text.length);
+		const cp = japanesePage(env);
+		let size = text.length;
+		for (let i = 0; i < text.length; i++) {
+			if (i % 4096 === 0) pollWork(env);
+			if (cp.encode[text.charCodeAt(i)]! > 255) size++;
+		}
+		const bytes = new Uint8Array(size);
+		let at = 0;
+		eachJapaneseByte(text, cp, env, (b) => {
+			bytes[at++] = b;
+		});
+		return bytes;
+	}
 	const out = new Uint8Array(text.length);
 	for (let i = 0; i < text.length; i++) out[i] = ansiCode(text.charCodeAt(i), page);
 	return out;
 }
 
 /** ANSI bytes as a string. */
-export function decodeAnsi(bytes: Uint8Array, page: AnsiCodePage = 1252): string {
+export function decodeAnsi(
+	bytes: Uint8Array,
+	page: WindowsCodePage = 1252,
+	env: VbaEnv = DEFAULT_ENV,
+): string {
+	if (page === 932) return decodeJapanese(bytes, japanesePage(env), env);
 	let out = '';
 	for (const b of bytes) out += ansiChar(b, page);
 	return out;

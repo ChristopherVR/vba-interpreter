@@ -183,7 +183,11 @@ export function parseDate(
 ): number | undefined {
 	const source = text.trim();
 	if (source === '' || source.length > 64) return undefined;
-	const parts = source.normalize('NFC').match(/\d+|[\p{L}\p{M}]+|[:/.,\- ]+|\S/gu) ?? [];
+	const dateText =
+		loc.tag === 'ja-JP'
+			? source.replace(/^(\d{1,4})年(\d{1,2})月(\d{1,2})日(?=\s|$)/u, '$1/$2/$3')
+			: source;
+	const parts = dateText.normalize('NFC').match(/\d+|[\p{L}\p{M}]+|[:/.,\- ]+|\S/gu) ?? [];
 	const timeSeps = new Set([':', loc.timeSep, ...(loc.dateSep === '.' ? [] : ['.'])]);
 	const isTimeSep = (sep: string | undefined): boolean => timeSeps.has(sep?.trim() ?? '');
 	const dateNums: DateNum[] = [];

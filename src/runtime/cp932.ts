@@ -1,4 +1,4 @@
-// Windows-932 for StrConv's Japanese LCID. A code is one byte or lead << 8 | trail.
+// Windows-932 for Japanese text. A code is one byte or lead << 8 | trail.
 // The WHATWG Shift_JIS decoder supplies the 9,604 assigned double-byte pairs.
 // Single bytes, duplicate selection, best fits and malformed input follow Windows NLS.
 import { binaryString, byteAt, byteLength } from './binary-string';
@@ -65,7 +65,8 @@ export function buildJapanesePage(
 	return { encode, decode };
 }
 
-const isLead = (byte: number) => (byte >= 0x81 && byte <= 0x9f) || (byte >= 0xe0 && byte <= 0xfc);
+export const isLead = (byte: number) =>
+	(byte >= 0x81 && byte <= 0x9f) || (byte >= 0xe0 && byte <= 0xfc);
 
 function bestFits(encode: Uint16Array): void {
 	// WideCharToMultiByte(932, 0, ...), unmappable units other than '?'.
@@ -90,24 +91,34 @@ export function encodeJapanese(text: string, page: JapanesePage, env: VbaEnv): V
 			pending = undefined;
 		}
 	}
+	eachJapaneseByte(text, page, env, append);
+	return binaryString(result, pending);
+}
+
+export function eachJapaneseByte(
+	text: string,
+	page: JapanesePage,
+	env: VbaEnv,
+	append: (byte: number) => void,
+): void {
 	for (let i = 0; i < text.length; i++) {
 		if (i % 4096 === 0) pollWork(env);
 		const code = page.encode[text.charCodeAt(i)]!;
 		if (code > 255) append(code >> 8);
 		append(code & 255);
 	}
-	return binaryString(result, pending);
 }
 
-export function decodeJapanese(source: VStr, page: JapanesePage, env: VbaEnv): string {
-	const size = byteLength(source);
+export function decodeJapanese(source: VStr | Uint8Array, page: JapanesePage, env: VbaEnv): string {
+	const size = 'vt' in source ? byteLength(source) : source.length;
+	const at = (i: number) => ('vt' in source ? byteAt(source, i) : source[i]!);
 	chargeWork(env, size);
 	let result = '';
 	for (let i = 0; i < size; i++) {
 		if (result.length % 4096 === 0) pollWork(env);
-		let code = byteAt(source, i);
+		let code = at(i);
 		if (isLead(code) && i + 1 < size) {
-			const next = byteAt(source, i + 1);
+			const next = at(i + 1);
 			// Invalid pairs consume both bytes, except before NUL or at end of input.
 			if (next !== 0) {
 				code = (code << 8) | next;

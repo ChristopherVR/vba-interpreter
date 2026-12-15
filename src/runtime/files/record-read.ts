@@ -1,6 +1,7 @@
 // Get: a variable read back from the bytes of a Binary or Random file, in the layout binary.ts
 // writes. A read past the end reads zeros and sets EOF, as Excel does.
 import { VbaRuntimeError, notSupported } from '../errors';
+import { checkStringLength } from '../limits';
 import type { VbaSession } from '../session';
 import {
 	EMPTY,
@@ -29,6 +30,7 @@ export class Reader {
 	constructor(
 		private readonly f: OpenFile,
 		public at: number,
+		private readonly session: VbaSession,
 	) {}
 	take(n: number): DataView {
 		const b = new Uint8Array(n);
@@ -40,7 +42,7 @@ export class Reader {
 	}
 	text(n: number): string {
 		const d = this.take(n);
-		return decodeAnsi(new Uint8Array(d.buffer), this.f.ansiCodePage);
+		return decodeAnsi(new Uint8Array(d.buffer), this.f.ansiCodePage, this.session);
 	}
 }
 
@@ -89,7 +91,10 @@ export function getValue(
 	}
 	switch (current.vt) {
 		case 8: {
-			if (shape.fixedLength !== undefined) return vStr(r.text(shape.fixedLength));
+			if (shape.fixedLength !== undefined) {
+				checkStringLength(shape.fixedLength, s.limits);
+				return vStr(r.text(shape.fixedLength).padEnd(shape.fixedLength));
+			}
 			const n = top && binary ? current.v.length : r.take(2).getUint16(0, true);
 			return vStr(r.text(n));
 		}
