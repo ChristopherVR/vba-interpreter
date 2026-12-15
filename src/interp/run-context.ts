@@ -3,6 +3,7 @@
 import type { VbaStackFrame } from '../exec/contract';
 import { TerminationQueue, type VbaSession } from '../runtime/index';
 import type { LimitGuard } from '../exec/limit-guard';
+import { RunDebugger } from './debugger';
 import type { Services } from './services';
 
 /** An object whose last counted reference went (or a new one nobody holds yet). */
@@ -11,6 +12,7 @@ export interface Terminable {
 }
 
 export class RunContext {
+	readonly debugger?: RunDebugger;
 	/** Objects to check for Class_Terminate at the end of the statement that dropped them. */
 	readonly terminations = new TerminationQueue<Terminable>();
 	/** The procedures each unhandled error left, innermost first. */
@@ -45,7 +47,9 @@ export class RunContext {
 		readonly session: VbaSession,
 		readonly guard: LimitGuard,
 		readonly services: Services,
-	) {}
+	) {
+		if (services.host.debugger) this.debugger = new RunDebugger(services.host.debugger, this);
+	}
 
 	/** Queues an object to be checked when the current statement ends. */
 	queue(o: Terminable): void {

@@ -32,7 +32,7 @@ const bump = async () => {
 // Module variables keep their values between runs, as in VBA.
 console.log(await bump(), await bump(), await bump());
 
-// `Stop` halts the run (there is no debugger to break into); state is kept.
+// By default, `Stop` halts the run and preserves state.
 const paused = await program.run('Pause');
 console.log(paused.status, await bump());
 

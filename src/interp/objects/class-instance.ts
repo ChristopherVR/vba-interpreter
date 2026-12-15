@@ -106,11 +106,23 @@ export class ClassInstance implements VbaObject, Counted {
 		internal: boolean,
 		contract?: BoundProcedure,
 	): MaybeValue {
-		return this.services.enter(
-			(run) =>
-				this.dispatch(name, access, temps(args), namedTemps(named), value, run, internal, contract),
-			EMPTY,
-		);
+		const invoke = (run: RunContext) =>
+			this.dispatch(name, access, temps(args), namedTemps(named), value, run, internal, contract);
+		// Runtime scalar inspection can synchronously read a default property.
+		if (
+			this.services.host.debugger &&
+			access === 'get' &&
+			!args.length &&
+			(name === '' || (contract && contract.module.defaultMember?.get === contract))
+		)
+			return this.services.enter(
+				(run) =>
+					run.debugger && run.guard.depth > 0
+						? run.debugger.synchronous(() => invoke(run))
+						: invoke(run),
+				EMPTY,
+			);
+		return this.services.enter(invoke, EMPTY);
 	}
 
 	connect(sink: EventSink): () => void {

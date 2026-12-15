@@ -63,7 +63,8 @@ Also not covered:
 
 - UserForms are not drawn; form modules run as code, and showing a form is the host's job.
 - p-code and the performance cache in Office files are never read: only source runs.
-- There is no debugger: `Stop` halts the run, and `Debug.Assert` reports to the debug sink.
+- The [interactive debugger](./running#interactive-debugging) is interpreter-only. It offers
+  bounded scalar inspection. Evaluating watches and editing suspended variables are unsupported.
 - `DoEvents` yields to the host's event loop and returns 0.
 - Date literals and conversions were observed on one machine configuration (en-US, a
   `yyyy-MM-dd` short date); other regional settings are supported through `VbaLocale` but less
@@ -79,7 +80,7 @@ Also not covered:
 | Numeric precision          | Typed Double arithmetic preserves intermediate precision within supported expressions.                                                                              | Check other Office builds, Currency and transcendental functions.                                                                                            |
 | Regional settings          | The corpus uses en-US and an ISO short date. ANSI byte conversions are not a general Windows code-page layer, and East Asian width/kana conversions raise an error. | Compare captures from representative date formats and code pages; document each added locale with expected outputs and tests.                                |
 | Forms and document objects | The interpreter executes the language and binds host objects; it does not draw UserForms or implement Word, Excel, PowerPoint or Visio object models.               | Use host-side conformance fixtures for form lifecycle, Office document events and common read/write object members. Keep the language engine format-neutral. |
-| Interactive execution      | `DoEvents` yields to the host and returns 0. No debugger is exposed.                                                                                                | Define an opt-in host API with bounded scheduling, explicit pause/step/resume behaviour and deterministic tests.                                             |
+| Interactive execution      | Trusted hosts can pause and step in the interpreter. Synchronous storage reads may require a deferred pause.                                                        | Verify editor integration and parity of breakpoint locations in other executors.                                                                             |
 | Macro discovery            | Visio uses generic rules for listing procedures.                                                                                                                    | Compare benign representative projects with the Visio Macros dialog and record rules before implementing them.                                               |
 
 Sandbox refusals and source-only execution are security boundaries, not parity work.

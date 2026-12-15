@@ -12,6 +12,7 @@ import type {
 } from '../semantic/index';
 import type { MaybePromise, MaybeValue } from './async';
 import type { CompiledProcedure } from './compile/types';
+import type { DebugSettings } from './debugger';
 import type { LibraryDispatch } from './library';
 import type { DataStructs } from './objects/data-structs';
 import type { ClassInstance } from './objects/class-instance';
@@ -31,6 +32,7 @@ export interface HostEvent {
 }
 
 export interface HostScope {
+	readonly debugger?: DebugSettings;
 	readonly lazyUserForms: readonly string[];
 	readonly unloadUserForm?: (module: string, form: VbaObject) => MaybePromise<boolean>;
 	readonly dataStructs: DataStructs;

@@ -16,6 +16,7 @@ import { listProcedures } from '../lang/index';
 import { createSession, type Ref, type Value, type VbaObject } from '../runtime/index';
 import { bindProgram, type BoundProcedure, type BoundProgram } from '../semantic/index';
 import { CompileGate } from '../exec/compile-gate';
+import { DebugSettings, type InterpreterDebugger } from './debugger';
 import { DataStructs } from './objects/data-structs';
 import { InterpreterCore } from './core';
 import type { RunContext } from './run-context';
@@ -26,6 +27,8 @@ import { TempCell } from './storage';
 const DEFAULT_YIELD_MILLIS = 100;
 
 export interface InterpreterOptions extends VbaProgramOptions {
+	/** Trusted hosts only. Never enable inspection for a protected project. */
+	readonly debugger?: InterpreterDebugger;
 	/** Document modules whose UserForm_Initialize should run on first use, once
 	 * per reset. Each requires a document object of type UserForm. */
 	readonly lazyUserForms?: readonly string[];
@@ -44,6 +47,7 @@ export interface InterpreterOptions extends VbaProgramOptions {
 
 class Interpreter implements VbaProgram {
 	readonly supportsHostEventContinuation = true;
+	readonly supportsDebugger = true;
 	readonly diagnostics: readonly VbaProgramDiagnostic[];
 	private readonly bound: BoundProgram;
 	private readonly core: InterpreterCore;
@@ -92,6 +96,7 @@ class Interpreter implements VbaProgram {
 			session,
 			{
 				dataStructs,
+				...(options.debugger ? { debugger: new DebugSettings(options.debugger) } : {}),
 				lazyUserForms,
 				...(options.unloadUserForm ? { unloadUserForm: options.unloadUserForm } : {}),
 				globals: normalizeDocumentObjects(options.globals),
@@ -157,6 +162,7 @@ class Interpreter implements VbaProgram {
 
 	dispose(): void {
 		this.scheduler.disposed = true;
+		this.core.current?.debugger?.dispose();
 		// File work in progress stops at its next platform call; what is open is written back.
 		this.core.session.files.endWork();
 		try {
@@ -185,6 +191,6 @@ class Interpreter implements VbaProgram {
 /** The tree-walking interpreter: binds `options.modules` and returns the runnable program. */
 export function createInterpreter(
 	options: InterpreterOptions,
-): VbaProgram & { readonly supportsHostEventContinuation: true } {
+): VbaProgram & { readonly supportsHostEventContinuation: true; readonly supportsDebugger: true } {
 	return new Interpreter(options);
 }

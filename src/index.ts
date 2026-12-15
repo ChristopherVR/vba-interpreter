@@ -7,5 +7,14 @@
  *
  * @module vba-interpreter
  */
-export { createInterpreter } from './interp/index';
+export {
+	createInterpreter,
+	type InterpreterOptions,
+	type InterpreterDebugger,
+	type DebugLocal,
+	type DebugFrame,
+	type DebugPause,
+	type DebugBreakpoint,
+	type DebugCommand,
+} from './interp/index';
 export * from './exec/index';

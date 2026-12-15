@@ -3,7 +3,7 @@
 import { VbaAbort, VbaRuntimeError, toVbaError, type Value } from '../runtime/index';
 import type { VbaProgramDiagnostic, VbaRunError, VbaRunResult, VbaStackFrame } from './contract';
 
-/** `Stop`: halts the run (there is no debugger to break into). On Error never traps it. */
+/** `Stop` without a debugger or the debugger stop command halts the run. On Error never traps it. */
 export class VbaStop extends Error {
 	override readonly name = 'VbaStop';
 	constructor() {

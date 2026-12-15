@@ -185,7 +185,7 @@ export interface VbaRunError {
  * - `completed`: the procedure returned;
  * - `end`: an `End` statement (every module variable is reset; no Class_Terminate runs, as in
  *   Office);
- * - `stop`: a `Stop` statement (there is no debugger, so the run halts);
+ * - `stop`: a `Stop` statement without a debugger, or a debugger stop command;
  * - `compile`: the procedure cannot run because of a compile error (`error`);
  * - `runtime`: an unhandled run-time error (`error`), including error 28 at the call depth limit;
  * - `limit`: the step or time budget ran out (`message`);
@@ -212,7 +212,7 @@ export interface VbaRunResult {
 	readonly error?: VbaRunError;
 	/** For `limit` and `cancel`: what ran out or who cancelled. */
 	readonly message?: string;
-	/** Statements executed, for diagnostics and benchmarks. */
+	/** Step attempts, including the final check when a limit prevents execution. */
 	readonly steps?: number;
 }
 

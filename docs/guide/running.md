@@ -62,13 +62,13 @@ member's Promise: it would wait for itself until the time limit stops it.
 | `value`   | A Function's or Property Get's result.                                                    |
 | `error`   | For `compile` and `runtime`: number, description, source, module, procedure, line, stack. |
 | `message` | For `limit` and `cancel`: what ran out, or who cancelled.                                 |
-| `steps`   | Statements executed, for diagnostics and benchmarks.                                      |
+| `steps`   | Step attempts, including a final check that prevents execution.                           |
 
 | `status`    | The run ended because                                                          |
 | ----------- | ------------------------------------------------------------------------------ |
 | `completed` | the procedure returned.                                                        |
 | `end`       | an `End` statement ran; every module variable is reset.                        |
-| `stop`      | a `Stop` statement ran; there is no debugger, so the run halts.                |
+| `stop`      | a `Stop` statement halted the run or the debugger requested a stop.            |
 | `compile`   | the procedure cannot run because of a compile error.                           |
 | `runtime`   | an error the macro did not handle, including error 28 at the call depth limit. |
 | `limit`     | the step or time budget ran out.                                               |
@@ -90,11 +90,15 @@ member's Promise: it would wait for itself until the time limit stops it.
   Warnings, such as a `Declare` statement, never block running.
 - An unknown or ambiguous procedure name fails with error 35 without running anything.
 
+The interpreter checks its budget before executing an instruction. With a step budget
+of 11, a run that attempts a twelfth step reports `steps: 12`. That last instruction
+never executes. One source statement can compile to several instructions.
+
 ## Module state, End and Stop
 
 Module-level variables keep their values from one run to the next, as they do in an open
-workbook. `End` stops the program and resets every module variable; `Stop` halts the run (there
-is no debugger to break into) and keeps state. Both count as `ok`, and `status` says which.
+workbook. `End` stops the program and resets every module variable. By default, `Stop`
+halts the run and keeps state. Both count as `ok`, and `status` says which.
 `reset()` does what the VBA editor's Reset button does: module variables back to their initial
 values, `WithEvents` disconnected. `dispose()` resets and releases the program; every later
 call fails with error 51.
@@ -103,6 +107,69 @@ call fails with error 51.
 <<< @/examples/module-state.ts [module-state.ts]
 <<< @/examples/module-state.output.txt [output]
 :::
+
+## Interactive debugging
+
+The interpreter can pause at executable statements when a trusted host supplies
+`debugger` to `createInterpreter`. Enable it only after confirming that the user
+may inspect the project. A source-only interpreter has no way to check a document's
+protection settings. Keep debugging disabled for locked projects. Treat snapshots
+as sensitive data and keep them inside the authorized session.
+
+::: code-group
+<<< @/examples/debugger.ts [debugger.ts]
+<<< @/examples/debugger.output.txt [output]
+:::
+
+The returned program advertises `supportsDebugger: true`. Set `breakOnEntry` for
+the first executable statement in each run. A host can also request a pause by
+returning true once from the synchronous `shouldPause()` callback. Breakpoints use
+case-insensitive module names and 1-based physical source lines. They are copied
+when the program is created, with at most 1,024 entries and 128 UTF-16 units per
+module name. A line breakpoint fires on entry to the line and on a backwards jump
+within it. Stepping visits individual statements separated by colons. Labels,
+declarations and compiler-generated jumps have no separate step.
+
+`onPause` receives the reason (`entry`, `breakpoint`, `pause`, `step`, `stop` or
+`assert`) and a read-only `stack`, innermost frame first. Each frame identifies
+the module, procedure, line and column. Its `locals` contain primitive copies of
+scalar parameters, function results, local and Static variables. The interpreter
+skips objects, arrays, records and external references. Inspection never evaluates
+a VBA expression or calls a property getter. Each local has a name, its numeric
+`vt` type and a `value`. Dates use serial numbers, Empty and Null use null, and
+Currency, Decimal and LongLong use exact decimal text. An odd-length binary
+string can have a `tailByte`. The snapshot includes at most 32 frames, examines
+32 slots per frame and limits names to 128 and strings to 256 UTF-16 units.
+`stackTruncated`, `localsTruncated` and `truncated` on strings flag those limits.
+
+Return a command directly or resolve a Promise when the user chooses one.
+
+| Command    | Effect                                                                    |
+| ---------- | ------------------------------------------------------------------------- |
+| `continue` | Resume until the next pause or the end of the run.                        |
+| `stepInto` | Pause before the next statement, including a call into another procedure. |
+| `stepOver` | Pause at the next statement at this depth or a shallower one.             |
+| `stepOut`  | Pause at the next statement in a caller.                                  |
+| `stop`     | End the run with status `stop`, preserving module state.                  |
+
+Breakpoints and explicit pauses still apply while stepping. A `Stop` statement
+pauses before falling through. A false `Debug.Assert` pauses after notifying the
+ordinary debug sink, without evaluating the argument again.
+
+Some storage reads, including automatic creation of an `As New` array element,
+and runtime reads of default properties require synchronous results. A pause
+marked `synchronous` needs an immediate command. Asynchronous hosts should set
+`deferSynchronous: true`. The first such pause is then delivered at a safe point
+in the caller, after synchronous work. `deferredFrom` gives the original location.
+The snapshot shows the live caller and completed effects cannot be undone.
+
+Pauses count against the run's time limit. Cancellation and disposal release
+an outstanding pause, and late replies have no effect. A failed callback or
+invalid command ends the run with error 51 outside `On Error`. Keep callbacks
+short and pass control back with a Promise for interactive waits. A callback
+that blocks the JavaScript thread also blocks timers. Avoid waiting on another
+run of the same program inside a debugger callback as that run queues behind
+the paused one.
 
 ## Events
 

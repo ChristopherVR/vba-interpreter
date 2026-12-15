@@ -38,7 +38,7 @@ visibly instead of answering for the user.
 `debug.print(text)` receives one call per printed line, laid out with VBA's print zones: `,`
 moves to the next 14-column zone, `;` joins, numbers get a leading sign space and a trailing
 space, and `Spc(n)` and `Tab(n)` work. `debug.assertFailed()` is called when `Debug.Assert`
-fails (VBA would break into the debugger).
+fails. The [optional interpreter debugger](./running#interactive-debugging) then pauses.
 
 ## Regional settings
 

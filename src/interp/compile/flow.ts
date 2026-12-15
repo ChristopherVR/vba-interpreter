@@ -94,7 +94,8 @@ export const FLOW: Pick<
 		});
 	},
 	Stop: (c) => {
-		c.b.emit(() => {
+		c.b.emit((f) => {
+			if (f.run.debugger) return undefined;
 			throw new VbaStop();
 		});
 	},

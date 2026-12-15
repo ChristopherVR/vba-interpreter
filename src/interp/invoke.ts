@@ -59,7 +59,9 @@ export class ProcedureInvoker {
 				: null);
 		const f = new Frame(code, run, a.slots, me, instance, statics);
 		instance?.retain();
+		run.debugger?.enter(f);
 		const leave = (): Value => {
+			run.debugger?.leave();
 			if (f.handler.handling) this.services.session.err.clear();
 			const value = (a.slots[p.params.length] as Ref).get();
 			// Locals, With subjects and Me go at the callee's depth, so an error exit can collect them.

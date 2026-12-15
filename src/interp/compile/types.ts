@@ -23,6 +23,8 @@ export type Step = (f: Frame) => MaybePromise<number | undefined>;
 
 export interface Instr {
 	readonly run: Step;
+	/** First instruction of a source statement, when debugging. */
+	sequence?: 'statement' | 'stop';
 	/** The 1-based source line of the statement, for error reports. */
 	readonly line: number;
 	readonly column: number;

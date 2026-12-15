@@ -78,6 +78,8 @@ export function execute(f: Frame, from = 0): MaybePromise<void> {
 	let pc = from;
 	while (pc < code.length) {
 		if (guard.step()) return resume(f, pc);
+		const before = run.debugger?.before(pc);
+		if (before) return continueAsync(f, pc, { before });
 		let r: MaybePromise<number | undefined>;
 		try {
 			r = (code[pc] as (typeof code)[number]).run(f);
@@ -86,6 +88,8 @@ export function execute(f: Frame, from = 0): MaybePromise<void> {
 			continue;
 		}
 		if (r instanceof Promise) return continueAsync(f, pc, r);
+		const after = run.debugger?.after();
+		if (after) return continueAsync(f, pc, { after, value: r });
 		if (run.terminations.size > 0) {
 			const g = collectGarbage(run, f.depth, f.since);
 			if (g instanceof Promise)
@@ -141,16 +145,32 @@ async function deliverEvents(run: RunContext, events: readonly HostEvent[]): Pro
 	}
 }
 
-async function continueAsync(
-	f: Frame,
-	at: number,
-	pending: Promise<number | undefined>,
-): Promise<void> {
+// A debugger wait is not an async host instruction. Resume exactly once at the
+// already-metered instruction (or just after it), without consuming host events.
+type Pending =
+	| Promise<number | undefined>
+	| { before: Promise<void> }
+	| { after: Promise<void>; value: number | undefined };
+
+async function continueAsync(f: Frame, at: number, pending: Pending): Promise<void> {
 	const code = f.code.code;
 	const run = f.run;
 	const guard = run.guard;
 	let pc = at;
-	let r: MaybePromise<number | undefined> = pending;
+	let r: MaybePromise<number | undefined>;
+	if (pending instanceof Promise) r = pending;
+	else if ('after' in pending) {
+		await pending.after;
+		r = pending.value;
+	} else {
+		await pending.before;
+		guard.poll();
+		try {
+			r = (code[pc] as (typeof code)[number]).run(f);
+		} catch (e) {
+			r = Promise.reject(e);
+		}
+	}
 	for (;;) {
 		try {
 			const next = r instanceof Promise ? await run.park(guard.wait(r)) : r;
@@ -158,6 +178,8 @@ async function continueAsync(
 				const events = run.services.host.takeHostEvents();
 				if (events.length) await deliverEvents(run, events);
 			}
+			const after = run.debugger?.after();
+			if (after) await after;
 			if (run.terminations.size > 0) await collectGarbage(run, f.depth, f.since);
 			pc = next === undefined ? pc + 1 : next;
 		} catch (e) {
@@ -166,6 +188,11 @@ async function continueAsync(
 		if (pc >= code.length) return;
 		try {
 			if (guard.step()) await pause(run);
+			const before = run.debugger?.before(pc);
+			if (before) {
+				await before;
+				guard.poll();
+			}
 			r = (code[pc] as (typeof code)[number]).run(f);
 		} catch (e) {
 			r = Promise.reject(e);

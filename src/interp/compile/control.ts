@@ -123,6 +123,7 @@ export const CONTROL: Pick<
 		c.block(s.body);
 		c.b.loops.pop();
 		c.at(s);
+		c.b.sequence = undefined; // Next is lowered to a synthetic jump at the For location.
 		forNext(c, s, id, body);
 		c.b.mark(exit);
 	},

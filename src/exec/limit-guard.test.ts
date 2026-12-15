@@ -27,6 +27,20 @@ it.each([0, 1, 16, 2048, 2050, 8200])('checks the first statement beyond %i step
 	for (let i = 0; i < maxSteps; i++) guard.step();
 	expect(guard.executed).toBe(maxSteps);
 	expect(() => guard.step()).toThrow(/step limit/i);
+	expect(guard.executed).toBe(maxSteps + 1);
+});
+
+it.each(['deadline', 'cancel'])('does not count the last interval twice on %s', (reason) => {
+	let t = 0;
+	const guard = new LimitGuard(
+		{ ...DEFAULT_EXEC_LIMITS, maxMillis: 1 },
+		{ isCancelled: () => reason === 'cancel' },
+		() => t,
+	);
+	for (let i = 0; i < 2047; i++) guard.step();
+	if (reason === 'deadline') t = 2;
+	expect(() => guard.step()).toThrow(reason === 'deadline' ? /time limit/i : /cancel/i);
+	expect(guard.executed).toBe(2048);
 });
 
 describe('LimitGuard.wait', () => {

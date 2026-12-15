@@ -78,12 +78,15 @@ export class LimitGuard implements WorkMeter {
 	}
 
 	private check(): boolean {
-		this.steps += this.interval - this.untilCheck;
-		if (this.steps > this.limits.maxSteps)
+		// Until scheduleCheck resets the interval, executed already includes its steps.
+		// Commit them only after every abort check, so a throwing check counts them once.
+		const executed = this.executed;
+		if (executed > this.limits.maxSteps)
 			throw new VbaAbort('limit', `Step limit exceeded (${this.limits.maxSteps} statements)`);
 		const t = this.now();
 		if (t > this.deadline) throw limitHit(this.limits);
 		this.checkCancel();
+		this.steps = executed;
 		const elapsed = t - this.lastCheck;
 		this.lastCheck = t;
 		if (elapsed > CHECK_TARGET_MS) this.interval = Math.max(MIN_INTERVAL, this.interval >> 1);
@@ -153,7 +156,7 @@ export class LimitGuard implements WorkMeter {
 		this.release = undefined;
 	}
 
-	/** Statements executed so far. */
+	/** Step attempts, including a final check that prevented execution. */
 	get executed(): number {
 		return this.steps + (this.interval - this.untilCheck);
 	}

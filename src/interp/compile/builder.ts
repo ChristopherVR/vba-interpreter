@@ -25,6 +25,7 @@ export class CodeBuilder {
 	line = 0;
 	/** The 1-based column where that statement starts. */
 	column = 0;
+	sequence: Instr['sequence'];
 	private nextLoop = 0;
 
 	get pc(): number {
@@ -32,7 +33,12 @@ export class CodeBuilder {
 	}
 
 	emit(run: Step): number {
-		this.code.push({ run, line: this.line, column: this.column });
+		const instr: Instr = { run, line: this.line, column: this.column };
+		if (this.sequence) {
+			instr.sequence = this.sequence;
+			this.sequence = undefined;
+		}
+		this.code.push(instr);
 		return this.code.length - 1;
 	}
 

@@ -104,7 +104,10 @@ export class CellFactories {
 	/** Creates a new object of `type` (for As New), synchronously. */
 	creator(type: StaticType): () => Value {
 		return () => {
-			const r = this.services.createObject(type, this.services.activeRun());
+			const run = this.services.activeRun();
+			const r = run.debugger
+				? run.debugger.synchronous(() => this.services.createObject(type, run))
+				: this.services.createObject(type, run);
 			if (r instanceof Promise)
 				throw new VbaRuntimeError(51, 'As New with an asynchronous Class_Initialize');
 			return r;

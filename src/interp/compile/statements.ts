@@ -22,10 +22,14 @@ export class StatementCompiler implements StatementCompilerLike {
 
 	statement(s: Statement): void {
 		this.at(s);
+		if (s.kind === 'Label') this.b.sequence = undefined;
+		if (s.kind === 'Stop' && this.b.sequence) this.b.sequence = 'stop';
 		(HANDLERS[s.kind] as StatementHandler<Statement['kind']>)(this, s as never);
+		this.b.sequence = undefined;
 	}
 
 	at(node: { readonly span: Span }): void {
+		if (this.x.ctx.services.host.debugger) this.b.sequence = 'statement';
 		this.b.line = node.span.start.line;
 		this.b.column = node.span.start.column;
 	}

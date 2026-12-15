@@ -105,12 +105,14 @@ export function errObject(s: VbaSession): VbaObject {
 	};
 }
 
-export function debugObject(s: VbaSession): VbaObject {
+export function debugObject(s: VbaSession, failed?: () => void): VbaObject {
 	const call = (name: string, args: readonly Value[]): Value => {
 		if (name.toLowerCase() !== 'assert') return noMember(name);
 		const v = args[0];
 		if (v === undefined) throw new VbaRuntimeError(449);
-		debugAssert(s, toBool(scalar(v), s));
+		const ok = toBool(scalar(v), s);
+		debugAssert(s, ok);
+		if (!ok) failed?.();
 		return EMPTY;
 	};
 	return {

@@ -68,7 +68,7 @@ export class InterpreterCore implements Services {
 		this.objects = new ObjectFactory(this, runtime);
 		this.scheduler = new RunScheduler(this, cancel);
 		this.err = errObject(session);
-		this.debug = debugObject(session);
+		this.debug = debugObject(session, () => this.current?.debugger?.assertion());
 	}
 
 	runtime(m: BoundModule): ModuleRuntime {
