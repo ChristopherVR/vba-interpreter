@@ -1,7 +1,7 @@
 // Get: a variable read back from the bytes of a Binary or Random file, in the layout binary.ts
 // writes. A read past the end reads zeros and sets EOF, as Excel does.
 import { VbaRuntimeError, notSupported } from '../errors';
-import { checkStringLength } from '../limits';
+import { checkArraySize, checkStringLength } from '../limits';
 import type { VbaSession } from '../session';
 import {
 	EMPTY,
@@ -22,7 +22,13 @@ import {
 	type Value,
 } from '../value';
 import { decodeAnsi, type OpenFile } from './open-file';
-import { SCALAR_BYTES, fieldShape, type RecordShape } from './record-shape';
+import {
+	SCALAR_BYTES,
+	elementShape,
+	fieldShape,
+	hasArrayDescriptor,
+	type RecordShape,
+} from './record-shape';
 
 export class Reader {
 	/** A read went past the end: the missing bytes read as zeros (Excel), and EOF turns True. */
@@ -107,8 +113,9 @@ export function getValue(
 		}
 		case 8192: {
 			const a = current.v;
-			if (!a.fixed) {
+			if (hasArrayDescriptor(a, top, binary)) {
 				const rank = r.take(2).getInt16(0, true);
+				checkArraySize(0, rank, s.limits);
 				const bounds = [];
 				for (let i = 0; i < rank; i++) {
 					const d = r.take(8);
@@ -117,7 +124,7 @@ export function getValue(
 				}
 				a.redim(bounds);
 			}
-			const element: RecordShape = { variant: a.elemVt === 12 };
+			const element = elementShape(a);
 			const slots = a.slots;
 			for (let i = 0; i < slots.length; i++)
 				slots[i] = getValue(s, r, slots[i] as Value, element, false, binary);

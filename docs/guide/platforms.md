@@ -85,6 +85,13 @@ the error numbers of every refusal.
   declared byte width. Extra space padding may be shortened, and data that cannot fit
   raises error 59. These record choices and malformed byte handling are covered by local
   tests, pending comparison with Japanese Office.
+- Top-level Binary arrays transfer only their elements. For a dynamic array, use
+  `ReDim` before reading to choose the bounds. Random records and array fields
+  in user-defined types carry the dimensions of a dynamic array. For example,
+  `ReDim a(1 To 5, 1 To 10)` for an Integer array writes 100 data bytes in Binary
+  mode and 118 bytes in Random mode. The extra 18 bytes store a two-byte rank
+  and each dimension's four-byte count and four-byte lower bound. Fixed-size
+  arrays never use that descriptor.
 - `fileGetInto(session, number, record, target, shape)` reads into a runtime `Ref`.
   Array values are populated in place so fixed arrays can receive records.
 - An open file is read when it is opened and written back when it is closed, at the end of each

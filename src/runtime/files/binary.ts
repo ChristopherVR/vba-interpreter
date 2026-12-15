@@ -1,7 +1,7 @@
 // Get and Put: variables as bytes, the layout VBA documents for Binary and Random files. Numbers
 // are little-endian; a Variant starts with its 2-byte VarType; a variable-length string has a 2-byte
-// length except at the top level of a Binary file; a dynamic array starts with a descriptor (a
-// 2-byte rank, then a 4-byte count and a 4-byte lower bound per dimension).
+// length except at the top level of a Binary file; a dynamic array in Random or a UDT has a
+// 2-byte rank, then a 4-byte count and a 4-byte lower bound per dimension.
 import type { VbaArray } from '../array';
 import { DEFAULT_ENV, type VbaEnv } from '../env';
 import { VbaRuntimeError, notSupported } from '../errors';
@@ -13,7 +13,7 @@ import type { Ref } from '../ref';
 import { VT, type Value } from '../value';
 import { encodeAnsi, type OpenFile } from './open-file';
 import { Reader, getValue } from './record-read';
-import { fieldShape, type RecordShape } from './record-shape';
+import { elementShape, fieldShape, hasArrayDescriptor, type RecordShape } from './record-shape';
 
 export type { RecordShape } from './record-shape';
 
@@ -96,7 +96,7 @@ function putArray(w: Writer, a: VbaArray, descriptor: boolean, binary: boolean):
 			});
 		}
 	}
-	const element: RecordShape = { variant: a.elemVt === 12 };
+	const element = elementShape(a);
 	for (const v of a.values()) putValue(w, v, element, false, binary);
 }
 
@@ -124,7 +124,7 @@ function putValue(w: Writer, v: Value, shape: RecordShape, top: boolean, binary:
 		case 36:
 			return putUdt(w, v.v, binary);
 		case 8192:
-			return putArray(w, v.v, !v.v.fixed, binary);
+			return putArray(w, v.v, hasArrayDescriptor(v.v, top, binary), binary);
 		case 9:
 			throw new VbaRuntimeError(13);
 		default:
