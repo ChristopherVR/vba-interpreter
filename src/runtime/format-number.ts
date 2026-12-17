@@ -86,12 +86,18 @@ export function parseNumberSection(chars: readonly FmtChar[]): NumberSection {
 	let percent = 0;
 	let dotSeen = false;
 	let expSeen = false;
+	let remainingDigits = chars.reduce(
+		(count, ch) => count + Number(!ch.lit && (ch.c === '0' || ch.c === '#')),
+		0,
+	);
 	for (let i = 0; i < chars.length; i++) {
 		const ch = chars[i] as FmtChar;
 		const next = chars[i + 1];
 		if (ch.lit) items.push({ k: 'lit', s: ch.c });
-		else if (ch.c === '0' || ch.c === '#') items.push({ k: 'digit', c: ch.c });
-		else if (ch.c === '.') {
+		else if (ch.c === '0' || ch.c === '#') {
+			items.push({ k: 'digit', c: ch.c });
+			remainingDigits--;
+		} else if (ch.c === '.') {
 			items.push(dotSeen || expSeen ? { k: 'lit', s: '.' } : { k: 'dot' });
 			dotSeen = true;
 		} else if (ch.c === ',') items.push({ k: 'comma' });
@@ -100,7 +106,8 @@ export function parseNumberSection(chars: readonly FmtChar[]): NumberSection {
 			next &&
 			!next.lit &&
 			(next.c === '+' || next.c === '-') &&
-			!expSeen
+			!expSeen &&
+			remainingDigits > 0
 		) {
 			expSeen = true;
 			items.push({ k: 'exp', c: ch.c, sign: next.c as '+' | '-' });
