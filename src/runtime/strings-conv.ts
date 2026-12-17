@@ -59,6 +59,8 @@ function codePage(localeID: Value | undefined, env: VbaEnv): WindowsCodePage {
 		case 0xc09: // Australian English
 		case 0x407: // German
 		case 0x40c: // French
+		case 0x413: // Dutch (Netherlands)
+		case 0x813: // Dutch (Belgium)
 			return 1252;
 		default:
 			throw new VbaRuntimeError(5);

@@ -129,6 +129,7 @@ and `strConv(s, mode, localeID, env)`.
 | 1250         | Czech 1029, Hungarian 1038, Polish 1045, Slovak 1051                                |
 | 1251         | Bulgarian 1026, Russian 1049, Ukrainian 1058                                        |
 | 1252         | German 1031, US English 1033, French 1036, UK English 2057, Australian English 3081 |
+| 1252         | Dutch (Netherlands) 1043 and Dutch (Belgium) 2067                                   |
 | 932          | Japanese 1041 (`&H411`) or neutral Japanese 17                                      |
 | 936          | Simplified Chinese 4, mainland China 2052 or Singapore 4100                         |
 | 949          | Korean 18 or South Korea 1042                                                       |
