@@ -1,6 +1,6 @@
 // Jumps and error handling ([MS-VBAL] 5.4.2.x, 5.4.4): labels and line numbers, GoTo, GoSub and
 // Return, On...GoTo, Exit, End, Stop, On Error and Resume.
-import { VbaAbort, VbaRuntimeError, scalar, toLng, type Value } from '../../runtime/index';
+import { VbaAbort, VbaRuntimeError, scalar, toInt, type Value } from '../../runtime/index';
 import { nextOf } from '../error-handler';
 import { VbaStop } from '../../exec/index';
 import { closeCursor, type Frame } from '../frame';
@@ -58,7 +58,7 @@ export const FLOW: Pick<
 		const back = c.b.pc + 1;
 		c.b.emit((f) => {
 			const pick = (v: Value) => {
-				const n = toLng(scalar(v), f.session);
+				const n = toInt(scalar(v), f.session);
 				if (n < 0 || n > 255) throw new VbaRuntimeError(5);
 				const t = targets[n - 1];
 				if (n === 0 || !t) return undefined;

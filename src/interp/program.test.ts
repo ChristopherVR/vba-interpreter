@@ -24,6 +24,43 @@ function program(modules: VbaSourceModule[], options: Partial<VbaProgramOptions>
 
 const text = (v: Value | undefined) => (v === undefined ? undefined : toStr(v));
 
+describe.each(['GoTo', 'GoSub'])('On expression %s', (branch) => {
+	it.each([
+		['32768&', 6],
+		['-32769&', 6],
+		['32767&', 5],
+		['256', 5],
+		['-1', 5],
+		['0', 'fallback'],
+		['1.4', 'first'],
+		['1.5', 'second'],
+		['3', 'fallback'],
+	] as const)('applies the Integer selector rules to %s', async (selector, expected) => {
+		const leave = branch === 'GoSub' ? 'Return' : 'Exit Function';
+		const { p } = program([
+			std(`Function Main() As String
+ On ${selector} ${branch} SelectedFirst, SelectedSecond
+ If Main = "" Then Main = "fallback"
+ Exit Function
+SelectedFirst:
+ Main = "first"
+ ${leave}
+SelectedSecond:
+ Main = "second"
+ ${leave}
+End Function`),
+		]);
+		try {
+			const result = await p.run('Main');
+			if (typeof expected === 'number')
+				expect(result).toMatchObject({ ok: false, error: { number: expected } });
+			else expect(result).toMatchObject({ ok: true, value: { v: expected } });
+		} finally {
+			p.dispose();
+		}
+	});
+});
+
 describe('createInterpreter', () => {
 	it.each([
 		['AscW(String(2, -128))', 2, 8364],
