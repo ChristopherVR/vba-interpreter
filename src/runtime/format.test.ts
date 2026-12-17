@@ -85,6 +85,18 @@ describe('exact digits', () => {
 });
 
 describe('formatValue', () => {
+	it.each([
+		[45657.99999, '2024-12-31 3 53'],
+		[45657.999999999, '2025-01-01 4 1'],
+		[45297.999999999, '2024-01-07 1 2'],
+		[-7.999999999, '1899-12-24 1 52'],
+	] as const)(
+		'uses the same rounded day for the date, weekday and week at %s',
+		(serial, expected) => {
+			expect(formatValue(vDate(serial), 'yyyy-mm-dd w ww', 1, 1)).toBe(expected);
+		},
+	);
+
 	it('formats numbers, dates and strings from plain arguments', () => {
 		expect(formatValue(vDbl(1234.5), '#,##0.00', 1, 1, DEFAULT_ENV)).toBe('1,234.50');
 		expect(formatValue(vDate(45351), 'yyyy-mm-dd', 1, 1, DEFAULT_ENV)).toBe('2024-02-29');
