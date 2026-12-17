@@ -92,6 +92,21 @@ describe('DateAdd, DateDiff and DatePart bounds', () => {
 		expect(num(value)).toBeCloseTo(want, 13);
 	});
 
+	it.each([
+		['m', 0, partsToSerial(2024, 1, 31), partsToSerial(2024, 1, 31)],
+		['m', 1, partsToSerial(2024, 1, 31), partsToSerial(2024, 2, 29)],
+		['q', 1, partsToSerial(2024, 1, 31), partsToSerial(2024, 4, 30)],
+		['yyyy', 1, partsToSerial(2024, 1, 31), partsToSerial(2025, 1, 31)],
+		['m', 1, partsToSerial(1899, 1, 31), partsToSerial(1899, 2, 28)],
+	] as const)(
+		'adds calendar intervals without rounding the base date into tomorrow (%s, %s, %s)',
+		(unit, n, start, want) => {
+			const fraction = 1 - 2 ** -20;
+			const withTime = (day: number): number => (day < 0 ? day - fraction : day + fraction);
+			expect(dateAdd(vStr(unit), vInt(n), vDate(withTime(start)))).toEqual(vDate(withTime(want)));
+		},
+	);
+
 	it('truncates DateAdd counts before enforcing the signed Long range', () => {
 		const date = vDate(partsToSerial(2024, 1, 1));
 		expect(num(dateAdd(vStr('s'), vDbl(2_147_483_647.9), date))).toBeCloseTo(70_147.1348032407, 9);

@@ -66,14 +66,16 @@ export function dateAdd(
 	const unit = parseInterval(name);
 	if (unit === 'yyyy' || unit === 'q' || unit === 'm') {
 		const months = n * (unit === 'yyyy' ? 12 : unit === 'q' ? 3 : 1);
-		const p = dateParts(d);
+		// Keep the day and time at the same precision; dateParts rounds through midnight.
+		const day = Math.trunc(d);
+		const p = dateParts(day);
 		const total = p.year * 12 + (p.month - 1) + months;
 		const y = Math.floor(total / 12);
 		const m = total - y * 12 + 1;
 		if (y < 100 || y > 9999) throw new VbaRuntimeError(5);
 		const last = dateParts(partsToSerial(y, m + 1, 0)).day;
 		const dayNo = Math.min(p.day, last);
-		const time = linear(d) - Math.floor(linear(d));
+		const time = Math.abs(d - day);
 		return checkResult(combine(serialDay(y, m, dayNo), time));
 	}
 	if (unit === 'h' || unit === 'n' || unit === 's') {
