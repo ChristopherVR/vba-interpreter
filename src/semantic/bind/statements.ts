@@ -142,7 +142,10 @@ const HANDLERS: Table = {
 		b.expr.value(s.value);
 	},
 	LSet: (b, s) => b.stringStatement(s.target, s.value),
-	RSet: (b, s) => b.stringStatement(s.target, s.value),
+	RSet: (b, s) => {
+		const type = b.stringStatement(s.target, s.value);
+		if (type.kind === 'udt') b.expr.ctx.report('type-mismatch', s.target.span);
+	},
 	Name: (b, s) => {
 		b.expr.value(s.oldPath);
 		b.expr.value(s.newPath);
@@ -214,10 +217,11 @@ export class StatementBinder {
 		}
 	}
 
-	stringStatement(target: Expression, value: Expression): void {
-		this.expr.target(target, 'Let');
+	stringStatement(target: Expression, value: Expression) {
+		const type = this.expr.target(target, 'Let');
 		this.expr.markWrite(target, 'string');
 		this.expr.value(value);
+		return type;
 	}
 
 	fileStatement(s: Statement): void {

@@ -16,6 +16,7 @@ export type SemanticDiagnosticCode =
 	| 'invalid-use-of-me'
 	| 'user-defined-type-not-defined'
 	| 'method-or-data-member-not-found'
+	| 'type-mismatch'
 	| 'expected-array'
 	| 'invalid-qualifier'
 	| 'constant-expression-required'
@@ -38,6 +39,7 @@ export const SEMANTIC_MESSAGES: Readonly<Record<SemanticDiagnosticCode, string>>
 	'invalid-use-of-me': 'Invalid use of Me keyword',
 	'user-defined-type-not-defined': 'User-defined type not defined',
 	'method-or-data-member-not-found': 'Method or data member not found',
+	'type-mismatch': 'Type mismatch',
 	'expected-array': 'Expected array',
 	'invalid-qualifier': 'Invalid qualifier',
 	'constant-expression-required': 'Constant expression required',
@@ -54,6 +56,7 @@ export const SEMANTIC_ERROR_NUMBERS: Readonly<Partial<Record<SemanticDiagnosticC
 	'argument-not-optional': 449,
 	'named-argument-not-found': 448,
 	'method-or-data-member-not-found': 438,
+	'type-mismatch': 13,
 	'expected-array': 13,
 	'declare-not-supported': 445,
 };
