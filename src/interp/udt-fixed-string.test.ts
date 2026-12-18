@@ -66,3 +66,31 @@ End Function`,
 		value: { vt: 8, v: '[ab   ][12345][14   ][Q    ][A  ][BCD][BCDE]' },
 	});
 });
+
+const recordSource = `Option Explicit
+Private Type FirstRecord
+    Field As String * 3
+End Type
+Private Type SecondRecord
+    Field As String * 3
+End Type
+Function Main() As String
+    Dim a As FirstRecord, b As SecondRecord, boxed As Variant
+    a.Field = "OLD"
+    b.Field = "NEW"
+`;
+
+it.each([
+	['RSet a = b', { status: 'compile' }],
+	['boxed = a: RSet boxed = b', { status: 'runtime', error: { number: 13 } }],
+	['LSet a = b: Main = a.Field', { ok: true, value: { vt: 8, v: 'NEW' } }],
+	['RSet a.Field = "X": Main = a.Field', { ok: true, value: { vt: 8, v: '  X' } }],
+] as const)('distinguishes record copies from right alignment: %s', async (statement, expected) => {
+	const source = recordSource + statement + '\nEnd Function';
+	const p = createInterpreter({ modules: [{ name: 'Records', kind: 'standard', source }] });
+	try {
+		expect(await p.run('Main')).toMatchObject(expected);
+	} finally {
+		p.dispose();
+	}
+});
