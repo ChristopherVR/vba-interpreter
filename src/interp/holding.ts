@@ -22,13 +22,20 @@ export function hold(x: Value | Ref | null | undefined, held: Value[]): void {
 	held.push(v);
 }
 
-/** Runs a call on `v`, an object already evaluated, while its arguments may still drop it. */
-export function whileHeld<T>(v: Value, work: () => MaybePromise<T>): MaybePromise<T> {
-	if (!isHeld(v)) return work();
+/**
+ * Runs `work(f, v)`, a call on `v` or a use of it already evaluated, while its arguments may still
+ * drop it.
+ */
+export function kept<F, T>(
+	v: Value,
+	f: F,
+	work: (f: F, v: Value) => MaybePromise<T>,
+): MaybePromise<T> {
+	if (!isHeld(v)) return work(f, v);
 	retain(v);
 	let r: MaybePromise<T>;
 	try {
-		r = work();
+		r = work(f, v);
 	} catch (e) {
 		release(v);
 		throw e;
@@ -38,25 +45,11 @@ export function whileHeld<T>(v: Value, work: () => MaybePromise<T>): MaybePromis
 	return r;
 }
 
-/** `whileHeld` for `work(f, v)`, without a closure for each: an index that is likely a number. */
-export function kept<F>(
-	v: Value,
-	f: F,
-	work: (f: F, v: Value) => MaybePromise<Value>,
-): MaybePromise<Value> {
-	if (v.vt !== 8192) return whileHeld(v, () => work(f, v));
-	v.v.retain();
-	let r: MaybePromise<Value>;
-	try {
-		r = work(f, v);
-	} catch (e) {
-		v.v.release();
-		throw e;
-	}
-	if (r instanceof Promise) return r.finally(() => v.v.release());
-	v.v.release();
-	return r;
-}
+const start = <T>(work: () => MaybePromise<T>): MaybePromise<T> => work();
+
+/** `kept` for `work()`. */
+export const whileHeld = <T>(v: Value, work: () => MaybePromise<T>): MaybePromise<T> =>
+	kept(v, work, start);
 
 /** `whileHeld` for a list of arguments or indexes. */
 export function whileAllHeld<T>(
