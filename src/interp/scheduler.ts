@@ -96,7 +96,8 @@ export class RunScheduler {
 		isFunction: boolean,
 	): Promise<VbaRunResult> {
 		try {
-			const value = await body(run);
+			const r = body(run);
+			const value = r instanceof Promise ? await run.nest(r) : r;
 			if (isFunction) escape(value);
 			return completed(isFunction ? value : undefined, run.guard.executed);
 		} catch (e) {

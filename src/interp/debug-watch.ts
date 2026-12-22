@@ -106,6 +106,8 @@ export class PauseInspector implements DebugInspector {
 		const restore = run.session.err.save();
 		this.quiet(true);
 		// The run computes again, so a call the host makes from one of its members joins it.
+		const { waiting } = run;
+		run.waiting = null;
 		run.suspended = false;
 		try {
 			const computed = this.compute(active, text, kind);
@@ -128,6 +130,7 @@ export class PauseInspector implements DebugInspector {
 			if (error instanceof VbaAbort) return { ok: false, message: error.message };
 			return { ok: false, number: error.number, message: error.description };
 		} finally {
+			run.waiting = waiting;
 			run.suspended = true;
 			this.quiet(false);
 			restore();

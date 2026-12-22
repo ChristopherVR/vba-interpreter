@@ -21,9 +21,11 @@ import {
 import type { StaticType } from '../../semantic/index';
 import type { MaybePromise } from '../async';
 import type { Frame } from '../frame';
+import { whileAllHeld } from '../holding';
 import { ArrayCell, TempCell, VariantCell } from '../storage';
 import { collect, type Part } from './collect';
 import { elementVt } from './cells';
+import { collector } from './held';
 import type { StatementCompilerLike, StatementHandlers } from './statement-types';
 import { filePrintStatement } from './files';
 import { assignment } from './stores';
@@ -142,12 +144,18 @@ export const SIMPLE: Omit<
 			if (!a.value) return () => new TempCell(MISSING);
 			return c.x.ref(a.value);
 		});
+		const listOf = collector(
+			c.x.ctx,
+			parts,
+			s.args.map((a) => a.value),
+		);
 		c.b.emit((f) => {
 			const instance = f.instance;
 			if (!instance) throw new VbaRuntimeError(91);
-			const list = collect(parts, f);
+			const list = listOf(f);
+			// A handler may drop what the next one is given.
 			const raise = (refs: Ref[]) => {
-				const r = instance.raise(name, refs);
+				const r = whileAllHeld(refs, () => instance.raise(name, refs));
 				return r instanceof Promise ? r.then(() => undefined) : undefined;
 			};
 			return list instanceof Promise ? list.then(raise) : raise(list);

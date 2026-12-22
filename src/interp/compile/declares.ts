@@ -49,7 +49,7 @@ export function declareCall(x: Compiler, symbol: DeclareSymbol, args: readonly A
 	return (f) =>
 		andThen(evaluate(f, true), (given) =>
 			andThen(place(symbol.params, given, f), (refs) =>
-				andThen(host(refs, f.session), (r): MaybeValue => {
+				andThen(f.run.answer(host(refs, f.session)), (r): MaybeValue => {
 					if (procedureKind === 'Sub') return EMPTY;
 					const v = r ?? EMPTY;
 					return symbol.returns ? convert(symbol.returns, checkedResult(v), f) : checkedResult(v);
@@ -106,5 +106,5 @@ function passed(p: DeclareParam, ref: Ref, f: Frame): MaybePromise<Ref> {
 
 function convert(type: StaticType, v: Value, f: Frame): MaybeValue {
 	if (type.kind !== 'scalar') return v;
-	return andThen(scalarOf(v), (s) => letAs(type.vt, s, f.session));
+	return andThen(scalarOf(v, f.run), (s) => letAs(type.vt, s, f.session));
 }

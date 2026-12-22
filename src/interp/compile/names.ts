@@ -12,11 +12,12 @@ import {
 	vStr,
 	type Value,
 } from '../../runtime/index';
-import type { Binding, LibraryConstant } from '../../semantic/index';
+import type { Binding, LibraryConstant, VariableSymbol } from '../../semantic/index';
+import type { MaybeValue } from '../async';
 import type { Frame } from '../frame';
 import { member, objectOf } from '../objects/members';
 import { procedureCall } from './calls';
-import { AutoNewCell, FieldRef, TempCell } from '../storage';
+import { FieldRef, TempCell, read } from '../storage';
 import { fail, type Access, type Compiler, type Eval } from './types';
 import { variableRef } from './variables';
 
@@ -41,13 +42,10 @@ export function bindingValue(
 		case 'implicit':
 		case 'result': {
 			const ref = variableRef(x.ctx, b.symbol);
-			if (b.symbol.kind === 'variable' && b.symbol.isNew && b.symbol.bounds === null)
-				// `Dim o As New C`: the first use creates the object, waiting for an asynchronous
-				// Class_Initialize when there is one.
-				return services.forms.variable(b.symbol, (f) => {
-					const cell = ref(f);
-					return cell instanceof AutoNewCell ? cell.ensure(f.run) : cell.get();
-				});
+			// `Dim o As New C`: the first use creates the object, waiting for an asynchronous
+			// Class_Initialize when there is one. A ByRef parameter may be such a variable.
+			if (b.symbol.kind === 'param' ? b.symbol.type.kind !== 'scalar' : isAutoNew(b.symbol))
+				return services.forms.variable(b.symbol, (f) => read(ref(f), f.run));
 			return services.forms.variable(b.symbol, (f) => ref(f).get());
 		}
 		case 'const': {
@@ -142,8 +140,8 @@ export function memberValue(x: Compiler, e: MemberAccess | DictionaryAccess, acc
 			const i = b.index;
 			return (f) => {
 				const u = object(f);
-				if (u instanceof Promise) return u.then((y) => udtField(y, i));
-				return udtField(u, i);
+				if (u instanceof Promise) return u.then((y) => udtField(y, i, f));
+				return udtField(u, i, f);
 			};
 		}
 		case 'member':
@@ -173,8 +171,10 @@ export function memberValue(x: Compiler, e: MemberAccess | DictionaryAccess, acc
 	}
 }
 
-function udtField(v: Value, i: number): Value {
+const isAutoNew = (v: VariableSymbol): boolean => v.isNew && v.bounds === null;
+
+function udtField(v: Value, i: number, f: Frame): MaybeValue {
 	if (v.vt !== 36) throw new VbaRuntimeError(13);
 	const value = v.v.values[i] as Value;
-	return value.vt === 9 && value.v === null ? new FieldRef(v.v, i).get() : value;
+	return value.vt === 9 && value.v === null ? new FieldRef(v.v, i).ensure(f.run) : value;
 }

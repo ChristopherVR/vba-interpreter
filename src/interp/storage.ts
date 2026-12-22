@@ -28,6 +28,7 @@ import {
 	type VbaEnv,
 	type VObj,
 } from '../runtime/index';
+import { ensured, isNothing, partly, type Creator } from './as-new';
 import { defaultInterface, isHeld, release, retain } from './objects/lifetime';
 import type { MaybePromise } from './async';
 import type { RunContext } from './run-context';
@@ -114,25 +115,24 @@ export class ObjectCell implements Ref {
 	}
 }
 
+/** The value of a place, waiting for the Class_Initialize of an As New one that has no object. */
+export function read(place: Ref, run: RunContext): MaybePromise<Value> {
+	return place instanceof AutoNewCell || place instanceof FieldRef || place instanceof ElementRef
+		? place.ensure(run)
+		: place.get();
+}
+
 /** `Dim x As New Class`: a new object is created whenever the variable is used while Nothing. */
 export class AutoNewCell extends ObjectCell {
 	constructor(
-		private readonly create: () => Value,
+		private readonly create: Creator,
 		cast?: (v: Value) => Value,
-		/** Creates the object, waiting for an asynchronous Class_Initialize (compiled reads). */
-		private readonly createLater?: (run: RunContext) => MaybePromise<Value>,
 	) {
 		super(cast);
 	}
 	/** The object, created first when Nothing; a Promise only for an asynchronous Class_Initialize. */
 	ensure(run: RunContext): MaybePromise<Value> {
-		if (this.value.v !== null || !this.createLater) return this.get();
-		const r = this.createLater(run);
-		const keep = (v: Value): Value => {
-			if (this.value.v === null) this.set(v);
-			return this.value;
-		};
-		return r instanceof Promise ? r.then(keep) : keep(r);
+		return ensured(this, this.create.later, run, () => this.value.v === null);
 	}
 	override get(): Value {
 		if (this.value.v === null) this.set(this.create());
@@ -203,6 +203,14 @@ export class ElementRef implements Ref {
 	get(): Value {
 		return this.array.get(this.at);
 	}
+	/** As `AutoNewCell.ensure`, for an array declared As New. */
+	ensure(run: RunContext): MaybePromise<Value> {
+		return elementOf(this.array, this.at, run);
+	}
+	/** As `AutoNewCell.peek`. */
+	peek(): Value {
+		return this.array instanceof AutoNewArray ? this.array.peek(this.at) : this.get();
+	}
 	set(v: Value): void {
 		this.array.set(this.at, v);
 	}
@@ -223,20 +231,53 @@ export class FieldRef implements Ref {
 		this.set(create());
 		return this.udt.values[this.index] as Value;
 	}
+	/** As `AutoNewCell.ensure`, for a field declared As New. */
+	ensure(run: RunContext): MaybePromise<Value> {
+		const create = this.udt.type.fields[this.index]?.create as Creator | undefined;
+		if (!create) return this.get();
+		return ensured(this, partly(create), run, () => isNothing(this.peek()));
+	}
+	/** As `AutoNewCell.peek`. */
+	peek(): Value {
+		return this.udt.values[this.index] as Value;
+	}
 	set(v: Value): void {
 		this.udt.set((this.udt.type.fields[this.index] as { name: string }).name, v);
 	}
 }
 
+/** An array whose elements may be As New: reading one may wait for its Class_Initialize. */
+export abstract class LazyArray extends VbaArray {
+	abstract ensure(at: readonly number[], run: RunContext): MaybePromise<Value>;
+}
+
+/** An element of an array, waiting for its object when it is As New. */
+export const elementOf = (
+	a: VbaArray,
+	at: readonly number[],
+	run: RunContext,
+): MaybePromise<Value> => (a instanceof LazyArray ? a.ensure(at, run) : a.get(at));
+
 /** `Dim a(n) As New Class`: an element read while Nothing gets a new object first. */
-export class AutoNewArray extends VbaArray {
+export class AutoNewArray extends LazyArray {
 	constructor(
 		elemVt: number,
 		bounds: readonly { lo: number; hi: number }[],
 		options: ConstructorParameters<typeof VbaArray>[2],
-		private readonly create: () => Value,
+		private readonly create: Creator,
 	) {
 		super(elemVt, bounds, options);
+	}
+
+	/** The element, as `AutoNewCell.ensure` gives a variable's object. */
+	ensure(at: readonly number[], run: RunContext): MaybePromise<Value> {
+		return ensured(new ElementRef(this, at), partly(this.create), run, () =>
+			isNothing(this.peek(at)),
+		);
+	}
+
+	peek(at: readonly number[]): Value {
+		return super.get(at);
 	}
 
 	override get(indices: readonly number[]): Value {

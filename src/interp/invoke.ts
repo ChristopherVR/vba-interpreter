@@ -14,6 +14,7 @@ import { release, retain } from './objects/lifetime';
 import type { RunContext } from './run-context';
 import type { Services } from './services';
 import { ParamArrayCell } from './param-array';
+import { AnsweredCell, mustAsk, settled } from './settle-parameters';
 import {
 	AutoNewCell,
 	ElementRef,
@@ -50,6 +51,21 @@ export class ProcedureInvoker {
 		instance: ClassInstance | null,
 		run: RunContext,
 	): MaybeValue {
+		if (!mustAsk(p, args)) return this.start(p, args, rest, instance, run, undefined);
+		const start = (given: readonly (Ref | null)[], bound: () => void) =>
+			this.start(p, given, rest, instance, run, bound);
+		return settled(p, args, rest, instance, run, start);
+	}
+
+	/** Runs `p` with arguments its parameters can convert; `bound` is told when they have them. */
+	private start(
+		p: BoundProcedure,
+		args: readonly (Ref | null)[],
+		rest: readonly (Ref | null)[],
+		instance: ClassInstance | null,
+		run: RunContext,
+		bound: (() => void) | undefined,
+	): MaybeValue {
 		const broken = this.gate?.moduleError(p.module);
 		if (broken) throw new VbaCompileError(broken);
 		const code = this.services.compiled(p);
@@ -71,6 +87,7 @@ export class ProcedureInvoker {
 				: null);
 		const f = new Frame(code, run, a.slots, me, instance, statics);
 		instance?.retain();
+		bound?.();
 		run.debugger?.enter(f);
 		const leave = (returns: boolean): Value => {
 			const failure = returns && a.back ? writeBack(a.back) : undefined;
@@ -141,7 +158,9 @@ export class ProcedureInvoker {
 			} else if (plan.byRef && !(arg instanceof TempCell)) {
 				// The variable stays the caller's, but its object has to be of the declared class. An
 				// As New variable is not created by looking at it.
-				plan.check?.(arg instanceof AutoNewCell ? arg.peek() : arg.get());
+				const lazy =
+					arg instanceof AutoNewCell || arg instanceof ElementRef || arg instanceof FieldRef;
+				plan.check?.(lazy ? arg.peek() : arg.get());
 				cell = arg;
 			} else {
 				cell = plan.cell();
@@ -179,7 +198,8 @@ export class ProcedureInvoker {
 
 /** What a call holds of an argument while it runs: a temporary object, an element's array. */
 function borrow(arg: Ref | null, copied: boolean, a: Activation): void {
-	if (arg instanceof TempCell && arg.value.vt === 9) {
+	if (arg instanceof AnsweredCell) borrow(arg.variable, copied, a);
+	else if (arg instanceof TempCell && arg.value.vt === 9) {
 		retain(arg.value);
 		a.held.push(arg.value);
 	} else if (!copied && arg instanceof ElementRef) {

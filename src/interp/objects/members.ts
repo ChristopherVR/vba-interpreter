@@ -23,10 +23,11 @@ import {
 import { andThen, type MaybePromise, type MaybeValue } from '../async';
 import { scalarOf } from '../ops';
 import type { RunContext } from '../run-context';
+import { whileAllHeld } from '../holding';
 import { ClassInstance, type Access, type NamedRefs } from './class-instance';
 import { InterfaceView } from './interface-view';
 import { escape, isHeld } from './lifetime';
-import { ElementRef, letPlaceOfRef } from '../storage';
+import { elementOf, ElementRef, ScalarCell, TempCell, letPlaceOfRef, read } from '../storage';
 
 /** The object a value holds: error 91 for Nothing, 424 for a value that is not an object. */
 export function objectOf(v: Value): VbaObject {
@@ -47,6 +48,16 @@ const values = (args: readonly (Ref | null)[], counting: boolean): Value[] =>
 		if (!counting && isHeld(v)) escape(v);
 		return v;
 	});
+
+/** As New variables among the arguments get their objects before a host sees them. */
+function made(args: readonly (Ref | null)[], run: RunContext): Promise<void> | undefined {
+	for (const a of args) {
+		if (!a || a instanceof TempCell || a instanceof ScalarCell) continue;
+		const v = read(a, run);
+		if (v instanceof Promise) return v.then(() => made(args, run));
+	}
+	return undefined;
+}
 
 /** Do not expose internal references to a host, even through named arguments. */
 function namedValues(args: NamedRefs | undefined, counting: boolean): NamedArgs | undefined {
@@ -72,8 +83,12 @@ export function member(
 ): MaybeValue {
 	// A member without a Let whose result is an object takes the value through that object's
 	// default member (`ActiveCell = 5`).
-	if (access === 'let')
+	if (access === 'let') {
+		const own = o instanceof ClassInstance || o instanceof InterfaceView;
+		const waits = own ? undefined : made(args, run);
+		if (waits) return waits.then(() => member(o, name, access, args, named, run, value));
 		return done(letMember(o, name, args, value as Value, letPort(run, named, o, name)));
+	}
 	if (o instanceof ClassInstance) return o.dispatch(name, access, args, named, value, run);
 	if (o instanceof InterfaceView)
 		return o.instance.dispatch(
@@ -88,23 +103,24 @@ export function member(
 		);
 	if (name.toLowerCase() === '_newenum' && o.enumerate && args.length === 0)
 		return vObj(enumerator(o));
+	const waits = made(args, run);
+	if (waits) return waits.then(() => member(o, name, access, args, named, run, value));
 	const counting = isCountingStore(o);
 	const list = values(args, counting);
 	switch (access) {
 		case 'get':
 		case 'call': {
 			const given = { args: list, named: namedValues(named, counting) };
-			return andThen(settleMember(o, name, given, mayWait), (a) => {
+			return andThen(settleMember(o, name, given, mayWait, run.awaits), (a) => {
 				const r = access === 'get' ? o.get(name, a.args, a.named) : o.call(name, a.args, a.named);
 				if (counting) return r;
-				if (r instanceof Promise) return r.then(hosted);
-				return r.vt === 8192 || r.vt === 36 ? hosted(r) : r;
+				return run.answer(r, hosted);
 			});
 		}
 		case 'set':
 			// A store that counts its references (a Dictionary) holds the object counted.
 			if (!counting) escape(value as Value);
-			return done(o.set(name, list, value as VObj, namedValues(named, counting)));
+			return done(run.answer(o.set(name, list, value as VObj, namedValues(named, counting))));
 	}
 }
 
@@ -153,9 +169,11 @@ function letPort(
 				value,
 				counting ? undefined : escape,
 				namedValues(nm(o, name), counting),
+				run.awaits,
 			);
 		},
 		get: (o, name, args) => member(o, name, 'get', args, nm(o, name), run),
+		awaits: run.awaits,
 	};
 }
 
@@ -173,7 +191,8 @@ export function letRef(
 		place.set(value);
 		return EMPTY_RESULT;
 	}
-	return done(letInto(place, kind, value, letPort(run)));
+	const store = () => done(letInto(place, kind, value, letPort(run)));
+	return kind === 'object' ? andThen(read(place, run), store) : store();
 }
 
 /** `obj.[_NewEnum]`: an object that enumerates what `obj` enumerates. */
@@ -223,9 +242,11 @@ export function indexValue(
 				new ElementRef(value.v, idx).set(newValue as Value);
 				return EMPTY_RESULT;
 			}
-			return value.v.get(idx);
+			return elementOf(value.v, idx, f.run);
 		};
-		return andThen(arrayIndices(args, f.session), apply);
+		// The default member of an index may drop the array, or what goes into it.
+		if (!args.some((v) => v.vt === 9)) return apply(args.map((v) => indexOf(v, f.session)));
+		return whileAllHeld([value, newValue], () => andThen(arrayIndices(args, f.run), apply));
 	}
 	if (value.vt === 9) return member(objectOf(value), '', access, refs, undefined, f.run, newValue);
 	throw new VbaRuntimeError(13);
@@ -233,11 +254,18 @@ export function indexValue(
 
 /** Resolve every subscript once. Restarting a list after an asynchronous
  * default member read would ask the host for that same subscript forever. */
-export function arrayIndices(args: readonly Value[], session: VbaSession): MaybePromise<number[]> {
+export function arrayIndices(args: readonly Value[], run: RunContext): MaybePromise<number[]> {
+	for (const v of args) if (v.vt === 9) return objectIndices(args, run);
+	return args.map((v) => indexOf(v, run.session));
+}
+
+/** Each object index is held until its default member is read: the one before may drop it. */
+function objectIndices(args: readonly Value[], run: RunContext): MaybePromise<number[]> {
+	const { session } = run;
 	const idx: number[] = [];
 	const resume = (from: number): MaybePromise<number[]> => {
 		for (let i = from; i < args.length; i++) {
-			const s = scalarOf(args[i] as Value);
+			const s = scalarOf(args[i] as Value, run);
 			if (s instanceof Promise)
 				return s.then((value) => {
 					idx.push(indexOf(value, session));
@@ -247,5 +275,5 @@ export function arrayIndices(args: readonly Value[], session: VbaSession): Maybe
 		}
 		return idx;
 	};
-	return resume(0);
+	return whileAllHeld(args, () => resume(0));
 }

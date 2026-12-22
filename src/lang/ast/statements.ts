@@ -117,7 +117,7 @@ export interface OnGoToStatement {
 export interface ReDimClause {
 	readonly kind: 'ReDimClause';
 	readonly span: Span;
-	/** The array resized. */
+	/** The array resized: a name, or a member access expression (`a(0).Items`). */
 	readonly target: Expression;
 	/** The new bounds, one per dimension. */
 	readonly bounds: readonly ArrayBound[];

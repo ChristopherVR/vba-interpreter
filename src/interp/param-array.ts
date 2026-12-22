@@ -11,13 +11,19 @@ import {
 	type Value,
 	type VbaEnv,
 } from '../runtime/index';
+import type { MaybePromise } from './async';
+import type { RunContext } from './run-context';
 import { release, retain } from './objects/lifetime';
-import { AutoNewCell, TempCell } from './storage';
+import { AutoNewCell, ElementRef, FieldRef, LazyArray, TempCell, read } from './storage';
 
-const valueOf = (ref: Ref | null): Value =>
-	ref === null ? MISSING : ref instanceof AutoNewCell ? ref.peek() : ref.get();
+/** A variable's value; only a read of the element itself makes an As New variable's object. */
+function valueOf(ref: Ref | null): Value {
+	if (ref === null) return MISSING;
+	const lazy = ref instanceof AutoNewCell || ref instanceof FieldRef || ref instanceof ElementRef;
+	return lazy ? ref.peek() : ref.get();
+}
 
-class ParamArray extends VbaArray {
+class ParamArray extends LazyArray {
 	private links: (Ref | null)[];
 
 	constructor(
@@ -78,6 +84,12 @@ class ParamArray extends VbaArray {
 	override get(indices: readonly number[]): Value {
 		const link = this.link(indices);
 		return link ? (this.data[link.at] = link.ref.get()) : super.get(indices);
+	}
+
+	/** The element, waiting for the Class_Initialize of an As New variable. */
+	ensure(indices: readonly number[], run: RunContext): MaybePromise<Value> {
+		const link = this.link(indices);
+		return link ? read(link.ref, run) : super.get(indices);
 	}
 
 	override get1(index: number): Value {

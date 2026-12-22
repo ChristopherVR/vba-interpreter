@@ -4,9 +4,10 @@ import type { Expression } from '../../lang/index';
 import { VbaRuntimeError, type Ref, type Value } from '../../runtime/index';
 import { andThen, type MaybePromise } from '../async';
 import type { Frame } from '../frame';
+import { whileHeld } from '../holding';
 import { arrayIndices } from '../objects/members';
 import { ElementRef, FieldRef } from '../storage';
-import { collect } from './collect';
+import { collector, mayDrop } from './held';
 import type { Compiler, RefEval } from './types';
 import { temp, variableRef } from './variables';
 
@@ -51,22 +52,31 @@ export function referenceOf(x: Compiler, e: Expression): RefEval {
 			if (!e.args.length && x.ctx.typeOf(e.target).kind === 'array') return base;
 			const parts = e.args.map((a) => (a.value ? x.value(a.value) : () => ({ vt: 0 }) as Value));
 			const whole = inv.kind === 'dynamic' ? x.value(e) : undefined;
+			const sources = e.args.map((a) => a.value);
+			const drops = mayDrop(x.ctx, sources, undefined);
+			const listOf = collector(x.ctx, parts, sources);
 			return (f) => {
 				const r = base(f);
 				const go = (ref: Ref): MaybePromise<Ref> => {
 					const v = ref.get();
+					return drops ? whileHeld(v, () => at(ref, v)) : at(ref, v);
+				};
+				const at = (ref: Ref, v: Value): MaybePromise<Ref> => {
 					if (v.vt !== 8192) {
 						if (!whole) throw new VbaRuntimeError(13);
 						const w = whole(f);
 						return w instanceof Promise ? w.then(temp) : temp(w);
 					}
 					if (parts.length === 0) return ref;
-					return andThen(collect(parts, f), (vals) =>
-						andThen(arrayIndices(vals, f.session), (idx) => {
-							v.v.offset(idx);
-							return new ElementRef(v.v, idx);
-						}),
-					);
+					return andThen(listOf(f), (vals) => {
+						const find = () =>
+							andThen(arrayIndices(vals, f.run), (idx) => {
+								v.v.offset(idx);
+								return new ElementRef(v.v, idx);
+							});
+						// The default member of an index may drop the array.
+						return vals.some((i) => i.vt === 9) ? whileHeld(v, find) : find();
+					});
 				};
 				return r instanceof Promise ? r.then(go) : go(r);
 			};

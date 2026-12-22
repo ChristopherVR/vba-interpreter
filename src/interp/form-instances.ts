@@ -44,7 +44,7 @@ export class FormInstances {
 		const create = this.services.host.createUserForm;
 		return settle(
 			() =>
-				andThen(create?.(form.module.name, form), (object) => {
+				andThen(run.answer(create?.(form.module.name, form)), (object) => {
 					if (object) this.adopt(form, object);
 					return this.event(form, 'Initialize', [], run);
 				}),
@@ -100,7 +100,7 @@ export class FormInstances {
 			if (answer.vt !== 2 || answer.v !== 0) return EMPTY;
 			const visible =
 				form.base && host.unloadUserForm ? host.unloadUserForm(form.module.name, form.base) : false;
-			return andThen(visible, (shown) => {
+			return andThen(run.answer(visible), (shown) => {
 				closed = true;
 				return shown ? this.event(form, 'Deactivate', [], run) : EMPTY;
 			});

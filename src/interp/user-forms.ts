@@ -155,7 +155,7 @@ export class UserForms {
 			result = andThen(queried, () => {
 				const answer = cancel.get();
 				if (answer.vt !== 2 || answer.v !== 0) return EMPTY;
-				return andThen(close(form.module.name, form.host), (visible) => {
+				return andThen(run.answer(close(form.module.name, form.host)), (visible) => {
 					closed = true;
 					const deactivate = visible && form.module.handler('UserForm', 'Deactivate');
 					return deactivate ? this.invoke(deactivate, [], run) : EMPTY;

@@ -13,10 +13,10 @@ import type { ClassInstance } from './objects/class-instance';
 import type { RunContext } from './run-context';
 
 export class Frame {
-	/** The subject of each With block, by block id. */
-	readonly with: Value[] = [];
+	/** The subject of each With block, by block id: undefined outside the block (error 91). */
+	readonly with: (Value | undefined)[] = [];
 	/** The storage of a With block over a user-defined type: `.X` reads and writes the variable. */
-	readonly withRefs: Ref[] = [];
+	readonly withRefs: (Ref | undefined)[] = [];
 	/** Per-loop state (For limits and step, For Each iterators), by loop id. */
 	readonly loops: unknown[] = [];
 	/** Return points of GoSub. */

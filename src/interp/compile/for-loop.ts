@@ -13,8 +13,9 @@ import {
 	type VbaSession,
 } from '../../runtime/index';
 import { isVariant } from '../../semantic/index';
-import type { MaybePromise } from '../async';
+import { andThen, type MaybePromise } from '../async';
 import type { Frame } from '../frame';
+import { scalarOf } from '../ops';
 import { collect } from './collect';
 import type { Target } from './builder';
 import type { StatementCompilerLike } from './statement-types';
@@ -101,7 +102,9 @@ export function forNext(c: StatementCompilerLike, s: ForStatement, id: number, b
 		(b?.kind === 'variable' || b?.kind === 'implicit' || b?.kind === 'param')
 			? variableRef(c.x.ctx, b.symbol)
 			: null;
-	const slow = (f: Frame, st: ForState, cur: Value): MaybePromise<number | undefined> => {
+	const slow = (f: Frame, st: ForState, cur: Value): MaybePromise<number | undefined> =>
+		andThen(scalarOf(cur, f.run), (v) => step(f, st, v));
+	const step = (f: Frame, st: ForState, cur: Value): MaybePromise<number | undefined> => {
 		st.value = add(cur, st.step, strict, f.session);
 		const check = (v: Value) => (st.done(v, f.session) ? undefined : body.pc);
 		const r = store(f);

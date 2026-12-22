@@ -14,6 +14,9 @@ export { resolveDefault } from './scalar';
 /** A result a host may give synchronously or as a Promise. */
 export type MaybePromise<T> = T | Promise<T>;
 
+/** What an executor makes of a host's Promise before anything waits for it (it may count waits). */
+export type Awaits = <T>(p: Promise<T>) => Promise<T>;
+
 /** Named arguments of a call (`Find(What:="x")`), by lower-case name. */
 export type NamedArgs = ReadonlyMap<string, Value>;
 

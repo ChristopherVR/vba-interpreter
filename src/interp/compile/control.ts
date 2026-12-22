@@ -9,7 +9,6 @@ import type {
 	Expression,
 } from '../../lang/index';
 import {
-	EMPTY,
 	eq,
 	ge,
 	gt,
@@ -176,46 +175,66 @@ export const CONTROL: Pick<
 	With: (c, s) => {
 		const block = c.x.ctx.procedure?.withBlocks.find((w) => w.statement === s);
 		const id = block?.id ?? -1;
+		// A subject that failed leaves the block without one, whatever it had when it last ran.
+		const enter = <T>(
+			subject: (f: Frame) => MaybePromise<T>,
+			keep: (f: Frame, found: T) => void,
+		): void => {
+			const failed = (f: Frame, e: unknown): never => {
+				leave(f, id);
+				throw e;
+			};
+			c.b.emit((f) => {
+				let found: MaybePromise<T>;
+				try {
+					found = subject(f);
+				} catch (e) {
+					return failed(f, e);
+				}
+				if (found instanceof Promise)
+					return found.then(
+						(v) => void keep(f, v),
+						(e: unknown) => failed(f, e),
+					);
+				keep(f, found);
+				return undefined;
+			});
+		};
 		if (block?.subjectType.kind === 'udt') {
 			// A With over a UDT binds its storage: assigning the whole variable inside the block
 			// does not detach `.field` from it.
 			const storage = c.x.ref(s.object);
 			// The record lives as long as the block, whatever becomes of where it was found.
 			const { holds } = c.x.ctx.services.udtType(block.subjectType.udt);
-			c.b.effect((f) => {
-				const r = storage(f);
-				const keep = (ref: Ref): Value => {
-					f.withRefs[id] = ref;
-					if (holds) hold(f, id, ref.get());
-					return EMPTY;
-				};
-				return r instanceof Promise ? r.then(keep) : keep(r);
+			enter<Ref>(storage, (f, ref) => {
+				f.withRefs[id] = ref;
+				if (holds) hold(f, id, ref.get());
 			});
 			c.block(s.body);
-			if (holds) c.b.emit((f) => hold(f, id, EMPTY));
+			c.b.emit((f) => leave(f, id));
 			return;
 		}
-		const subject = c.x.value(s.object);
-		c.b.effect((f) => {
-			const v = subject(f);
-			// Entering the block again (GoTo) replaces the subject; leaving it by Exit For, Exit Do
-			// or GoTo keeps it until then or until the procedure ends, as in Office.
-			const keep = (y: Value): Value => {
-				hold(f, id, y);
-				return y;
-			};
-			return v instanceof Promise ? v.then(keep) : keep(v);
-		});
+		// Entering the block again (GoTo) replaces the subject; leaving it by Exit For, Exit Do or GoTo
+		// keeps it until then or until the procedure ends, as in Office.
+		enter<Value>(c.x.value(s.object), (f, v) => hold(f, id, v));
 		c.block(s.body);
-		c.b.emit((f) => hold(f, id, EMPTY));
+		c.b.emit((f) => leave(f, id));
 	},
 };
 
-/** The subject of With block `id` is now `v` (Empty once the block ends). */
-function hold(f: Frame, id: number, v: Value): undefined {
+/** The subject of With block `id` is now `v`. */
+function hold(f: Frame, id: number, v: Value): void {
 	const old = f.with[id];
 	retain(v);
 	f.with[id] = v;
+	if (old) release(old);
+}
+
+/** With block `id` has no subject: it ended, or its subject could not be evaluated. */
+function leave(f: Frame, id: number): undefined {
+	const old = f.with[id];
+	f.with[id] = undefined;
+	f.withRefs[id] = undefined;
 	if (old) release(old);
 	return undefined;
 }

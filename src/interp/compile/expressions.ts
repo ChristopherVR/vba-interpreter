@@ -24,7 +24,6 @@ import {
 	vLng,
 	vSng,
 	vStr,
-	type Ref,
 	type Value,
 	type VbaSession,
 } from '../../runtime/index';
@@ -35,11 +34,13 @@ import {
 	isVariant,
 	type StaticType,
 } from '../../semantic/index';
-import type { MaybeValue } from '../async';
+import { andThen, type MaybeValue } from '../async';
+import { whileHeld } from '../holding';
 import { binaryOperator, scalarOf, unaryOperator } from '../ops';
 import { typeOfTest } from '../objects/type-of';
 import { invocationValue } from './calls';
 import type { CompileContext } from './context';
+import { mayDrop } from './held';
 import { memberValue, nameValue } from './names';
 import { referenceOf, type RefCompiler } from './refs';
 import { notArray } from './addresses';
@@ -79,8 +80,8 @@ function numberValue(e: NumberLiteral): Value {
 function operand(ev: Eval): Eval {
 	return (f) => {
 		const v = ev(f);
-		if (v instanceof Promise) return v.then((x) => (x.vt === 9 ? scalarOf(x) : x));
-		return v.vt === 9 ? scalarOf(v) : v;
+		if (v instanceof Promise) return v.then((x) => (x.vt === 9 ? scalarOf(x, f.run) : x));
+		return v.vt === 9 ? scalarOf(v, f.run) : v;
 	};
 }
 
@@ -134,6 +135,9 @@ const HANDLERS: Table = {
 		const r = raw
 			? x.value(e.right)
 			: ((add ? asCurrency(x, e.right, lt) : undefined) ?? operand(x.value(e.right)));
+		// Only `Is` has an object as its operand: any other has read its default member by then.
+		if (raw && mayDrop(x.ctx, [e.right], undefined))
+			return (f) => andThen(l(f), (a) => whileHeld(a, () => binaryRest(a, r, op, f)));
 		return (f) => {
 			const a = l(f);
 			if (a instanceof Promise) return a.then((av) => binaryRest(av, r, op, f));
@@ -199,18 +203,29 @@ export class ExpressionCompiler implements RefCompiler {
 		return referenceOf(this, e);
 	}
 
+	/** The rule of the binder's early-bound arguments: a variable, an element or a record's field. */
 	isVariable(e: Expression): boolean {
-		if (e.kind === 'CallOrIndex')
-			return (
-				(this.ctx.invocation(e)?.kind === 'index' ||
-					(!e.args.length && this.ctx.typeOf(e.target).kind === 'array')) &&
-				this.isVariable(e.target)
-			);
 		const b = this.ctx.binding(e);
-		if (e.kind === 'MemberAccess') return b?.kind === 'variable' && b.symbol.scope === 'module';
-		if (e.kind !== 'Name') return false;
-		const k = b?.kind;
-		return k === 'variable' || k === 'param' || k === 'implicit' || k === 'result';
+		switch (e.kind) {
+			case 'Name':
+				if (b?.kind === 'dynamic') return b.fallback !== null;
+				return (
+					b?.kind === 'variable' ||
+					b?.kind === 'param' ||
+					b?.kind === 'implicit' ||
+					b?.kind === 'result'
+				);
+			case 'CallOrIndex': {
+				const inv = this.ctx.invocation(e)?.kind;
+				const whole = !e.args.length && this.ctx.typeOf(e.target).kind === 'array';
+				return (inv === 'index' || inv === 'dynamic' || whole) && this.isVariable(e.target);
+			}
+			case 'MemberAccess':
+				if (b?.kind === 'variable') return b.symbol.scope === 'module';
+				return b?.kind === 'udtField' && (e.object === null || this.isVariable(e.object));
+			default:
+				return false;
+		}
 	}
 
 	invoke(
@@ -250,7 +265,13 @@ export class ExpressionCompiler implements RefCompiler {
 			const id = block.id;
 			type = block.subjectType;
 			raw =
-				type.kind === 'udt' ? (f) => (f.withRefs[id] as Ref).get() : (f) => f.with[id] ?? NOTHING;
+				type.kind === 'udt'
+					? (f) => {
+							const record = f.withRefs[id];
+							if (!record) throw new VbaRuntimeError(91);
+							return record.get();
+						}
+					: (f) => f.with[id] ?? NOTHING;
 		}
 		if (type.kind !== 'object' || !type.classModule) return raw;
 		const cast = this.ctx.services.castObject(type);
