@@ -73,7 +73,7 @@ export interface Compiler {
 	value(e: Expression): Eval;
 	scalar(e: Expression): Eval;
 	ref(e: Expression): RefEval;
-	/** A plain variable or parameter: passed by reference to late-bound members. */
+	/** A variable, element or record field: passed by reference to late-bound members. */
 	isVariable(e: Expression): boolean;
 	/** A call or index (`node` carries the invocation). */
 	invoke(

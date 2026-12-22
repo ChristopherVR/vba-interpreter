@@ -198,18 +198,29 @@ export class ExpressionCompiler implements RefCompiler {
 		return referenceOf(this, e);
 	}
 
+	/** The rule of the binder's early-bound arguments: a variable, an element or a record's field. */
 	isVariable(e: Expression): boolean {
-		if (e.kind === 'CallOrIndex')
-			return (
-				(this.ctx.invocation(e)?.kind === 'index' ||
-					(!e.args.length && this.ctx.typeOf(e.target).kind === 'array')) &&
-				this.isVariable(e.target)
-			);
 		const b = this.ctx.binding(e);
-		if (e.kind === 'MemberAccess') return b?.kind === 'variable' && b.symbol.scope === 'module';
-		if (e.kind !== 'Name') return false;
-		const k = b?.kind;
-		return k === 'variable' || k === 'param' || k === 'implicit' || k === 'result';
+		switch (e.kind) {
+			case 'Name':
+				if (b?.kind === 'dynamic') return b.fallback !== null;
+				return (
+					b?.kind === 'variable' ||
+					b?.kind === 'param' ||
+					b?.kind === 'implicit' ||
+					b?.kind === 'result'
+				);
+			case 'CallOrIndex': {
+				const inv = this.ctx.invocation(e)?.kind;
+				const whole = !e.args.length && this.ctx.typeOf(e.target).kind === 'array';
+				return (inv === 'index' || inv === 'dynamic' || whole) && this.isVariable(e.target);
+			}
+			case 'MemberAccess':
+				if (b?.kind === 'variable') return b.symbol.scope === 'module';
+				return b?.kind === 'udtField' && (e.object === null || this.isVariable(e.object));
+			default:
+				return false;
+		}
 	}
 
 	invoke(
