@@ -2,6 +2,7 @@
 // of a Date (`CStr`), and the date/time parser behind CDate, DateValue, TimeValue and IsDate.
 import { combine, dateParts, isDateResult, serialDay, splitSerial } from './date-serial';
 import { currentYear, DEFAULT_ENV } from './env';
+import { eraDate, hasEras } from './eras';
 import { HIJRI_TWO_DIGIT_YEAR_MAX, hijriMonthDays } from './hijri';
 import { EN_US, type VbaLocale } from './locale';
 
@@ -174,6 +175,16 @@ function resolveTime(nums: readonly number[], pm: boolean | undefined): number |
 	return (hour * 3600 + m * 60 + s) / 86_400;
 }
 
+/** `2024年3月4日`, `2024년 3월 4일`: numbers followed by the locale's words for the parts. */
+function eastAsianDate(text: string, loc: VbaLocale): string {
+	const written = /^(ja|zh)-/.test(loc.tag)
+		? /^(\d{1,4})年(\d{1,2})月(\d{1,2})日(?=\s|$)/u
+		: loc.tag === 'ko-KR'
+			? /^(\d{1,4})년 ?(\d{1,2})월 ?(\d{1,2})일(?=\s|$)/u
+			: undefined;
+	return written ? text.replace(written, '$1/$2/$3') : text;
+}
+
 /**
  * Parses a date, a time, or a date and time as CDate and IsDate do. Returns the serial, or
  * undefined when the text is not a date. Pure numbers are not dates here (CDate falls back to the
@@ -189,10 +200,7 @@ export function parseDate(
 ): number | undefined {
 	const source = text.trim();
 	if (source === '' || source.length > 64) return undefined;
-	const dateText =
-		loc.tag === 'ja-JP'
-			? source.replace(/^(\d{1,4})年(\d{1,2})月(\d{1,2})日(?=\s|$)/u, '$1/$2/$3')
-			: source;
+	const dateText = (hasEras(loc) ? eraDate(source) : undefined) ?? eastAsianDate(source, loc);
 	const parts = dateText.normalize('NFC').match(/\d+|[\p{L}\p{M}]+|[:/.,\- ]+|\S/gu) ?? [];
 	const timeSeps = new Set([':', loc.timeSep, ...(loc.dateSep === '.' ? [] : ['.'])]);
 	const isTimeSep = (sep: string | undefined): boolean => timeSeps.has(sep?.trim() ?? '');

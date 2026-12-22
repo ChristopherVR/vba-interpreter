@@ -47,6 +47,7 @@ export function lexSection(section: string): FmtChar[] {
 }
 
 const DATE_LETTERS = new Set(['d', 'w', 'm', 'q', 'y', 'h', 'n', 's', 'c']);
+const ERA_LETTERS = new Set([...DATE_LETTERS, 'g', 'e']);
 
 /** The length of an AM/PM marker at `i` ("AM/PM", "A/P", "AMPM"), or 0. */
 export function ampmAt(chars: readonly FmtChar[], i: number): number {
@@ -69,18 +70,18 @@ export const isTtttt = (chars: readonly FmtChar[], i: number): boolean =>
 	chars.length >= i + 5 && chars.slice(i, i + 5).every((x) => !x.lit && x.c.toLowerCase() === 't');
 
 /** The length of the date or time placeholder at `i` (a letter, `ttttt` or an AM/PM marker), or 0. */
-function dateTokenAt(chars: readonly FmtChar[], i: number): number {
+function dateTokenAt(chars: readonly FmtChar[], i: number, eras: boolean): number {
 	const ch = chars[i] as FmtChar;
 	if (ch.lit) return 0;
 	const lower = ch.c.toLowerCase();
-	if (DATE_LETTERS.has(lower)) return 1;
+	if ((eras ? ERA_LETTERS : DATE_LETTERS).has(lower)) return 1;
 	if (lower === 't' && isTtttt(chars, i)) return 5;
 	return ampmAt(chars, i);
 }
 
 /** True when the section uses a date or time placeholder. */
-export function hasDateToken(chars: readonly FmtChar[]): boolean {
-	for (let i = 0; i < chars.length; i++) if (dateTokenAt(chars, i) > 0) return true;
+export function hasDateToken(chars: readonly FmtChar[], eras = false): boolean {
+	for (let i = 0; i < chars.length; i++) if (dateTokenAt(chars, i, eras) > 0) return true;
 	return false;
 }
 
@@ -89,12 +90,12 @@ export function hasDateToken(chars: readonly FmtChar[]): boolean {
  * a number section ("0 m" is "5 m"), a date placeholder before any digit one a date section
  * ("abc 0" shows the general date of the value, then "0"); undefined when it has neither.
  */
-function leadingKind(chars: readonly FmtChar[]): 'number' | 'date' | undefined {
+function leadingKind(chars: readonly FmtChar[], eras: boolean): 'number' | 'date' | undefined {
 	for (let i = 0; i < chars.length; i++) {
 		const ch = chars[i] as FmtChar;
 		if (ch.lit) continue;
 		if ('0#'.includes(ch.c)) return 'number';
-		if (dateTokenAt(chars, i) > 0) return 'date';
+		if (dateTokenAt(chars, i, eras) > 0) return 'date';
 	}
 	return undefined;
 }
@@ -104,13 +105,13 @@ export type FormatKind = 'number' | 'date' | 'string';
 /**
  * Decides how a custom format reads its value. The first section that has a placeholder decides
  * for all of them, by its first placeholder: Format(-3.5, "0.0;neg 0.0") is "neg 3.5", the "n"
- * being literal text in a number format.
+ * being literal text in a number format. `eras`: `g` and `e` are date symbols (Japanese).
  */
-export function formatKind(sections: readonly (readonly FmtChar[])[]): FormatKind {
+export function formatKind(sections: readonly (readonly FmtChar[])[], eras = false): FormatKind {
 	const all = sections.flat().filter((ch) => !ch.lit);
 	if (all.some((ch) => ch.c === '@' || ch.c === '&')) return 'string';
 	for (const section of sections) {
-		const kind = leadingKind(section);
+		const kind = leadingKind(section, eras);
 		if (kind) return kind;
 	}
 	if (all.some((ch) => '0#.%'.includes(ch.c))) return 'number';

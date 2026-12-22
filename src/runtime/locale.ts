@@ -239,3 +239,64 @@ export const JA_JP: VbaLocale = makeLocale({
 	dayNames: names('日曜日 月曜日 火曜日 水曜日 木曜日 金曜日 土曜日'),
 	dayAbbr: names('日 月 火 水 木 金 土'),
 });
+
+// The three profiles below follow the regional defaults Windows documents for these languages.
+// They were not probed on a Windows installation as the ones above were; east-asian-dates.test.ts
+// compares their names with ICU's.
+
+/** Chinese (Simplified, China), using the Windows-936 code page. */
+export const ZH_CN: VbaLocale = makeLocale({
+	tag: 'zh-CN',
+	ansiCodePage: 936,
+	dateOrder: 'ymd',
+	shortDate: 'yyyy/m/d',
+	longDate: 'yyyy年m月d日',
+	longTime: 'h:mm:ss',
+	am: '上午',
+	pm: '下午',
+	currencySymbol: '¥',
+	currencyNegative: 2,
+	firstDay: 2,
+	monthNames: names('一月 二月 三月 四月 五月 六月 七月 八月 九月 十月 十一月 十二月'),
+	monthAbbr: names('1月 2月 3月 4月 5月 6月 7月 8月 9月 10月 11月 12月'),
+	dayNames: names('星期日 星期一 星期二 星期三 星期四 星期五 星期六'),
+	dayAbbr: names('周日 周一 周二 周三 周四 周五 周六'),
+});
+
+/** Chinese (Traditional, Taiwan), using Gregorian dates and the Windows-950 code page. */
+export const ZH_TW: VbaLocale = makeLocale({
+	tag: 'zh-TW',
+	ansiCodePage: 950,
+	dateOrder: 'ymd',
+	shortDate: 'yyyy/m/d',
+	longDate: 'yyyy年m月d日',
+	longTime: 'AM/PM hh:mm:ss',
+	am: '上午',
+	pm: '下午',
+	currencySymbol: 'NT$',
+	currencyNegative: 1,
+	monthNames: ZH_CN.monthNames,
+	monthAbbr: ZH_CN.monthNames,
+	dayNames: ZH_CN.dayNames,
+	dayAbbr: names('週日 週一 週二 週三 週四 週五 週六'),
+});
+
+/** Korean (Korea), using the Windows-949 code page. */
+export const KO_KR: VbaLocale = makeLocale({
+	tag: 'ko-KR',
+	ansiCodePage: 949,
+	dateOrder: 'ymd',
+	dateSep: '-',
+	shortDate: 'yyyy-mm-dd',
+	longDate: 'yyyy년 m월 d일 dddd',
+	longTime: 'AM/PM h:mm:ss',
+	am: '오전',
+	pm: '오후',
+	currencySymbol: '₩',
+	currencyNegative: 1,
+	currencyDigits: 0,
+	monthNames: names('1월 2월 3월 4월 5월 6월 7월 8월 9월 10월 11월 12월'),
+	monthAbbr: names('1 2 3 4 5 6 7 8 9 10 11 12'),
+	dayNames: names('일요일 월요일 화요일 수요일 목요일 금요일 토요일'),
+	dayAbbr: names('일 월 화 수 목 금 토'),
+});
