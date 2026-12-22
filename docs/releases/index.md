@@ -1,12 +1,13 @@
 # Release notes
 
-| Version          | Date       | Highlights                                                                         |
-| ---------------- | ---------- | ---------------------------------------------------------------------------------- |
-| [0.2.2](./0.2.2) | 2026-12-06 | Let of objects reads a default member once; As New Let; one shared path.           |
-| [0.2.1](./0.2.1) | 2026-12-06 | Statement spans, Collections release their items, RegExp bitmap cap.               |
-| [0.2.0](./0.2.0) | 2026-12-06 | Platforms: files, Environ, Dictionary, RegExp, FileSystemObject; Node and browser. |
-| [0.1.1](./0.1.1) | 2026-12-06 | End runs no Class_Terminate; no unhandled rejections; shared Terminate loop.       |
-| [0.1.0](./0.1.0) | 2026-12-06 | First release: parser, runtime, semantic layer and interpreter.                    |
+| Version              | Date       | Highlights                                                                          |
+| -------------------- | ---------- | ----------------------------------------------------------------------------------- |
+| [0.2.114](./0.2.114) | 2026-12-22 | Named default arguments, async default members, forms as objects, paused debugging. |
+| [0.2.2](./0.2.2)     | 2026-12-06 | Let of objects reads a default member once; As New Let; one shared path.            |
+| [0.2.1](./0.2.1)     | 2026-12-06 | Statement spans, Collections release their items, RegExp bitmap cap.                |
+| [0.2.0](./0.2.0)     | 2026-12-06 | Platforms: files, Environ, Dictionary, RegExp, FileSystemObject; Node and browser.  |
+| [0.1.1](./0.1.1)     | 2026-12-06 | End runs no Class_Terminate; no unhandled rejections; shared Terminate loop.        |
+| [0.1.0](./0.1.0)     | 2026-12-06 | First release: parser, runtime, semantic layer and interpreter.                     |
 
 Versions follow semantic versioning; while the major version is 0, a minor release may change the
 API. The npm package is published from a version tag by CI, with provenance.
