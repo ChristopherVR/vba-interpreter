@@ -235,13 +235,13 @@ export const INTERACTION: readonly LibraryFunction[] = [
 
 /** Public functions of the standard Financial module (MS-VBAL 6.1.2.6). */
 export const FINANCIAL: readonly LibraryFunction[] = [
-	fn('FV', 'fv', 'env', 'Rate NPer Pmt PV Type', { required: 3, returns: 'Double' }),
-	fn('PV', 'pv', 'env', 'Rate NPer Pmt FV Type', { required: 3, returns: 'Double' }),
-	fn('Pmt', 'pmt', 'env', 'Rate NPer PV FV Type', { required: 3, returns: 'Double' }),
-	fn('IPmt', 'ipmt', 'env', 'Rate Per NPer PV FV Type', { required: 4, returns: 'Double' }),
-	fn('PPmt', 'ppmt', 'env', 'Rate Per NPer PV FV Type', { required: 4, returns: 'Double' }),
-	fn('NPer', 'nper', 'env', 'Rate Pmt PV FV Type', { required: 3, returns: 'Double' }),
-	fn('Rate', 'rate', 'env', 'NPer Pmt PV FV Type Guess', { required: 3, returns: 'Double' }),
+	fn('FV', 'fv', 'env', 'Rate NPer Pmt PV Due', { required: 3, returns: 'Double' }),
+	fn('PV', 'pv', 'env', 'Rate NPer Pmt FV Due', { required: 3, returns: 'Double' }),
+	fn('Pmt', 'pmt', 'env', 'Rate NPer PV FV Due', { required: 3, returns: 'Double' }),
+	fn('IPmt', 'ipmt', 'env', 'Rate Per NPer PV FV Due', { required: 4, returns: 'Double' }),
+	fn('PPmt', 'ppmt', 'env', 'Rate Per NPer PV FV Due', { required: 4, returns: 'Double' }),
+	fn('NPer', 'nper', 'env', 'Rate Pmt PV FV Due', { required: 3, returns: 'Double' }),
+	fn('Rate', 'rate', 'env', 'NPer Pmt PV FV Due Guess', { required: 3, returns: 'Double' }),
 	fn('NPV', 'npv', 'env', 'Rate ValueArray', { returns: 'Double' }),
 	fn('IRR', 'irr', 'env', 'ValueArray Guess', { required: 1, returns: 'Double' }),
 	fn('MIRR', 'mirr', 'env', 'ValueArray FinanceRate ReinvestRate', { returns: 'Double' }),

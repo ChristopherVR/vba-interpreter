@@ -25,6 +25,7 @@ export type SemanticDiagnosticCode =
 	| 'exit-not-in-loop'
 	| 'only-valid-in-object-module'
 	| 'constant-assignment'
+	| 'invalid-me'
 	| 'for-each-variable'
 	| 'for-each-array-variable'
 	| 'record-in-variant'
@@ -58,6 +59,7 @@ export const SEMANTIC_MESSAGES: Readonly<Record<SemanticDiagnosticCode, string>>
 	'exit-not-allowed': 'Exit {target} not allowed in {others}',
 	'exit-not-in-loop': 'Exit {target} not within {loop}',
 	'only-valid-in-object-module': 'Only valid in object module',
+	'invalid-me': 'Invalid use of Me keyword',
 	'constant-assignment': 'Assignment to constant not permitted',
 	'for-each-variable': 'For Each control variable must be Variant or Object',
 	'for-each-array-variable': 'For Each control variable on arrays must be Variant',

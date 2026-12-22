@@ -58,6 +58,7 @@ export function checkAssignment(
 	// A property's own parameter types decide what it takes.
 	if (of === 'procedure' || of === 'member' || of === 'dynamic') return;
 	if (s.assignment === 'Set') {
+		if (s.target.kind === 'Me') ctx.report('invalid-me', s.target.span);
 		if (target.kind === 'scalar') ctx.report('object-required', s.target.span);
 		return;
 	}

@@ -55,6 +55,7 @@ export function bindInvocation(
 			else checkVariantValue(ctx, a.value, binder.objectValue(a.value));
 		}
 	if (invocation.kind === 'index') return invocation.elementType;
+	if (invocation.kind === 'dynamic' && invocation.whole) return targetType;
 	// A late-bound member receives its arguments by reference: it may write a variable passed.
 	for (const a of args)
 		if (a.value && isReference(binder, a.value))
@@ -104,6 +105,8 @@ function decide(
 		case 'debugMember':
 			return { kind: 'member', name: b.name };
 		default:
+			if (targetType.kind === 'array' && args.length === 0 && indexable)
+				return { kind: 'dynamic', whole: true };
 			if (targetType.kind === 'array' && args.length > 0)
 				return { kind: 'index', elementType: targetType.element };
 			if (targetType.kind === 'object' || targetType.kind === 'variant') ctx.dynamic();
@@ -195,13 +198,17 @@ function matchLibrary(
 	let position = shift;
 	for (const a of args) {
 		if (a.name) {
-			const i = entry.params.findIndex((p) => p.toLowerCase() === a.name?.name.toLowerCase());
+			const name = a.name.name.toLowerCase();
+			// The reference calls the `Due` argument of the financial functions `type`.
+			const alias = name === 'type' ? 'due' : name;
+			const i = entry.params.findIndex((p) => p.toLowerCase() === alias);
 			if (i < 0 || i >= fixed) ctx.report('named-argument-not-found', a.name.span, a.name.name);
 			else slots[i] = arg(binder, entry, a.value);
 			continue;
 		}
 		if (position >= fixed) {
-			if (entry.paramArray && a.value) rest.push(a.value);
+			// An omitted argument keeps its place, as in a ParamArray of the project's own.
+			if (entry.paramArray && (a.value || entry.name !== 'DimArray')) rest.push(a.value);
 			else if (entry.name === 'DimArray') ctx.report('argument-not-optional', a.span, entry.name);
 			else if (!entry.paramArray) ctx.report('wrong-number-of-arguments', a.span, entry.name);
 			if (a.value) argument(binder, entry, a.value);
@@ -256,6 +263,32 @@ export function propertySite(
 	const proc: BoundProcedure | null = assignment === 'Set' ? group.set : group.let;
 	if (!proc) return null;
 	return matchArgs(binder, proc.params, args, at, true);
+}
+
+/**
+ * An assignment to a Function or Property Get that has no Let or Set of its own, when what it
+ * returns may be an object: that object's default member takes the value, with the arguments a
+ * procedure without parameters does not take. Null when the editor refuses the assignment.
+ */
+export function throughResult(
+	binder: ExpressionBinder,
+	group: PropertyGroup,
+	assignment: 'Let' | 'Set',
+	args: readonly Argument[],
+	at: Expression,
+): Invocation | null {
+	const reader = group.reader;
+	const type = reader?.returnType;
+	if (!reader || (type && type.kind !== 'variant' && type.kind !== 'object')) return null;
+	if (reader.params.length === 0 && args.length > 0)
+		return { kind: 'call', group, site: { params: [], rest: [] }, indexResult: true };
+	if (assignment === 'Set') return null;
+	return {
+		kind: 'call',
+		group,
+		site: matchArgs(binder, reader.params, args, at),
+		throughResult: true,
+	};
 }
 
 /** Facts of a library call that depend on its first argument's type (typed Len, conversions). */

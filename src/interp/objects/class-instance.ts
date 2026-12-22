@@ -3,6 +3,7 @@
 // Class_Terminate.
 import {
 	MISSING,
+	hostLet,
 	letDefault,
 	letInto,
 	letValue,
@@ -172,6 +173,16 @@ export class ClassInstance implements VbaObject, Counted {
 			return this.field(group.slot, access, args, value, run);
 		}
 		const proc = group.forAccess(access);
+		// `obj.Items(1) = x` where only a Get without arguments exists: the arguments and the value
+		// go to the default member of the object it returns.
+		const getter = group.get;
+		if (!proc && value && args.length > 0 && getter?.params.length === 0) {
+			if (getter.visibility !== 'public' && !internal) throw new VbaRuntimeError(438);
+			const r = this.services.invoke(getter, [], [], this, run);
+			return andThen(r, (v) =>
+				v.vt === 9 ? storeWithArgs(v, access, args, value, run) : fail451(),
+			);
+		}
 		// Excel reports 450 for Set to a named, late-bound property lacking a
 		// Property Set. An unnamed default member and a Let follow different rules.
 		if (
@@ -240,7 +251,7 @@ export class ClassInstance implements VbaObject, Counted {
 	): MaybeValue {
 		const ref = this.vars[slot] as Ref;
 		if (access === 'let' || access === 'set') {
-			if (args.length > 0) throw new VbaRuntimeError(450);
+			if (args.length > 0) return storeWithArgs(ref.get(), access, args, value ?? MISSING, run);
 			if (access === 'let') return letField(ref, value ?? MISSING);
 			ref.set(value ?? MISSING);
 			return EMPTY;
@@ -334,6 +345,31 @@ function applyArgs(v: Value, args: readonly (Ref | null)[], run: RunContext): Ma
 	if (v.v === null) throw new VbaRuntimeError(91);
 	if (v.v instanceof ClassInstance) return v.v.dispatch('', 'get', args, undefined, undefined, run);
 	return v.v.get('', values);
+}
+
+const fail451 = (): never => {
+	throw new VbaRuntimeError(451);
+};
+
+/** `obj.Field(args) = value`: assigns the default member of the object the field holds. */
+function storeWithArgs(
+	v: Value,
+	access: Access,
+	args: readonly (Ref | null)[],
+	value: Value,
+	run: RunContext,
+): MaybeValue {
+	if (v.vt !== 9) throw new VbaRuntimeError(450);
+	const o = v.v;
+	if (o === null) throw new VbaRuntimeError(91);
+	if (o instanceof ClassInstance) return o.dispatch('', access, args, undefined, value, run);
+	const values = args.map((a) => {
+		const x = a?.get() ?? MISSING;
+		escape(x);
+		return x;
+	});
+	if (access === 'set') return andThen(o.set('', values, value as VObj), () => EMPTY);
+	return andThen(hostLet(o, '', values, value), () => EMPTY);
 }
 
 /** The class instance a value holds (directly or through an interface view), else null. */

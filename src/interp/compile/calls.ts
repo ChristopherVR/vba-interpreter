@@ -2,7 +2,7 @@
 // a procedure of the project, a library function, an array element, a member of a run-time
 // object, or the default member / element decided at run time.
 import type { Argument, Expression, Statement } from '../../lang/index';
-import { VbaRuntimeError, letAs, type Ref, type Value } from '../../runtime/index';
+import { EMPTY, VbaRuntimeError, letAs, type Ref, type Value } from '../../runtime/index';
 import { declareCall } from './declares';
 import { andThen, type MaybeValue } from '../async';
 import type { Binding, Invocation, PropertyGroup, CallSite } from '../../semantic/index';
@@ -31,6 +31,10 @@ export function invocationValue(
 	const inv: Invocation | undefined = x.ctx.invocation(node);
 	switch (inv?.kind) {
 		case 'call': {
+			if (inv.throughResult && value) {
+				const result = procedureCall(x, target, inv.group, inv.site, 'get', undefined);
+				return (f) => andThen(result(f), (r) => letThrough(r, value, f));
+			}
 			if (!inv.indexResult) return procedureCall(x, target, inv.group, inv.site, access, value);
 			const base = procedureCall(x, target, inv.group, inv.site, 'get', undefined);
 			return indexed(x, base, args, access, value);
@@ -42,12 +46,20 @@ export function invocationValue(
 		case 'index':
 			return indexCall(x, target, args, access, value);
 		case 'dynamic':
+			if (inv.whole) return x.value(target);
 			return dynamicCall(x, target, args, access, value);
 		case 'member':
 			return memberCall(x, target, args, inv.name, access, value);
 		default:
 			return fail(51, 'Internal error: an unbound call');
 	}
+}
+
+/** Lets the default member of a returned object; a returned value that is none takes nothing. */
+function letThrough(r: Value, value: Eval, f: Frame): MaybeValue {
+	return andThen(value(f), (rhs) =>
+		r.vt === 9 ? member(objectOf(r), '', 'let', [], undefined, f.run, rhs) : EMPTY,
+	);
 }
 
 export function procedureCall(

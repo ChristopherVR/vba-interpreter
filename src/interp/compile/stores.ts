@@ -179,6 +179,7 @@ export function assignTo(x: Compiler, target: Expression, kind: 'let' | 'set', v
 			}
 		case 'CallOrIndex': {
 			const inv = x.ctx.invocation(target);
+			if (inv?.kind === 'dynamic' && inv.whole) return assignTo(x, target.target, kind, value);
 			if (inv?.kind === 'library' || inv?.kind === 'declare')
 				return () => {
 					throw new VbaRuntimeError(5, 'Function call on left-hand side of assignment');
@@ -188,6 +189,13 @@ export function assignTo(x: Compiler, target: Expression, kind: 'let' | 'set', v
 		case 'MemberAccess':
 		case 'DictionaryAccess':
 			return memberStore(x, target, kind, value);
+		// `Me = x` assigns the default member of the instance.
+		case 'Me':
+			return (f) =>
+				andThen(value(f), (v) => {
+					if (!f.me) throw new VbaRuntimeError(91);
+					return member(f.me, '', 'let', [], undefined, f.run, v);
+				});
 		default:
 			return storeRef(x.ref(target), kind, value);
 	}

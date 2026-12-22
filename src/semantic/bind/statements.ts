@@ -5,7 +5,7 @@ import type { Expression, Statement } from '../../lang/index';
 import { VARIANT } from '../types';
 import { isReference } from './references';
 import { checkAssignment, checkForEachVariable, checkForVariable } from './checks';
-import { bindInvocation, propertySite } from './calls';
+import { bindInvocation, propertySite, throughResult } from './calls';
 import type { ExpressionBinder } from './expressions';
 import { JUMP_HANDLERS } from './jumps';
 import { declareLocal, declareLocalConst } from './locals';
@@ -217,7 +217,9 @@ export class StatementBinder {
 		const b = ctx.table.bindings.get(head);
 		if (b?.kind === 'procedure' && (head.kind === 'Name' || head.kind === 'MemberAccess')) {
 			const site = propertySite(this.expr, b.group, assignment, args, target);
+			const through = site ? null : throughResult(this.expr, b.group, assignment, args, target);
 			if (site) ctx.invoke(target, { kind: 'call', group: b.group, site });
+			else if (through) ctx.invoke(target, through);
 			else ctx.report('wrong-number-of-arguments', target.span, b.group.name);
 		}
 	}

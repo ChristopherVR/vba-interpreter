@@ -155,6 +155,8 @@ export type Invocation =
 			 * member) with the arguments, which are bound as values.
 			 */
 			readonly indexResult?: boolean;
+			/** `F(1) = x`: the value goes to the default member of the object the call returns. */
+			readonly throughResult?: boolean;
 	  }
 	| { readonly kind: 'declare'; readonly symbol: DeclareSymbol }
 	| {
@@ -175,7 +177,8 @@ export type Invocation =
 			readonly typedArgument?: boolean;
 	  }
 	| { readonly kind: 'index'; readonly elementType: StaticType }
-	| { readonly kind: 'dynamic' }
+	/** `whole` marks a declared array written `a()`: the array itself, without an index. */
+	| { readonly kind: 'dynamic'; readonly whole?: true }
 	| { readonly kind: 'member'; readonly name: string };
 
 /** A `With` block: its id (unique in the procedure), depth and the static type of its subject. */
