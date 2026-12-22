@@ -24,6 +24,8 @@ const isPublicScope = (scope: string | null, standardDefault: boolean): boolean 
 
 export class ModuleDeclarer {
 	private readonly procedures: ProcedureDeclarer;
+	/** The symbol of each Type declaration, for the pass that adds its fields. */
+	private readonly udts = new Map<ModuleMember, UdtSymbol>();
 
 	constructor(
 		private readonly ids: IdSource,
@@ -72,6 +74,7 @@ export class ModuleDeclarer {
 						declaration: member,
 					};
 					m.udts.push(udt);
+					this.udts.set(member, udt);
 					this.index.addUdt(udt);
 					break;
 				}
@@ -245,7 +248,7 @@ export class ModuleDeclarer {
 		m: BoundModule,
 		decl: Extract<ModuleMember, { kind: 'TypeDeclaration' }>,
 	): void {
-		const udt = m.udts.find((u) => u.declaration === decl);
+		const udt = this.udts.get(decl);
 		if (!udt) return;
 		for (const f of decl.members) {
 			const bounds = f.dimensions?.bounds ?? null;

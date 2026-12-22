@@ -141,19 +141,22 @@ class Interpreter implements VbaProgram {
 	}
 
 	procedures(): VbaProcedure[] {
-		return this.bound.modules.flatMap((m) =>
-			listProcedures(m.ast, { moduleKind: m.kind, moduleName: m.name }).map((p) => {
-				const bound = m.procedures.find(
-					(b) => b.name.toLowerCase() === p.name.toLowerCase() && b.kind === p.kind,
-				);
+		return this.bound.modules.flatMap((m) => {
+			const byName = new Map<string, BoundProcedure>();
+			for (const b of m.procedures) {
+				const key = `${b.kind} ${b.name.toLowerCase()}`;
+				if (!byName.has(key)) byName.set(key, b);
+			}
+			return listProcedures(m.ast, { moduleKind: m.kind, moduleName: m.name }).map((p) => {
+				const bound = byName.get(`${p.kind} ${p.name.toLowerCase()}`);
 				return {
 					...p,
 					module: m.name,
 					moduleKind: m.kind,
-					canRun: bound ? this.gate.blocking(bound) === null : this.gate.moduleError(m) === null,
+					canRun: bound ? !this.gate.isBlocked(bound) : this.gate.moduleError(m) === null,
 				};
-			}),
-		);
+			});
+		});
 	}
 
 	run(name: string, args: readonly Value[] = []): Promise<VbaRunResult> {
