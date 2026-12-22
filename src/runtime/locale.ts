@@ -240,9 +240,9 @@ export const JA_JP: VbaLocale = makeLocale({
 	dayAbbr: names('日 月 火 水 木 金 土'),
 });
 
-// The three profiles below follow the regional defaults Windows documents for these languages.
-// They were not probed on a Windows installation as the ones above were; east-asian-dates.test.ts
-// compares their names with ICU's.
+// The three profiles below were not probed on a Windows installation as the ones above were.
+// east-asian-locales.test.ts checks them against published dumps of .NET's culture data and against
+// CLDR, and names the settings neither of those covers.
 
 /** Chinese (Simplified, China), using the Windows-936 code page. */
 export const ZH_CN: VbaLocale = makeLocale({

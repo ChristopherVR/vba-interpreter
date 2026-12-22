@@ -12,8 +12,7 @@
 // - "\N": three octal digits up to \377 are a character; else the one or two digits that name a
 //   group already opened are a back reference ("(a)\10" is \1 then "0"); else an octal escape (up
 //   to two digits) or the digit itself (8, 9). In a class every digit escape is octal.
-//
-// A "\c" not followed by a letter is refused: what it matches could not be determined.
+// - "\c" not followed by a letter is "c", as Microsoft documents (regexp-escape.ts).
 import { notSupported, raise } from '../errors';
 import { CLASS_ESCAPES, rangeSet, type Range } from './regexp-charset';
 import { characterEscape, isOctal } from './regexp-escape';

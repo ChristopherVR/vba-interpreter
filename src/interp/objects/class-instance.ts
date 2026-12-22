@@ -22,7 +22,7 @@ import { PropertyGroup, type BoundModule, type BoundProcedure } from '../../sema
 import { andThen, type MaybePromise, type MaybeValue } from '../async';
 import type { RunContext } from '../run-context';
 import type { Services } from '../services';
-import { AutoNewCell, letPlaceOfRef, TempCell } from '../storage';
+import { ArrayCell, AutoNewCell, letPlaceOfRef, TempCell } from '../storage';
 import { counted, escape, type Counted } from './lifetime';
 
 /** Internal VBA calls may lend named storage. The public object protocol carries only values. */
@@ -288,6 +288,7 @@ export class ClassInstance implements VbaObject, Counted {
 			for (const ref of this.vars) {
 				const v = ref instanceof AutoNewCell ? ref.peek() : ref.get();
 				if (v.vt === 9 && v.v !== null) ref.set({ vt: 9, v: null });
+				else if (v.vt === 8192 && ref instanceof ArrayCell) v.v.releaseAll();
 			}
 			this.onTerminated?.();
 			if (this.module.kind === 'form') this.services.formInstances.terminated(this);

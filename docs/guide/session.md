@@ -88,8 +88,11 @@ The Australian, British, German, French and Japanese profiles use Windows NLS re
 [CultureInfo](https://learn.microsoft.com/en-us/dotnet/api/system.globalization.cultureinfo.-ctor?view=netframework-4.8.1)
 on .NET Framework with user overrides disabled. The reference probe in
 `src/runtime/locale.test.ts` records the Windows version and examples.
-The Chinese and Korean day names follow CLDR; their other settings have not been compared with
-Windows.
+The Chinese and Korean profiles were not probed. `src/runtime/east-asian-locales.test.ts` checks
+their date and time patterns, AM/PM, names, currency format, digits and first weekday against
+.NET Framework culture data published on npm, and their names against CLDR. Their
+list separator, medium date, first week of the year and code page are not covered by that data, and
+none of these profiles has been compared with Office itself.
 Actual Office settings can vary. The profiles do not localize `CStr(True)` or change text
 collation, and the only calendars are Gregorian and Hijri.
 

@@ -1,7 +1,8 @@
 // Scripting.FileSystemObject and its File, Folder, Files and Folders objects, over the session's
 // platform. The path functions work everywhere (they only read text); everything that touches
-// files raises 445 without a platform file system, as do the standard streams of a console. Behaviour captured from Excel (file_fso_* cases).
-import { notSupported, raise } from '../errors';
+// files raises 445 without a platform file system, and GetStandardStream without a platform console.
+// Behaviour captured from Excel (file_fso_* cases).
+import { raise } from '../errors';
 import { absolutePath } from '../files/absolute';
 import { hasWildcard } from '../files/paths';
 import { andThen, type FileWork } from '../files/work';
@@ -23,6 +24,7 @@ import { copyFile, copyTree, deleteFile, deleteTree, matches, move, targetOf } f
 import { createTextFile, done, flag, num, stat, text, textStream, work } from './fso-common';
 import { driveExists, drivesObject, fileVersion, getDrive, specialFolder } from './fso-drives';
 import { createFolder, makeFile, makeFolder } from './fso-items';
+import { standardStream } from './standard-streams';
 
 /** Runs `f` on every file (or folder) a name or pattern matches; `none` when there is none. */
 function each1(
@@ -218,8 +220,12 @@ const makeFso = hostClass<FsoState>({
 			required: 1,
 			get: (st, [which]) => specialFolder(st.session, which, makeFolder),
 		},
-		// A console's streams: Office has none.
-		GetStandardStream: { get: () => notSupported('FileSystemObject.GetStandardStream') },
+		GetStandardStream: {
+			params: ['StandardStreamType', 'Unicode'],
+			required: 1,
+			get: (st, [type, u]) =>
+				standardStream(st.session, num(st.session, type, 0), flag(st.session, u, false)),
+		},
 		GetFileVersion: {
 			params: ['FileName'],
 			required: 1,

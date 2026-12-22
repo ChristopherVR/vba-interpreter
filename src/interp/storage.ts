@@ -7,6 +7,7 @@ import {
 	VbaArray,
 	VbaRuntimeError,
 	assignArray,
+	assignRecord,
 	checkFixedLength,
 	copyValue,
 	defaultFor,
@@ -165,7 +166,7 @@ export class UdtCell implements Ref {
 	}
 	set(v: Value): void {
 		if (v.vt !== 36 || v.v.type !== this.type) throw new VbaRuntimeError(13);
-		this.value = copyValue(v);
+		assignRecord((this.value as { v: Udt }).v, v.v);
 	}
 }
 

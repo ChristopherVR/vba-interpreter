@@ -1,6 +1,9 @@
 // The one construct whose matching is not known: a back reference to a group from inside that
 // same group within a repetition ("(a\\1)+"), where the group is open again but captured before.
-// It is refused with error 445, never guessed.
+// It is refused with error 445, never guessed. ECMA-262 clears a group at each round, but VBScript
+// keeps it (regexp-engine.ts), so that edition does not settle it. [MS-ES3] records where JScript
+// departs from it, but only for JScript: Microsoft's scripting documentation calls the syntax of
+// the two languages identical and says nothing of their matching.
 import { notSupported } from '../errors';
 import type { ReNode } from './regexp-syntax';
 

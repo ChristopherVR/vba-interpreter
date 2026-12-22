@@ -35,6 +35,19 @@ End Sub
 `;
 
 describe('listProcedures', () => {
+	// "Visio displays public procedures of modules and the ThisDocument class module that take no
+	// arguments on the Macros submenu" (Microsoft, "Creating a VBA Project", Visio 2002).
+	it('lists for Visio what Microsoft documents', () => {
+		const listed = (moduleKind: ModuleKind) =>
+			listProcedures(STANDARD, { host: 'visio', moduleKind })
+				.filter((p) => p.isMacro)
+				.map((p) => p.name);
+		const shown = ['Visible', 'AlsoVisible', 'Auto_Open', 'AutoExec'];
+		expect(listed('standard')).toEqual(shown);
+		expect(listed('document')).toEqual(shown);
+		expect(listed('class')).toEqual([]);
+	});
+
 	it('lists procedures with their signatures', () => {
 		const list = listProcedures(STANDARD);
 		expect(list.map((p) => [p.name, p.kind, p.scope, p.isMacro])).toEqual([

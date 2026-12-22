@@ -4,6 +4,7 @@
 import type { VbaArray } from './array';
 import { VbaRuntimeError } from './errors';
 import { enumerateObject, type MaybePromise } from './host';
+import { release, retain } from './lifetime';
 import { EMPTY, type Value } from './value';
 
 /** The source of a broken cursor (identity-checked). */
@@ -27,6 +28,9 @@ export class ForEachCursor {
 	private i = 0;
 	private items: Iterator<Value> | AsyncIterator<Value> | null = null;
 	private closed = false;
+	/** What the loop holds until it ends: the object it walks, and the items still to come. */
+	private group: Value | null = null;
+	private ahead: readonly Value[] = [];
 
 	/**
 	 * Starts the loop over a value: an array (92 when unallocated), or an object that enumerates
@@ -52,6 +56,12 @@ export class ForEachCursor {
 		if (group.vt !== 9) throw new VbaRuntimeError(group.vt === 0 || group.vt === 1 ? 424 : 13);
 		if (group.v === null) throw new VbaRuntimeError(91);
 		const items = enumerateObject(group.v);
+		retain(group);
+		this.group = group;
+		if (Array.isArray(items)) {
+			this.ahead = items as readonly Value[];
+			for (const item of this.ahead) retain(item);
+		}
 		this.items =
 			Symbol.asyncIterator in items
 				? (items as AsyncIterable<Value>)[Symbol.asyncIterator]()
@@ -82,6 +92,8 @@ export class ForEachCursor {
 				this.close();
 				return false;
 			}
+			const passed = this.i++;
+			if (passed > 0) this.drop(passed - 1);
 			this.current = res.value;
 			return true;
 		};
@@ -105,6 +117,15 @@ export class ForEachCursor {
 		if (this.array) {
 			this.array.locked--;
 			this.release();
-		} else void this.items?.return?.();
+			return;
+		}
+		void this.items?.return?.();
+		for (let i = Math.max(this.i - 1, 0); i < this.ahead.length; i++) this.drop(i);
+		if (this.group) release(this.group);
 	};
+
+	private drop(i: number): void {
+		const item = this.ahead[i];
+		if (item) release(item);
+	}
 }

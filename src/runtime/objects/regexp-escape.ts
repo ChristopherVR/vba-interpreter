@@ -1,7 +1,10 @@
 // Character escapes of VBScript patterns (see regexp-syntax.ts for the grammar): \f \n \r \t \v,
 // \b in a class (backspace), \xHH and \uHHHH (without their digits "x" and "u"), \c and a letter,
 // a legacy octal escape up to \377, and any other character standing for itself.
-import { notSupported } from '../errors';
+//
+// \c before anything but a letter is "c": "The value of x must be in the range of A-Z or a-z. If
+// not, c is assumed to be a literal 'c' character." (Microsoft's scripting reference, "Regular
+// Expression Syntax", https://learn.microsoft.com/en-us/previous-versions/1400241x(v=vs.80)).
 
 export const isOctal = (c: string | undefined): boolean => c !== undefined && c >= '0' && c <= '7';
 const isHex = (s: string): boolean => /^[0-9A-Fa-f]+$/.test(s);
@@ -26,7 +29,7 @@ export function characterEscape(
 	}
 	if (c === 'c') {
 		const letter = s[pos];
-		if (!isLetter(letter)) notSupported('The RegExp escape \\c without a letter after it');
+		if (!isLetter(letter)) return { unit: c.charCodeAt(0), end: pos };
 		return { unit: (letter as string).charCodeAt(0) & 31, end: pos + 1 };
 	}
 	if (isOctal(c)) {

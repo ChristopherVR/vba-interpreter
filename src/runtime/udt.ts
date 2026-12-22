@@ -4,7 +4,7 @@ import type { VbaArray } from './array';
 import { defaultFor } from './default-value';
 import { fixedInit, fixLen, letAs } from './coerce';
 import { ARRAY_WEIGHT, copyValue, RECORD_WEIGHT, type CopySlots } from './copy';
-import { DEFAULT_ENV, type VbaEnv } from './env';
+import { chargeWork, DEFAULT_ENV, type VbaEnv } from './env';
 import { VbaRuntimeError } from './errors';
 import { checkFixedLength, checkNestedSize } from './limits';
 import { VT, vStr, vUdt, type Value } from './value';
@@ -119,7 +119,10 @@ export class Udt implements CopySlots {
 	set(field: string, value: Value): void {
 		const i = this.type.fieldIndex(field);
 		const f = this.type.fields[i] as UdtField;
-		this.values[i] = coerceField(f, this.values[i] as Value, value, this.type.env);
+		const old = this.values[i] as Value;
+		if (old.vt === 36 && value.vt === 36 && value.v.type === old.v.type)
+			return assignRecord(old.v, value.v);
+		this.values[i] = coerceField(f, old, value, this.type.env);
 	}
 
 	/** A deep copy (array and UDT fields are copied too). */
@@ -138,6 +141,28 @@ export class Udt implements CopySlots {
 
 	get slots(): Value[] {
 		return this.values;
+	}
+}
+
+/**
+ * Assigns a record of the same type field by field. The target stays the same storage, nested
+ * records and fixed arrays included: its address (`VarPtr`) and ByRef references to its fields
+ * remain good.
+ */
+export function assignRecord(target: Udt, source: Udt, env: VbaEnv = target.env): void {
+	const pending: [Value[], readonly Value[]][] = [[target.values, source.values]];
+	for (let pair = pending.pop(); pair; pair = pending.pop()) {
+		const [to, from] = pair;
+		chargeWork(env, from.length);
+		for (let i = 0; i < from.length; i++) {
+			const a = to[i] as Value;
+			const b = from[i] as Value;
+			if (a.vt === 36 && b.vt === 36 && a.v.type === b.v.type)
+				pending.push([a.v.values, b.v.values]);
+			else if (a.vt === 8192 && b.vt === 8192 && a.v.fixed && b.v.fixed)
+				pending.push([a.v.slots, b.v.slots]);
+			else to[i] = copyValue(b);
+		}
 	}
 }
 

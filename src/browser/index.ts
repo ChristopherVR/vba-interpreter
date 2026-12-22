@@ -7,6 +7,7 @@ import type {
 	VbaObjectFactory,
 	VbaPlatform,
 	VbaSettings,
+	VbaStandardStreams,
 } from '../runtime/index';
 import { MemoryFileSystem, type MemoryFileSystemOptions } from './memory';
 
@@ -28,6 +29,8 @@ export interface BrowserPlatformOptions {
 	readonly env?: Readonly<Record<string, string>>;
 	/** What GetSetting and SaveSetting keep, e.g. `memorySettings()` (default: error 445). */
 	readonly settings?: VbaSettings;
+	/** The console `GetStandardStream` opens, as functions of your own (default: error 445). */
+	readonly standardStreams?: VbaStandardStreams;
 	/** The clock for Now, Date, Time and Timer (default the machine clock). */
 	readonly clock?: () => Date;
 	/** Extra `CreateObject` classes by ProgID. */
@@ -65,6 +68,7 @@ export function browserPlatform(options: BrowserPlatformOptions = {}): VbaPlatfo
 				}
 			: {}),
 		...(options.settings ? { settings: options.settings } : {}),
+		...(options.standardStreams ? { standardStreams: options.standardStreams } : {}),
 		...(options.clock ? { clock: options.clock } : {}),
 		...(options.objects ? { objects: options.objects } : {}),
 		...(options.declares ? { declares: options.declares } : {}),
