@@ -3,7 +3,7 @@
 // function receives a stand-in that repeats the answer, so every function keeps its own rules
 // about what it reads and which error it raises.
 import { VbaArray } from './array';
-import type { MaybePromise, NamedArgs, VbaObject } from './host';
+import type { Awaits, MaybePromise, NamedArgs, VbaObject } from './host';
 import { MAX_DEFAULT_DEPTH } from './scalar';
 import { VT, type Value } from './value';
 
@@ -46,12 +46,14 @@ type Argument = Value | undefined;
 /**
  * The arguments of library function `name` with the default members it will read answered. The
  * same list, synchronously, when `mayWait` accepts none of the objects in it.
+ * `awaits` sees each default member's Promise before it is waited for.
  */
 export function settleArguments<A extends Argument>(
 	name: string,
 	args: readonly A[],
 	mayWait: (o: VbaObject) => boolean,
 	offset = 0,
+	awaits?: Awaits,
 ): MaybePromise<readonly A[]> {
 	const elements = ELEMENTS.has(name.toLowerCase());
 	const waits = (v: Argument, i: number): boolean => {
@@ -61,8 +63,8 @@ export function settleArguments<A extends Argument>(
 	};
 	if (!args.some(waits)) return args;
 	const given = (v: Value): MaybePromise<Value> => {
-		if (v.vt !== 8192) return answered(v);
-		const items = settleArguments(name, v.v.values(), mayWait);
+		if (v.vt !== 8192) return answered(v, 0, awaits);
+		const items = settleArguments(name, v.v.values(), mayWait, 0, awaits);
 		return items instanceof Promise
 			? items.then((list) => arrayLike(v.v, list))
 			: arrayLike(v.v, items);
@@ -104,17 +106,18 @@ export function settleMember(
 	member: string,
 	call: MemberArguments,
 	mayWait: (o: VbaObject) => boolean,
+	awaits?: Awaits,
 ): MaybePromise<MemberArguments> {
 	const owner = OWN.get(o);
 	if (owner === undefined) return call;
 	const name = `${owner}.${member}`;
-	const positional = settleArguments(name, call.args, mayWait);
+	const positional = settleArguments(name, call.args, mayWait, 0, awaits);
 	const rest = (args: readonly Value[]): MaybePromise<MemberArguments> => {
 		const names = call.named ? [...call.named.keys()].filter((n) => n !== 'item') : [];
 		if (!call.named || names.length === 0) return { args, named: call.named };
 		const read = names.map((n) => call.named?.get(n) as Value);
 		// Only Collection.Add keeps an argument as an object, its Item.
-		const values = settleArguments(name, read, mayWait, 1);
+		const values = settleArguments(name, read, mayWait, 1, awaits);
 		const join = (list: readonly Value[]): MemberArguments => {
 			const named = new Map(call.named);
 			names.forEach((n, i) => named.set(n, list[i] as Value));
@@ -137,7 +140,7 @@ function arrayLike(a: VbaArray, values: readonly Value[]): Value {
 }
 
 /** `v` with its default member read: an object that repeats the value or the error it gave. */
-function answered(v: Value, depth = 0): MaybePromise<Value> {
+function answered(v: Value, depth: number, awaits: Awaits | undefined): MaybePromise<Value> {
 	if (v.vt !== 9 || v.v === null || depth > MAX_DEFAULT_DEPTH) return v;
 	const o = v.v;
 	const failed = (error: unknown): Value =>
@@ -145,14 +148,14 @@ function answered(v: Value, depth = 0): MaybePromise<Value> {
 			throw error;
 		});
 	const given = (r: Value): MaybePromise<Value> => {
-		const next = answered(r, depth + 1);
+		const next = answered(r, depth + 1, awaits);
 		return next instanceof Promise
 			? next.then((value) => repeating(o, () => value))
 			: repeating(o, () => next);
 	};
 	try {
 		const r = o.get('', []);
-		return r instanceof Promise ? r.then(given).catch(failed) : given(r);
+		return r instanceof Promise ? (awaits?.(r) ?? r).then(given).catch(failed) : given(r);
 	} catch (error) {
 		return failed(error);
 	}

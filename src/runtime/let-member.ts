@@ -13,7 +13,7 @@
 //   what a variable would store (`hostLet`), so a Dictionary item keeps the object a default
 //   member returns, as in Office.
 import { VbaRuntimeError } from './errors';
-import type { MaybePromise, NamedArgs, VbaObject } from './host';
+import type { Awaits, MaybePromise, NamedArgs, VbaObject } from './host';
 import type { Ref } from './ref';
 import { MAX_DEFAULT_DEPTH, resolveDefaultMaybe } from './scalar';
 import { VT, type Value } from './value';
@@ -37,6 +37,8 @@ export const letPlaceOf = (vt: number): LetPlace =>
 export interface LetPort<A> {
 	let(o: VbaObject, name: string, args: readonly A[], value: Value): MaybePromise<unknown>;
 	get(o: VbaObject, name: string, args: readonly A[]): MaybePromise<Value>;
+	/** Sees a default member's Promise before it is waited for. */
+	readonly awaits?: Awaits;
 }
 
 /**
@@ -51,13 +53,15 @@ export function hostLet(
 	/** Sees the value the host receives first (an executor marks the objects a host keeps). */
 	keep?: (v: Value) => void,
 	named?: NamedArgs,
+	awaits?: Awaits,
 ): MaybePromise<void> {
 	const put = (v: Value): MaybePromise<void> => {
 		keep?.(v);
-		return named ? o.let(name, args, v, named) : o.let(name, args, v);
+		const r = named ? o.let(name, args, v, named) : o.let(name, args, v);
+		return r instanceof Promise ? (awaits?.(r) ?? r) : r;
 	};
 	const v = letValue(value);
-	return v instanceof Promise ? v.then(put) : put(v);
+	return v instanceof Promise ? (awaits?.(v) ?? v).then(put) : put(v);
 }
 
 /**
@@ -144,9 +148,9 @@ export function letInto<A = Value>(
 		place.set(value);
 		return undefined;
 	}
-	const v = kind === 'variant' ? letValue(value) : resolveDefaultMaybe(value);
+	const v = kind === 'variant' ? letValue(value) : resolveDefaultMaybe(value, 0, port?.awaits);
 	if (v instanceof Promise)
-		return v.then((x) => {
+		return (port?.awaits?.(v) ?? v).then((x) => {
 			place.set(x);
 		});
 	place.set(v);

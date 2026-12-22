@@ -3,7 +3,7 @@
 import type { VbaStackFrame } from '../exec/contract';
 import { TerminationQueue, type VbaSession } from '../runtime/index';
 import type { LimitGuard } from '../exec/limit-guard';
-import type { MaybePromise } from './async';
+import { andThen, type MaybePromise } from './async';
 import type { RunDebugger } from './debugger';
 import type { Services } from './services';
 
@@ -12,8 +12,11 @@ export interface Terminable {
 	terminate(run: RunContext): unknown;
 }
 
-interface Park {
+/** Something outside the run that it waits for: its host, the debugger, or its turn to go on. */
+interface Wait {
+	/** The run waits on its host: events of a form shown modally may run meanwhile. */
 	readonly open: boolean;
+	/** Handlers running inside the wait. */
 	readonly work: Promise<void>[];
 	failure?: { readonly error: unknown };
 }
@@ -40,8 +43,10 @@ export class RunContext {
 	/** Count host-provided data structures across nested procedures and callbacks. */
 	dataStructs = 0;
 
-	/** The wait in progress. Null while the run computes at its own level, or for the debugger. */
-	parked: Park | null = null;
+	/** The wait in progress; null while the run computes. */
+	waiting: Wait | null = null;
+	/** Instructions, of this frame and its callers, that wait for a Promise. */
+	private parks = 0;
 	private waiters: (() => void)[] = [];
 
 	/**
@@ -50,42 +55,80 @@ export class RunContext {
 	 * so they nest and never interleave.
 	 */
 	async park<T>(p: Promise<T>, open = false): Promise<T> {
-		const outer = this.parked;
-		const mine: Park = { open, work: [] };
-		this.parked = mine;
+		// The host answer that makes the instruction wait is usually known already (`answer`).
+		const mine: Wait = { open, work: [] };
+		this.waiting ??= mine;
+		this.parks++;
 		this.suspended = true;
 		if (open) this.notify();
 		try {
 			return await p;
 		} finally {
 			while (mine.work.length > 0) await mine.work.shift();
-			this.parked = outer;
-			this.suspended = false;
-			// The host may have swallowed what ended a handler: it ends the run all the same.
-			if (mine.failure) throw mine.failure.error;
+			this.parks--;
+			this.computes(mine);
 		}
+	}
+
+	/**
+	 * What a host answered. While it is awaited the run waits; what follows in the same instruction
+	 * is computing again, so an event it raises, a default member it reads or a run its host starts
+	 * joins the run, which waits for them and would never get to them in the queue.
+	 */
+	answer<T>(r: MaybePromise<T>): MaybePromise<T> {
+		// While a wait is known, `r` is what follows that one.
+		if (!(r instanceof Promise) || this.waiting) return r;
+		const mine: Wait = { open: true, work: [] };
+		this.waiting = mine;
+		if (this.parks > 0) {
+			this.suspended = true;
+			this.notify();
+		}
+		const settled = (): MaybePromise<void> => {
+			if (mine.work.length === 0) return this.computes(mine);
+			return Promise.resolve(mine.work.shift()).then(settled);
+		};
+		return r.then(
+			(value) => andThen(settled(), () => value),
+			(error: unknown) =>
+				andThen(settled(), () => {
+					throw error;
+				}),
+		);
+	}
+
+	/** `answer` for a Promise the runtime waits on itself. */
+	readonly awaits = <T>(p: Promise<T>): Promise<T> => this.answer(p) as Promise<T>;
+
+	private computes(done: Wait): void {
+		if (this.waiting === done) this.waiting = null;
+		this.suspended = false;
+		// The host may have swallowed what ended a handler: it ends the run all the same.
+		if (done.failure) throw done.failure.error;
 	}
 
 	/** Runs an event handler inside the open wait of the run. */
 	during<T>(work: (run: RunContext) => MaybePromise<T>): Promise<T> {
-		const park = this.parked as Park;
+		const wait = this.waiting as Wait;
+		this.waiting = null;
 		this.suspended = false;
 		const job = (async () => work(this))();
 		const settled = job
 			.catch((error: unknown) => {
-				park.failure ??= { error };
+				wait.failure ??= { error };
 			})
 			.then(() => {
+				this.waiting = wait;
 				this.suspended = true;
 				this.notify();
 			});
-		park.work.push(settled);
+		wait.work.push(settled);
 		return settled.then(() => job);
 	}
 
 	/** True when `during` may be called now. */
 	get receptive(): boolean {
-		return this.suspended && this.parked?.open === true;
+		return this.suspended && this.waiting?.open === true;
 	}
 
 	/** Settles when the run next waits on its host, or ends. */

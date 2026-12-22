@@ -141,7 +141,7 @@ function indexCall(
 			if (i instanceof Promise) return i.then((iv) => indexValue(a, [iv], [], f));
 			if (a.vt === 8192 && (i.vt === 2 || i.vt === 3)) return a.v.get([i.v]);
 			if (a.vt === 8192) {
-				const s = scalarOf(i);
+				const s = scalarOf(i, f.run);
 				return andThen(s, (resolved) => a.v.get([indexOf(resolved, f.session)]));
 			}
 			return indexValue(a, [i], [], f);
@@ -156,7 +156,7 @@ function indexCall(
 		// subscripts. The eventual element store receives a value of the declared scalar type.
 		const vt = type.element.vt;
 		const converted: Eval = (f) =>
-			andThen(value(f), (rhs) => andThen(scalarOf(rhs), (v) => letAs(vt, v, f.session)));
+			andThen(value(f), (rhs) => andThen(scalarOf(rhs, f.run), (v) => letAs(vt, v, f.session)));
 		return indexed(x, base, args, access, converted, true);
 	}
 	return indexed(x, base, args, access, value, rhsFirst);

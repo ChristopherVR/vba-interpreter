@@ -24,8 +24,10 @@ export function libraryCall(x: Compiler, inv: Extract<Invocation, { kind: 'libra
 	const { name } = inv.entry;
 	// An object whose default member may answer later is asked before the function runs.
 	const call: typeof run = (args, rest, f) =>
-		andThen(settleArguments(name, args, mayWait), (given) =>
-			andThen(settleArguments(name, rest, mayWait, given.length), (more) => run(given, more, f)),
+		andThen(settleArguments(name, args, mayWait, 0, f.run.awaits), (given) =>
+			andThen(settleArguments(name, rest, mayWait, given.length, f.run.awaits), (more) =>
+				f.run.answer(run(given, more, f)),
+			),
 		);
 	const values = libraryArgs(x, inv.site);
 	return (f) => {

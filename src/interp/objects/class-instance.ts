@@ -12,6 +12,7 @@ import {
 	toLng,
 	VbaRuntimeError,
 	type EventSink,
+	type LetPort,
 	type NamedArgs,
 	type Ref,
 	type Value,
@@ -166,7 +167,7 @@ export class ClassInstance implements VbaObject, Counted {
 	): MaybeValue {
 		const group =
 			name === '' ? this.module.defaultMember : this.module.members.get(name.toLowerCase());
-		if (!group) return this.inherited(name, access, args, named, value);
+		if (!group) return run.answer(this.inherited(name, access, args, named, value));
 		if (!(group instanceof PropertyGroup)) {
 			if (group.kind !== 'variable' || (!group.isPublic && !internal))
 				throw new VbaRuntimeError(438);
@@ -252,7 +253,7 @@ export class ClassInstance implements VbaObject, Counted {
 		const ref = this.vars[slot] as Ref;
 		if (access === 'let' || access === 'set') {
 			if (args.length > 0) return storeWithArgs(ref.get(), access, args, value ?? MISSING, run);
-			if (access === 'let') return letField(ref, value ?? MISSING);
+			if (access === 'let') return letField(ref, value ?? MISSING, run);
 			ref.set(value ?? MISSING);
 			return EMPTY;
 		}
@@ -302,10 +303,16 @@ export class ClassInstance implements VbaObject, Counted {
  * passes the value's default member read once on to its own object's default member (Office calls
  * the field's Let with that value).
  */
-function letField(ref: Ref, value: Value): MaybeValue {
+function letField(ref: Ref, value: Value, run: RunContext): MaybeValue {
 	const kind = letPlaceOfRef(ref);
-	if (kind !== 'object') return andThen(letInto(ref, kind, value), () => EMPTY);
-	return andThen(letValue(value), (v) => andThen(letDefault(ref.get(), v), () => EMPTY));
+	if (kind !== 'object') return andThen(run.answer(letInto(ref, kind, value)), () => EMPTY);
+	const port: LetPort<Value> = {
+		let: (o, name, args, v) => run.answer(o.let(name, args, v)),
+		get: (o, name, args) => run.answer(o.get(name, args)),
+	};
+	return andThen(run.answer(letValue(value)), (v) =>
+		andThen(letDefault(ref.get(), v, port), () => EMPTY),
+	);
 }
 
 /** Places positional and named arguments (and a Let/Set value) on a procedure's parameters. */
@@ -345,7 +352,7 @@ function applyArgs(v: Value, args: readonly (Ref | null)[], run: RunContext): Ma
 	if (v.vt !== 9) throw new VbaRuntimeError(450);
 	if (v.v === null) throw new VbaRuntimeError(91);
 	if (v.v instanceof ClassInstance) return v.v.dispatch('', 'get', args, undefined, undefined, run);
-	return v.v.get('', values);
+	return run.answer(v.v.get('', values));
 }
 
 const fail451 = (): never => {
@@ -369,8 +376,8 @@ function storeWithArgs(
 		escape(x);
 		return x;
 	});
-	if (access === 'set') return andThen(o.set('', values, value as VObj), () => EMPTY);
-	return andThen(hostLet(o, '', values, value), () => EMPTY);
+	if (access === 'set') return andThen(run.answer(o.set('', values, value as VObj)), () => EMPTY);
+	return andThen(hostLet(o, '', values, value, undefined, undefined, run.awaits), () => EMPTY);
 }
 
 /** The class instance a value holds (directly or through an interface view), else null. */

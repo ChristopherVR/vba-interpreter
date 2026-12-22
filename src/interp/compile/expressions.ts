@@ -79,8 +79,8 @@ function numberValue(e: NumberLiteral): Value {
 function operand(ev: Eval): Eval {
 	return (f) => {
 		const v = ev(f);
-		if (v instanceof Promise) return v.then((x) => (x.vt === 9 ? scalarOf(x) : x));
-		return v.vt === 9 ? scalarOf(v) : v;
+		if (v instanceof Promise) return v.then((x) => (x.vt === 9 ? scalarOf(x, f.run) : x));
+		return v.vt === 9 ? scalarOf(v, f.run) : v;
 	};
 }
 

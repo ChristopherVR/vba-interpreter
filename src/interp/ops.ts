@@ -33,6 +33,7 @@ import {
 	resolveDefaultMaybe,
 } from '../runtime/index';
 import type { MaybeValue } from './async';
+import type { RunContext } from './run-context';
 
 export type BinaryFn = (a: Value, b: Value, s: VbaSession) => Value;
 export type UnaryFn = (a: Value, s: VbaSession) => Value;
@@ -108,4 +109,5 @@ export function unaryOperator(op: UnaryOperator, strict: boolean): UnaryFn {
 }
 
 /** The simple data value (an object's default member), synchronous unless a host answers later. */
-export const scalarOf = (v: Value): MaybeValue => (v.vt === 9 ? resolveDefaultMaybe(v) : v);
+export const scalarOf = (v: Value, run: RunContext): MaybeValue =>
+	v.vt === 9 ? resolveDefaultMaybe(v, 0, run.awaits) : v;

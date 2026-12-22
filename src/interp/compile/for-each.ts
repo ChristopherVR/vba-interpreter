@@ -61,7 +61,7 @@ export function forEachNext(
 	c.b.emit((f) => {
 		const cursor = f.loops[id] as ForEachCursor | undefined;
 		if (!cursor) return exit.pc;
-		const r = cursor.next();
+		const r = f.run.answer(cursor.next());
 		const step = (more: boolean) => (more ? store(f, cursor) : exit.pc);
 		return r instanceof Promise ? r.then(step) : step(r);
 	});

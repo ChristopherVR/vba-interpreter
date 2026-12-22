@@ -213,7 +213,7 @@ function libraryStore(x: Compiler, entry: LibraryFunction, kind: 'let' | 'set', 
 			throw new VbaRuntimeError(5, 'Invalid assignment target');
 		};
 	return (f) =>
-		andThen(value(f), (v) => andThen(scalarOf(v), (simple) => store(f.session, simple)));
+		andThen(value(f), (v) => andThen(scalarOf(v, f.run), (simple) => store(f.session, simple)));
 }
 
 function memberStore(

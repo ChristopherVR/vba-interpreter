@@ -94,17 +94,17 @@ export function member(
 		case 'get':
 		case 'call': {
 			const given = { args: list, named: namedValues(named, counting) };
-			return andThen(settleMember(o, name, given, mayWait), (a) => {
+			return andThen(settleMember(o, name, given, mayWait, run.awaits), (a) => {
 				const r = access === 'get' ? o.get(name, a.args, a.named) : o.call(name, a.args, a.named);
 				if (counting) return r;
-				if (r instanceof Promise) return r.then(hosted);
+				if (r instanceof Promise) return (run.answer(r) as Promise<Value>).then(hosted);
 				return r.vt === 8192 || r.vt === 36 ? hosted(r) : r;
 			});
 		}
 		case 'set':
 			// A store that counts its references (a Dictionary) holds the object counted.
 			if (!counting) escape(value as Value);
-			return done(o.set(name, list, value as VObj, namedValues(named, counting)));
+			return done(run.answer(o.set(name, list, value as VObj, namedValues(named, counting))));
 	}
 }
 
@@ -153,9 +153,11 @@ function letPort(
 				value,
 				counting ? undefined : escape,
 				namedValues(nm(o, name), counting),
+				run.awaits,
 			);
 		},
 		get: (o, name, args) => member(o, name, 'get', args, nm(o, name), run),
+		awaits: run.awaits,
 	};
 }
 
@@ -225,7 +227,7 @@ export function indexValue(
 			}
 			return value.v.get(idx);
 		};
-		return andThen(arrayIndices(args, f.session), apply);
+		return andThen(arrayIndices(args, f.run), apply);
 	}
 	if (value.vt === 9) return member(objectOf(value), '', access, refs, undefined, f.run, newValue);
 	throw new VbaRuntimeError(13);
@@ -233,11 +235,12 @@ export function indexValue(
 
 /** Resolve every subscript once. Restarting a list after an asynchronous
  * default member read would ask the host for that same subscript forever. */
-export function arrayIndices(args: readonly Value[], session: VbaSession): MaybePromise<number[]> {
+export function arrayIndices(args: readonly Value[], run: RunContext): MaybePromise<number[]> {
+	const { session } = run;
 	const idx: number[] = [];
 	const resume = (from: number): MaybePromise<number[]> => {
 		for (let i = from; i < args.length; i++) {
-			const s = scalarOf(args[i] as Value);
+			const s = scalarOf(args[i] as Value, run);
 			if (s instanceof Promise)
 				return s.then((value) => {
 					idx.push(indexOf(value, session));

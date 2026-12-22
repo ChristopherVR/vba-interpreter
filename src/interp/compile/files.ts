@@ -40,7 +40,7 @@ function emitWith<T>(
 	const step: Step = (f) => {
 		const list = collect(parts, f);
 		const go = (vals: T[]) => {
-			const r = act(vals, f);
+			const r = f.run.answer(act(vals, f));
 			return r instanceof Promise ? r.then(done) : undefined;
 		};
 		return list instanceof Promise ? list.then(go) : go(list);

@@ -62,7 +62,7 @@ export function referenceOf(x: Compiler, e: Expression): RefEval {
 					}
 					if (parts.length === 0) return ref;
 					return andThen(collect(parts, f), (vals) =>
-						andThen(arrayIndices(vals, f.session), (idx) => {
+						andThen(arrayIndices(vals, f.run), (idx) => {
 							v.v.offset(idx);
 							return new ElementRef(v.v, idx);
 						}),

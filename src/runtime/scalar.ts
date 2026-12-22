@@ -2,7 +2,7 @@
 // conversion or an Is* function reads when it is handed an object. A default member may return
 // another object, whose default member is read in turn, up to a fixed depth (error 443 beyond).
 import { VbaAbort, VbaRuntimeError } from './errors';
-import type { MaybePromise, VbaObject } from './host';
+import type { Awaits, MaybePromise, VbaObject } from './host';
 import type { Value } from './value';
 
 /** How many default members deep a value is read before error 443. */
@@ -55,8 +55,9 @@ export async function resolveDefault(v: Value): Promise<Value> {
 /**
  * The simple data value, synchronous while every default member answers synchronously: a Promise
  * appears only when a host's `get('')` returns one (compiled code and the interpreter's fast path).
+ * `awaits` sees each of those before it is waited for.
  */
-export function resolveDefaultMaybe(v: Value, depth = 0): MaybePromise<Value> {
+export function resolveDefaultMaybe(v: Value, depth = 0, awaits?: Awaits): MaybePromise<Value> {
 	let current = v;
 	for (; current.vt === 9; depth++) {
 		if (current.v === null) throw new VbaRuntimeError(91);
@@ -64,7 +65,7 @@ export function resolveDefaultMaybe(v: Value, depth = 0): MaybePromise<Value> {
 		const r = current.v.get('', []);
 		if (r instanceof Promise) {
 			const next = depth + 1;
-			return r.then((x) => resolveDefaultMaybe(x, next));
+			return (awaits?.(r) ?? r).then((x) => resolveDefaultMaybe(x, next, awaits));
 		}
 		current = r;
 	}
