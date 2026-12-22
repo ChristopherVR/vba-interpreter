@@ -132,6 +132,23 @@ export type VbaDeclare = (args: readonly Ref[], session: VbaSession) => MaybePro
 export type VbaObjectFactory = (session: VbaSession) => VbaObject;
 
 /**
+ * The console `FileSystemObject.GetStandardStream` opens, as text: each member is one stream, and
+ * one left out raises 445. The runtime makes the `TextStream` objects over them. Text a program
+ * writes arrives as each `Write` runs, with CR LF line ends.
+ */
+export interface VbaStandardStreams {
+	/**
+	 * The next piece of standard input (a line with its end, or any other amount), or `""` at the
+	 * end. Called only when a member needs more than it has; may wait for a user.
+	 */
+	readonly stdin?: () => MaybePromise<string>;
+	/** Takes text written to standard output. */
+	readonly stdout?: (text: string) => MaybePromise<void>;
+	/** Takes text written to standard error. */
+	readonly stderr?: (text: string) => MaybePromise<void>;
+}
+
+/**
  * The capabilities a program runs with. Every field is optional and opt-in: an empty platform is
  * the sandbox (no files, no environment variables, the machine clock, only the built-in objects).
  */
@@ -149,6 +166,8 @@ export interface VbaPlatform {
 	readonly environList?: () => readonly string[];
 	/** What GetSetting and SaveSetting read and write; absent: error 445. */
 	readonly settings?: VbaSettings;
+	/** What `FileSystemObject.GetStandardStream` opens; absent: error 445. */
+	readonly standardStreams?: VbaStandardStreams;
 	/** The current instant for Now, Date, Time, Timer and Randomize; absent: the machine clock. */
 	readonly clock?: () => Date;
 	/**

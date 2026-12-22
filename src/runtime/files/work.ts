@@ -34,6 +34,13 @@ export interface WorkScope {
 	ended: boolean;
 }
 
+/** Throws when the run of `scope` has ended, is out of time or is cancelled. */
+export function checkScope(scope: WorkScope, poll: (() => void) | undefined): void {
+	if (scope.ended)
+		throw new VbaAbort('cancel', 'The run that started this file operation has ended');
+	poll?.();
+}
+
 export class FileWork {
 	constructor(
 		readonly fs: VbaFileSystem,
@@ -54,9 +61,7 @@ export class FileWork {
 
 	/** Stops when the run has ended, is out of time or is cancelled. */
 	check(): void {
-		if (this.scope.ended)
-			throw new VbaAbort('cancel', 'The run that started this file operation has ended');
-		this.poll?.();
+		checkScope(this.scope, this.poll);
 	}
 
 	stat(path: VbaFilePath): MaybePromise<VbaFileStat | null> {

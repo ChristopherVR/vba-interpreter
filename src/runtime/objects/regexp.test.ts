@@ -8,7 +8,7 @@ import { EMPTY, NULL, vBool, vInt, vStr, type Value } from '../value';
 import { createRegExp } from './regexp';
 import { foldText, foldUnit } from './regexp-fold';
 import { parsePattern } from './regexp-syntax';
-import { findMatches } from './regexp-match';
+import { findMatches, testPattern } from './regexp-match';
 import { compilePattern } from './regexp-program';
 
 /** A string of UTF-16 code units. */
@@ -178,8 +178,25 @@ describe('VBScript.RegExp', () => {
 		expect(groups('(a+)+', 'aa')).toEqual(['aa', 'aa']);
 	});
 
+	// "The value of x must be in the range of A-Z or a-z. If not, c is assumed to be a literal 'c'
+	// character." (Regular Expression Syntax, Microsoft's scripting reference.)
+	it('reads \\c without a letter after it as a literal c', () => {
+		const matches = (pattern: string, subject: string): boolean =>
+			testPattern(
+				compilePattern(`^(?:${pattern})$`, { ignoreCase: false, multiLine: false }),
+				subject,
+				makeEnv(),
+			);
+		expect(matches('\\c1', 'c1')).toBe(true);
+		expect(matches('\\c1', '\\c1')).toBe(false);
+		expect(matches('a\\c', 'ac')).toBe(true);
+		expect(matches('[\\c_]+', 'c_')).toBe(true);
+		expect(matches('[\\c_]', '\\')).toBe(false);
+		expect(matches('\\cM\\cj', '\r\n')).toBe(true);
+	});
+
 	it('refuses the constructs whose matching is not known', () => {
-		for (const p of ['(a\\1)+', '\\c1', '\\c', '[\\c_]']) {
+		for (const p of ['(a\\1)+', '(?:(a|b\\1))*']) {
 			const e = error(() => compilePattern(p, { ignoreCase: false, multiLine: false }));
 			expect([p, e?.number]).toEqual([p, 445]);
 			expect(e?.description).toMatch(/not supported in this environment$/);

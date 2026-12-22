@@ -9,6 +9,7 @@ import type {
 	VbaObjectFactory,
 	VbaPlatform,
 	VbaSettings,
+	VbaStandardStreams,
 } from '../runtime/index';
 import { NodeFileSystem } from './file-system';
 
@@ -32,6 +33,8 @@ export interface NodePlatformOptions {
 	readonly maxEntries?: number;
 	/** What GetSetting and SaveSetting keep, e.g. `memorySettings()` (default: error 445). */
 	readonly settings?: VbaSettings;
+	/** The console `GetStandardStream` opens, as functions of your own (default: error 445). */
+	readonly standardStreams?: VbaStandardStreams;
 	/** The clock for Now, Date, Time and Timer (default the machine clock). */
 	readonly clock?: () => Date;
 	/** Extra `CreateObject` classes by ProgID. */
@@ -85,6 +88,7 @@ export function nodePlatform(options: NodePlatformOptions = {}): VbaPlatform {
 			? { environ: environFrom(options.env), environList: environListFrom(options.env) }
 			: {}),
 		...(options.settings ? { settings: options.settings } : {}),
+		...(options.standardStreams ? { standardStreams: options.standardStreams } : {}),
 		...(options.clock ? { clock: options.clock } : {}),
 		...(options.objects ? { objects: options.objects } : {}),
 		...(options.declares ? { declares: options.declares } : {}),

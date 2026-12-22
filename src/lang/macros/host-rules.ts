@@ -1,12 +1,16 @@
 // How each host's Macros dialog lists the procedures of a module, as observed in Excel, Word and
-// PowerPoint (`__fixtures__/office-macros.json`). Visio has not been observed: it uses the
-// generic rules.
+// PowerPoint (`__fixtures__/office-macros.json`). Visio has not been observed. It uses the generic
+// rules, which agree with what Microsoft documents: "Visio displays public procedures of modules
+// and the ThisDocument class module that take no arguments on the Macros submenu", and private ones
+// appear in no menu or dialog ("Creating a VBA Project",
+// https://learn.microsoft.com/en-us/previous-versions/office/developer/office-xp/aa201751(v=office.10)).
+// Optional parameters, `Friend`, `Option Private Module` and qualified names are not documented.
 import type { ModuleKind } from '../ast/module';
 import type { Parameter } from '../ast/declarations';
 
 /**
  * The Office application whose Macros dialog rules apply. `generic` lists document-module Subs
- * by their bare name, as Word and Visio do.
+ * by their bare name, as Word does; Visio uses these rules too.
  */
 export type MacroHost = 'excel' | 'word' | 'powerpoint' | 'visio' | 'generic';
 

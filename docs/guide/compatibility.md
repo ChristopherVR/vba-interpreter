@@ -67,18 +67,23 @@ Also not covered:
 - The [interactive debugger](./running#interactive-debugging) is interpreter-only.
 - `DoEvents` yields to the host's event loop and returns 0.
 - The Excel capture suite uses en-US and an ISO short date. Additional
-  [regional profiles](./session#regional-settings) are tested against Windows data,
-  except Chinese and Korean;
-  captures from Office under these settings are still needed. `CStr(True)` stays "True" in every
+  [regional profiles](./session#regional-settings) are tested against Windows data; the Chinese
+  and Korean ones only against published copies of it.
+  Captures from Office under these settings are still needed. `CStr(True)` stays "True" in every
   profile, and text comparison follows a locale ID only for the dotless i of Turkish and
   Azerbaijani; every other one shares the same rules.
-- A regular expression whose group refers back to itself inside a repetition, or with a malformed
-  `\c` escape, raises 445: how VBScript matches it is not known.
-- `LSet` between user-defined types that hold references (a variable-length String, a Variant, an
-  object, a dynamic array) raises 445, as it would copy pointers.
-- `FileSystemObject.GetStandardStream` raises 445: there is no console.
-- Visio's Macros dialog rules have not been observed; `listProcedures` uses the generic rules for
-  it.
+- A regular expression whose group refers back to itself inside a repetition (`(a\1)+`) raises 445:
+  Microsoft documents how JScript departs from ECMA-262, but not how VBScript matches this.
+- `LSet` between two different user-defined types that hold references (a variable-length String, a
+  Variant, an object, a dynamic array) raises 445, as it would copy pointers. Between variables of
+  the same type it copies the values as an assignment does; Office copies the pointers, so there
+  the two records share what they hold, which it can crash on later.
+- `FileSystemObject.GetStandardStream` raises 445 unless the
+  [platform](./platforms#standard-streams) has a console.
+- Visio's Macros dialog has not been observed. `listProcedures` uses the generic rules for it,
+  which agree with what [Microsoft documents](https://learn.microsoft.com/en-us/previous-versions/office/developer/office-xp/aa201751%28v=office.10%29):
+  public procedures of modules and `ThisDocument` that take no arguments. How Visio treats `Optional`
+  parameters, `Friend` and `Option Private Module` is not documented.
 
 ### Priority for parity work
 

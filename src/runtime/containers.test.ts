@@ -5,9 +5,9 @@ import { collectionObject } from './collection';
 import { copyValue } from './copy';
 import { VbaRuntimeError } from './errors';
 import { cell, elemRef, fieldRef, tempRef } from './ref';
-import { defineUdt } from './udt';
+import { defineUdt, type Udt } from './udt';
 import { lsetRecord } from './udt-lset';
-import { VT, vArr, vDbl, vInt, vLng, vStr, vUdt, type Value } from './value';
+import { VT, vArr, vDbl, vInt, vLng, vObj, vStr, vUdt, type Value } from './value';
 
 const code = (f: () => unknown): number | undefined => {
 	try {
@@ -297,6 +297,44 @@ describe('LSet between records', () => {
 		expect([t.get('A'), t.get('B')]).toEqual([vStr('xy'), vStr('z   ')]);
 		const n = defineUdt('N', [{ name: 'X', vt: VT.String }]).create();
 		expect(code(() => lsetRecord(n, vUdt(s)))).toBe(445);
+	});
+
+	// [MS-VBAL] 5.4.3.6 copies the data of the source into the target; between variables of one
+	// type every field lands on itself, references included.
+	it('copies a record of the same type whatever its fields hold', () => {
+		const Inner = defineUdt('Inner', [{ name: 'V', vt: VT.Variant }]);
+		const names = () => new VbaArray(VT.String, [{ lo: 1, hi: 2 }], { fixed: true });
+		const Rec = defineUdt('Rec', [
+			{ name: 'S', vt: VT.String },
+			{ name: 'N', vt: VT.Long },
+			{ name: 'O', vt: VT.Object },
+			{ name: 'I', vt: VT.UserDefinedType, type: Inner },
+			{ name: 'A', vt: VT.Array, array: names },
+			{ name: 'D', vt: VT.Array, array: () => new VbaArray(VT.Long, [{ lo: 0, hi: 1 }]) },
+		]);
+		const object = vObj(collectionObject());
+		const s = Rec.create();
+		s.set('S', vStr('text'));
+		s.set('N', vLng(7));
+		s.set('O', object);
+		(s.get('I') as { v: Udt }).v.set('V', vStr('inner'));
+		(s.get('A') as { v: VbaArray }).v.set([2], vStr('two'));
+		(s.get('D') as { v: VbaArray }).v.set([1], vLng(9));
+		const t = Rec.create();
+		const kept = (t.get('A') as { v: VbaArray }).v;
+		lsetRecord(t, vUdt(s));
+		expect([t.get('S'), t.get('N'), t.get('O')]).toEqual([vStr('text'), vLng(7), object]);
+		expect((t.get('I') as { v: Udt }).v.get('V')).toEqual(vStr('inner'));
+		expect((t.get('A') as { v: VbaArray }).v).toBe(kept);
+		expect(kept.get([2])).toEqual(vStr('two'));
+		// The records stay independent.
+		(s.get('D') as { v: VbaArray }).v.set([1], vLng(1));
+		(s.get('A') as { v: VbaArray }).v.set([2], vStr('x'));
+		expect((t.get('D') as { v: VbaArray }).v.get([1])).toEqual(vLng(9));
+		expect(kept.get([2])).toEqual(vStr('two'));
+		lsetRecord(t, vUdt(t));
+		expect(t.get('S')).toEqual(vStr('text'));
+		expect(code(() => lsetRecord(t, s.get('I')))).toBe(445);
 	});
 
 	it('copies the bytes of plain fields where Office aligns them', () => {

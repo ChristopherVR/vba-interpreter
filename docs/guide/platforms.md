@@ -18,6 +18,7 @@ as `options.session.platform`; nothing is ambient. Without one the program runs 
 | Clock (`Now`, `Date`, `Timer`)                                                                              | the machine clock   | the machine clock, or yours                       | the machine clock, or yours                     |
 | `CreateObject`                                                                                              | built-ins only      | built-ins and your classes                        | built-ins and your classes                      |
 | `GetSetting`, `SaveSetting`                                                                                 | 445                 | the `settings` you pass                           | the `settings` you pass                         |
+| `GetStandardStream`                                                                                         | 445                 | the `standardStreams` you pass                    | the `standardStreams` you pass                  |
 | `Declare`d procedures                                                                                       | 445                 | the functions you pass                            | the functions you pass                          |
 | `Shell`, `SendKeys`, `AppActivate`                                                                          | 445                 | refused                                           | refused                                         |
 | Network, DLLs, other COM servers                                                                            | refused             | refused                                           | refused                                         |
@@ -30,8 +31,8 @@ The smallest case: a folder in memory that the macro reads and writes.
 :::
 
 The interface is `VbaPlatform` (from `vba-interpreter/runtime`): `files`, `environ`,
-`environList` (for `Environ(1)`), `clock`, `settings`, `objects`, `getObject`, `declares`, `shell`,
-`sendKeys` and `appActivate`, each optional. The two helpers below build one; you can also write
+`environList` (for `Environ(1)`), `clock`, `settings`, `standardStreams`,
+`objects`, `getObject`, `declares`, `shell`, `sendKeys` and `appActivate`, each optional. The two helpers below build one; you can also write
 your own.
 
 ## In a browser
@@ -127,6 +128,16 @@ them:
 | `Scripting.FileSystemObject` | path functions everywhere; files, folders, `TextStream` and drives over the platform's files (445 without them); sizes and special folders when the file system gives `driveInfo` and `specialFolders` |
 
 Anything else raises 429, as Excel does for a class that is not registered.
+
+### Standard streams
+
+[GetStandardStream](https://learn.microsoft.com/en-us/previous-versions/y6hbz9es%28v=vs.85%29) returns
+a `TextStream` over the platform's `standardStreams`: `stdin()` gives the next piece of text (`""`
+at the end), `stdout(text)` and `stderr(text)` take what is written, and each may return a Promise.
+One left out raises 445. No stream is connected to the process by itself; in Node, `stdout` can be
+`(text) => void process.stdout.write(text)`. Input is read only as far as a member needs, and
+every `TextStream` over it goes on from the same place. Without the `Unicode` argument, output
+keeps only the characters of the session's ANSI code page.
 
 ## Your own objects
 

@@ -13,7 +13,7 @@ import {
 } from '../platform';
 import { BufferBudget, OpenFile, type FileMode } from './open-file';
 import { resolvePath, samePath } from './paths';
-import { andThen, FileWork, type WorkScope } from './work';
+import { andThen, checkScope, FileWork, type WorkScope } from './work';
 
 export { andThen } from './work';
 export { decodeAnsi, encodeAnsi, MODE_NUMBER, OpenFile, type FileMode } from './open-file';
@@ -62,6 +62,12 @@ export class FileTable {
 	 */
 	work(what: string): FileWork {
 		return new FileWork(this.fs(what), this.scope, this.poll);
+	}
+
+	/** The check {@link work} makes before each platform call, for calls that touch no file. */
+	guard(): () => void {
+		const { scope, poll } = this;
+		return () => checkScope(scope, poll);
 	}
 
 	/** {@link work} for a change: `denied` (75, or 70 for the Scripting objects) when read-only. */

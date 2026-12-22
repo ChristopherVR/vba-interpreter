@@ -1,7 +1,8 @@
 // Scripting.TextStream over the platform's file system: a file opened by OpenTextFile,
 // CreateTextFile or File.OpenAsTextStream, for reading or for writing, in ANSI or UTF-16. It is an
 // open file of the session's table (no number), so it is written back with the others and Kill or
-// Name see it open. Behaviour captured from Excel (the file_fso_text case).
+// Name see it open. Behaviour captured from Excel (the file_fso_text case). A
+// console's stream (standard-streams.ts) has no file: it reads and writes through `console`.
 import { VbaRuntimeError } from '../errors';
 import { denying } from '../files/changes';
 import { decodeAnsi, encodeAnsi, type OpenFile } from '../files/open-file';
@@ -17,9 +18,18 @@ import { andThen } from '../files/work';
 /** `IOMode`: ForReading 1, ForWriting 2, ForAppending 8. */
 export type IoMode = 1 | 2 | 8;
 
-interface StreamState {
+/** The platform side of a standard stream; one of the two is there. */
+export interface ConsoleEnd {
+	/** Adds text to `state` until it has `n` characters to read (or a line end), or input ends. */
+	readonly fill?: (state: StreamState, n: number | 'line') => MaybePromise<void>;
+	readonly write?: (text: string) => MaybePromise<void>;
+}
+
+export interface StreamState {
 	readonly session: VbaSession;
 	file: OpenFile | null;
+	/** The console, for a standard stream; null once closed, and for a file. */
+	console: ConsoleEnd | null;
 	readonly unicode: boolean;
 	readonly reading: boolean;
 	/** The decoded text of a stream opened for reading, and the next character. */
@@ -39,15 +49,20 @@ function advance(st: StreamState, text: string): void {
 	}
 }
 
-function open(st: StreamState): OpenFile {
-	if (!st.file) throw new VbaRuntimeError(91);
-	return st.file;
+function open(st: StreamState): void {
+	if (!st.file && !st.console) throw new VbaRuntimeError(91);
 }
 
-function reader(st: StreamState): OpenFile {
-	const f = open(st);
+function reader(st: StreamState): void {
+	open(st);
 	if (!st.reading) throw new VbaRuntimeError(54);
-	return f;
+}
+
+/** Runs `read` once `n` characters, or a line, are there; a file has all of its text already. */
+function ready(st: StreamState, n: number | 'line', read: () => Value): MaybePromise<Value> {
+	reader(st);
+	const fill = st.console?.fill;
+	return fill ? andThen(fill(st, n), read) : read();
 }
 
 /** Takes `n` characters; error 62 at the end of the stream. */
@@ -74,12 +89,14 @@ function takeLine(st: StreamState): string {
 	return line.endsWith('\r') ? line.slice(0, -1) : line;
 }
 
-function write(st: StreamState, text: string): void {
-	const f = open(st);
+function write(st: StreamState, text: string): MaybePromise<Value> {
+	open(st);
 	if (st.reading) throw new VbaRuntimeError(54);
 	checkStringLength(text.length, st.session.limits);
-	f.writeBytes(st.unicode ? utf16(text) : encodeAnsi(text, f.ansiCodePage, st.session));
+	const f = st.file;
+	f?.writeBytes(st.unicode ? utf16(text) : encodeAnsi(text, f.ansiCodePage, st.session));
 	advance(st, text);
+	return f ? EMPTY : andThen(st.console?.write?.(text), () => EMPTY);
 }
 
 function utf16(text: string): Uint8Array {
@@ -108,40 +125,54 @@ const count = (st: StreamState, v: Value | undefined): number => {
 	return n;
 };
 
-const makeStream = hostClass<StreamState>({
+export const makeStream = hostClass<StreamState>({
 	name: 'TextStream',
 	members: {
 		Line: { get: (st) => (open(st), vLng(st.line)) },
 		Column: { get: (st) => (open(st), vLng(st.column)) },
-		AtEndOfStream: { get: (st) => (reader(st), vBool(st.at >= st.text.length)) },
+		AtEndOfStream: { get: (st) => ready(st, 1, () => vBool(st.at >= st.text.length)) },
 		AtEndOfLine: {
-			get: (st) => {
-				reader(st);
-				const c = st.text[st.at];
-				return vBool(c === undefined || c === '\r' || c === '\n');
+			get: (st) =>
+				ready(st, 1, () => {
+					const c = st.text[st.at];
+					return vBool(c === undefined || c === '\r' || c === '\n');
+				}),
+		},
+		Read: {
+			params: ['Characters'],
+			required: 1,
+			get: (st, [c]) => {
+				const n = count(st, c);
+				return ready(st, n, () => vStr(take(st, n)));
 			},
 		},
-		Read: { params: ['Characters'], required: 1, get: (st, [n]) => vStr(take(st, count(st, n))) },
-		ReadLine: { params: [], get: (st) => vStr(takeLine(st)) },
-		ReadAll: { params: [], get: (st) => vStr(take(st, st.text.length)) },
+		ReadLine: { params: [], get: (st) => ready(st, 'line', () => vStr(takeLine(st))) },
+		ReadAll: {
+			params: [],
+			get: (st) => ready(st, Infinity, () => vStr(take(st, st.text.length))),
+		},
 		Skip: {
 			params: ['Characters'],
 			required: 1,
-			call: (st, [n]) => (take(st, count(st, n)), EMPTY),
+			call: (st, [c]) => {
+				const n = count(st, c);
+				return ready(st, n, () => (take(st, n), EMPTY));
+			},
 		},
-		SkipLine: { params: [], call: (st) => (takeLine(st), EMPTY) },
-		Write: { params: ['Text'], required: 1, call: (st, [t]) => (write(st, str(st, t)), EMPTY) },
-		WriteLine: { params: ['Text'], call: (st, [t]) => (write(st, `${str(st, t)}\r\n`), EMPTY) },
+		SkipLine: { params: [], call: (st) => ready(st, 'line', () => (takeLine(st), EMPTY)) },
+		Write: { params: ['Text'], required: 1, call: (st, [t]) => write(st, str(st, t)) },
+		WriteLine: { params: ['Text'], call: (st, [t]) => write(st, `${str(st, t)}\r\n`) },
 		WriteBlankLines: {
 			params: ['Lines'],
 			required: 1,
-			call: (st, [n]) => (write(st, '\r\n'.repeat(count(st, n))), EMPTY),
+			call: (st, [n]) => write(st, '\r\n'.repeat(count(st, n))),
 		},
 		Close: {
 			params: [],
 			call: (st): MaybePromise<Value> => {
 				const f = st.file;
 				st.file = null;
+				st.console = null;
 				return f ? andThen(st.session.files.closeStream(f), () => EMPTY) : EMPTY;
 			},
 		},
@@ -172,6 +203,7 @@ export function openTextStream(
 				const st: StreamState = {
 					session: s,
 					file,
+					console: null,
 					unicode,
 					reading: mode === 1,
 					text:

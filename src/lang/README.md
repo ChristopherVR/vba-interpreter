@@ -260,7 +260,8 @@ module that does not use `Option Private Module`, or in a document module (`This
 modules and form modules have no macros. `macroName` is the name the Macros dialog shows: Excel
 qualifies document-module macros (`ThisWorkbook.Foo`, `Sheet1.Foo`), Word does not. Pass `host`
 to apply a product's rules; `__fixtures__/office-macros.json` holds the dialogs of Excel, Word and
-PowerPoint the tests check against (Visio has not been observed and uses the generic rules).
+PowerPoint the tests check against (Visio has not been observed: it
+uses the generic rules, which agree with the little Microsoft documents).
 
 `autoExec` marks procedures that run without the user starting them, so the trust bar can warn
 about them:
