@@ -198,3 +198,18 @@ Debug.Print InStr(1, "a", "A", 3)`),
 		expect(out).toEqual(['True']);
 	});
 });
+
+describe('Not of an array variable', () => {
+	it('tells whether a dynamic array has storage', async () => {
+		expect(
+			await lines(`Dim a() As Long, b(2) As String
+Debug.Print ((Not a) = -1) & ((Not Not a) = 0) & ((Not Not b) <> 0)
+ReDim a(1): Debug.Print ((Not a) = -1) & CBool(Not Not a)
+Erase a: Debug.Print (Not a) = -1`),
+		).toEqual(['TrueTrueTrue', 'FalseTrue', 'True']);
+	});
+
+	it('is a type mismatch for an array in a Variant', async () => {
+		expect(await lines('Dim v: v = Array(1): Debug.Print Not v')).toEqual(['error runtime 13']);
+	});
+});

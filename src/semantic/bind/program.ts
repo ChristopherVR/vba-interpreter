@@ -16,6 +16,7 @@ import { ProcedureScope, ProjectScope, ScopeChain, type HostNames } from '../sco
 import { IdSource, type ConstSymbol } from '../symbols';
 import { usesScripting } from '../library/index';
 import { TypeIndex, TypeResolver } from '../types-resolve';
+import { checkInterfaces, checkPublicMembers } from './checks';
 import { BindContext } from './context';
 import { ExpressionBinder } from './expressions';
 import { collectLocals } from './locals';
@@ -103,6 +104,8 @@ export function bindProgram(
 		}
 		orderConsts(m, table);
 		connectHandlers(m, sink);
+		checkInterfaces(m, sink);
+		checkPublicMembers(m, sink);
 	}
 	for (const d of sink.items) {
 		if (d.severity !== 'error') continue;

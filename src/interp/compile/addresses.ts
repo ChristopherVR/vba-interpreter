@@ -4,6 +4,7 @@ import type { Expression } from '../../lang/index';
 import {
 	VbaRuntimeError,
 	letAs,
+	not,
 	scalar,
 	vLLng,
 	VT,
@@ -36,6 +37,19 @@ function objectAddress(v: Value, f: Frame): Value {
 	const { instance, iface } = v.v;
 	const slot = instance.module.implements.indexOf(iface) + 1;
 	return vLLng(BigInt(addresses.of(instance, 24)) + BigInt(slot * 8));
+}
+
+/**
+ * `Not arr` of an array variable: VBA complements the address of the array's descriptor, so
+ * `(Not arr) = -1` and `(Not Not arr) = 0` test for a dynamic array without storage.
+ */
+export function notArray(x: Compiler, operand: Expression): Eval {
+	const value = x.value(operand);
+	return (f) =>
+		andThen(value(f), (v) => {
+			if (v.vt !== VT.Array) throw new VbaRuntimeError(13);
+			return not(f.session.addresses.array(v.v), true, f.session);
+		});
 }
 
 /** The address function a library entry is, or undefined for every other entry. */

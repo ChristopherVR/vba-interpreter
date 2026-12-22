@@ -42,6 +42,7 @@ import { invocationValue } from './calls';
 import type { CompileContext } from './context';
 import { memberValue, nameValue } from './names';
 import { referenceOf, type RefCompiler } from './refs';
+import { notArray } from './addresses';
 import { doubleValue, currencyValue, asCurrency } from './double-expression';
 import { DynamicNames } from './dynamic';
 import { fail, type Access, type Eval, type RefEval } from './types';
@@ -103,6 +104,8 @@ const HANDLERS: Table = {
 	},
 	Paren: (x, e) => x.value(e.expression),
 	Unary: (x, e) => {
+		if (e.operator === 'Not' && x.ctx.typeOf(e.operand).kind === 'array')
+			return notArray(x, e.operand);
 		const strict = !isVariant(x.ctx.typeOf(e.operand));
 		const op = unaryOperator(e.operator, strict);
 		const a = operand(x.value(e.operand));

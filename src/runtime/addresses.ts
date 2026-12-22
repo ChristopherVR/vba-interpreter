@@ -60,6 +60,11 @@ export class AddressSpace {
 		return this.of(record, record.values.length * 24) + index * 24;
 	}
 
+	/** The address of an array's descriptor: 0 while a dynamic array has no storage. */
+	array(array: VbaArray): Value {
+		return vLLng(array.rank === 0 ? 0n : BigInt(this.of(array)));
+	}
+
 	/** `StrPtr(s)`: 0 for a null string (`vbNullString`, an unassigned variable), as in VBA. */
 	string(value: Value): Value {
 		return vLLng(value === NULL_STR ? 0n : BigInt(this.of(value)));
