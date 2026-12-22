@@ -1,6 +1,8 @@
 // Variable storage ([MS-VBAL] 5.2.3.1, 5.5): one `Ref` class per kind of declared type, so a store
 // applies VBA's rules for that type. Locals, module variables, class fields, array parameters and
-// temporaries all use these.
+// temporaries all use these. A variable's cell owns what it holds (runtime/lifetime.ts): it
+// retains the object, array or record stored in it and releases the one it replaces, and
+// `releaseCell` gives back the last one when the variable goes. A temporary owns nothing.
 import {
 	EMPTY,
 	NOTHING,
@@ -26,7 +28,7 @@ import {
 	type VbaEnv,
 	type VObj,
 } from '../runtime/index';
-import { defaultInterface, escape, release, retain } from './objects/lifetime';
+import { defaultInterface, isHeld, release, retain } from './objects/lifetime';
 import type { MaybePromise } from './async';
 import type { RunContext } from './run-context';
 
@@ -40,12 +42,19 @@ export class VariantCell implements Ref {
 		const old = this.value;
 		// The array a For Each walks stays in its variable until the loop ends.
 		if (old.vt === 8192 && old.v.held > 0) throw new VbaRuntimeError(10);
-		if (v.vt === 9 || old.vt === 9) {
-			retain(v);
-			release(old);
-			v = defaultInterface(v);
-		} else if (v.vt === 8192 || v.vt === 36) v = copyValue(v);
+		if (isHeld(v)) v = v.vt === 9 ? defaultInterface(v) : copyValue(v);
+		else if (!isHeld(old)) {
+			this.value = v;
+			return;
+		}
+		this.adopt(v);
+	}
+	/** Takes a value made for this variable (a ReDim's new array) without copying it. */
+	adopt(v: Value): void {
+		const old = this.value;
+		retain(v);
 		this.value = v;
+		release(old);
 	}
 }
 
@@ -98,9 +107,10 @@ export class ObjectCell implements Ref {
 	set(v: Value): void {
 		if (v.vt !== 9) throw new VbaRuntimeError(v.vt === 0 ? 91 : 13);
 		const next = this.cast(v);
+		const old = this.value;
 		retain(next);
-		release(this.value);
 		this.value = next as VObj;
+		release(old);
 	}
 }
 
@@ -134,7 +144,10 @@ export class AutoNewCell extends ObjectCell {
 	}
 }
 
-/** An array variable: whole-array assignment copies ([MS-VBAL] 5.5.1.2.6). */
+/**
+ * An array variable: whole-array assignment copies ([MS-VBAL] 5.5.1.2.6). It is given an array
+ * made for it (`ArrayOptions.counting` when the elements can hold objects).
+ */
 export class ArrayCell implements Ref {
 	value: Value;
 	constructor(
@@ -150,8 +163,9 @@ export class ArrayCell implements Ref {
 		const current = (this.value as { v: VbaArray }).v;
 		if (current.fixed) throw new VbaRuntimeError(13, "Can't assign to array");
 		const next = vArr(assignArray(current.elemVt, v, this.env, current.fixedStringLength));
-		current.releaseAll();
+		retain(next);
 		this.value = next;
+		release(vArr(current));
 	}
 }
 
@@ -160,6 +174,7 @@ export class UdtCell implements Ref {
 	value: Value;
 	constructor(private readonly type: UdtType) {
 		this.value = vUdt(type.create());
+		retain(this.value);
 	}
 	get(): Value {
 		return this.value;
@@ -180,7 +195,6 @@ export class ElementRef implements Ref {
 		return this.array.get(this.at);
 	}
 	set(v: Value): void {
-		if (!this.array.counting) escape(v);
 		this.array.set(this.at, v);
 	}
 }
@@ -201,7 +215,6 @@ export class FieldRef implements Ref {
 		return this.udt.values[this.index] as Value;
 	}
 	set(v: Value): void {
-		escape(v);
 		this.udt.set((this.udt.type.fields[this.index] as { name: string }).name, v);
 	}
 }
@@ -221,10 +234,39 @@ export class AutoNewArray extends VbaArray {
 		const v = super.get(indices);
 		if (v.vt !== 9 || v.v !== null) return v;
 		const o = this.create();
-		if (!this.counting) escape(o);
 		super.set(indices, o);
 		return o;
 	}
+}
+
+/**
+ * Whether a variable passed ByRef can stand for a parameter that stores `vt` (a scalar's
+ * `VarType`, or 9 for an object; undefined for a type that takes any variable). A host's own
+ * reference is used as it is.
+ */
+export function holdsType(ref: Ref, vt: number | undefined): boolean {
+	if (vt === undefined) return true;
+	if (ref instanceof ScalarCell) return ref.vt === vt;
+	if (ref instanceof ElementRef) return ref.array.elemVt === vt;
+	if (ref instanceof FieldRef) return ref.udt.type.fields[ref.index]?.vt === vt;
+	if (ref instanceof FixedStringCell) return vt === VT.String;
+	if (ref instanceof ObjectCell) return vt === VT.Object;
+	return !(ref instanceof VariantCell);
+}
+
+/** Gives back what a variable holds when it goes. This is no VBA read: an As New stays Nothing. */
+export function releaseCell(cell: Ref): void {
+	if (cell instanceof ScalarCell) return;
+	const v = cell instanceof AutoNewCell ? cell.peek() : cell.get();
+	if (isHeld(v)) release(v);
+}
+
+/** Empties a variable whose cell may still be reached: its object, with its events, goes. */
+export function clearCell(cell: Ref): void {
+	if (cell instanceof ObjectCell) {
+		if (cell.value.v !== null) cell.set(NOTHING);
+	} else if (cell instanceof VariantCell) cell.adopt(EMPTY);
+	else releaseCell(cell);
 }
 
 /**

@@ -22,7 +22,7 @@ import { PropertyGroup, type BoundModule, type BoundProcedure } from '../../sema
 import { andThen, type MaybePromise, type MaybeValue } from '../async';
 import type { RunContext } from '../run-context';
 import type { Services } from '../services';
-import { ArrayCell, AutoNewCell, letPlaceOfRef, TempCell } from '../storage';
+import { clearCell, letPlaceOfRef, TempCell } from '../storage';
 import { counted, escape, type Counted } from './lifetime';
 
 /** Internal VBA calls may lend named storage. The public object protocol carries only values. */
@@ -265,7 +265,8 @@ export class ClassInstance implements VbaObject, Counted {
 	}
 
 	release(): void {
-		if (--this.refs > 0 || this.escaped || this.terminated) return;
+		if (this.refs > 0) this.refs--;
+		if (this.refs > 0 || this.escaped || this.terminated) return;
 		this.services.lastReleased(this);
 	}
 
@@ -276,7 +277,7 @@ export class ClassInstance implements VbaObject, Counted {
 	/**
 	 * Runs Class_Terminate once no counted reference is left (checked at the end of a statement,
 	 * so a function's result on its way to a variable is not terminated), then releases the
-	 * objects the instance's own fields hold.
+	 * objects the instance's own fields and the Static variables of its procedures hold.
 	 */
 	terminate(run: RunContext): MaybeValue | undefined {
 		if (this.terminated || this.escaped || this.refs > 0) return undefined;
@@ -285,11 +286,8 @@ export class ClassInstance implements VbaObject, Counted {
 			this.module.kind === 'form' ? 'userform_terminate' : 'class_terminate',
 		)?.method;
 		const done = (): undefined => {
-			for (const ref of this.vars) {
-				const v = ref instanceof AutoNewCell ? ref.peek() : ref.get();
-				if (v.vt === 9 && v.v !== null) ref.set({ vt: 9, v: null });
-				else if (v.vt === 8192 && ref instanceof ArrayCell) v.v.releaseAll();
-			}
+			for (const ref of this.vars) clearCell(ref);
+			for (const cells of this.statics.values()) for (const ref of cells) clearCell(ref);
 			this.onTerminated?.();
 			if (this.module.kind === 'form') this.services.formInstances.terminated(this);
 			return undefined;

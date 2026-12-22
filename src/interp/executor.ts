@@ -86,6 +86,14 @@ export function execute(f: Frame, from = 0): MaybePromise<void> {
 			r = (code[pc] as (typeof code)[number]).run(f);
 		} catch (e) {
 			pc = recover(f, e, pc);
+			// What the failed statement made and dropped goes before the program continues.
+			const g = run.terminations.size > 0 ? collectGarbage(run, f.depth, f.since) : undefined;
+			if (g)
+				return continueAsync(
+					f,
+					pc,
+					g.then(() => pc),
+				);
 			continue;
 		}
 		if (r instanceof Promise) return continueAsync(f, pc, r);
@@ -185,6 +193,7 @@ async function continueAsync(f: Frame, at: number, pending: Pending): Promise<vo
 			pc = next === undefined ? pc + 1 : next;
 		} catch (e) {
 			pc = recover(f, e, pc);
+			if (run.terminations.size > 0) await collectGarbage(run, f.depth, f.since);
 		}
 		if (pc >= code.length) return;
 		try {

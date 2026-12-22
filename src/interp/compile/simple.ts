@@ -69,7 +69,7 @@ function redimClause(c: StatementCompilerLike, clause: ReDimClause, preserve: bo
 						env: f.session,
 						...elementOptions,
 					});
-					if (cell instanceof VariantCell) cell.value = vArr(a);
+					if (cell instanceof VariantCell) cell.adopt(vArr(a));
 					else cell.set(vArr(a));
 				}
 				return undefined;

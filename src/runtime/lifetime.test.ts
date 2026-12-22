@@ -2,6 +2,7 @@
 // store and release what they drop, and everything when they go; the termination queue hands each statement what it dropped.
 import { describe, expect, it } from 'vitest';
 import { VbaArray } from './array';
+import { arrayOf } from './array-build';
 import { collectionObject } from './collection';
 import { ErrObject } from './err-object';
 import { makeEnv } from './env';
@@ -16,7 +17,8 @@ import {
 	retain,
 	type Counted,
 } from './lifetime';
-import { VT, vObj } from './value';
+import { assignRecord, defineUdt, type Udt } from './udt';
+import { VT, vArr, vObj } from './value';
 import type { Value } from './value';
 
 function tracked(): { value: Value; counts: { refs: number; escaped: boolean } } {
@@ -45,12 +47,71 @@ describe('lifetime', () => {
 		expect(x.counts.refs).toBe(0);
 	});
 
-	it('escapes the objects of a counting array that is copied', () => {
+	it('counts a copied array only once a place holds it', () => {
 		const a = new VbaArray(VT.Variant, [{ lo: 0, hi: 0 }], { counting: true });
 		const x = tracked();
 		a.set([0], x.value);
-		a.shallowCopy();
-		expect(x.counts.escaped).toBe(true);
+		const copy = { vt: 8192, v: a.copy() } as const;
+		expect(x.counts).toEqual({ refs: 1, escaped: false });
+		retain(copy);
+		retain(copy);
+		expect(x.counts.refs).toBe(2);
+		release(copy);
+		a.releaseAll();
+		expect(x.counts.refs).toBe(1);
+		release(copy);
+		expect(x.counts.refs).toBe(0);
+	});
+
+	it('escapes what an array given to a host holds, then and later', () => {
+		const a = new VbaArray(VT.Variant, [{ lo: 0, hi: 1 }]);
+		const [x, y] = [tracked(), tracked()];
+		a.set([0], x.value);
+		escape({ vt: 8192, v: a });
+		a.set([1], y.value);
+		expect([x.counts.escaped, y.counts.escaped]).toEqual([true, true]);
+	});
+
+	it('counts the fields of a record, those of nested records and arrays included', () => {
+		const inner = defineUdt('Inner', [{ name: 'O', vt: VT.Object }]);
+		const outer = defineUdt('Outer', [
+			{ name: 'N', vt: VT.Long },
+			{ name: 'I', vt: VT.UserDefinedType, type: inner },
+			{ name: 'V', vt: VT.Variant },
+		]);
+		expect(defineUdt('Plain', [{ name: 'N', vt: VT.Long }]).holds).toBe(false);
+		expect([inner.holds, outer.holds]).toEqual([true, true]);
+		const x = tracked();
+		const r = outer.create();
+		const kept = { vt: 36, v: r } as const;
+		(r.get('I') as { v: Udt }).v.set('O', x.value);
+		expect(x.counts.refs).toBe(0);
+		retain(kept);
+		r.set('V', vArr(arrayOf([x.value])));
+		expect(x.counts.refs).toBe(2);
+		assignRecord(r, outer.create());
+		expect(x.counts.refs).toBe(0);
+	});
+
+	it('walks any nesting depth, and charges the work', () => {
+		const x = tracked();
+		let v = vArr(arrayOf([x.value]));
+		for (let i = 0; i < 20_000; i++) {
+			const a = new VbaArray(VT.Variant, [{ lo: 0, hi: 0 }]);
+			a.put(0, v);
+			v = vArr(a);
+		}
+		retain(v);
+		expect(x.counts.refs).toBe(1);
+		release(v);
+		expect(x.counts.refs).toBe(0);
+		const charged: number[] = [];
+		const env = makeEnv({ meter: { charge: (n) => void charged.push(n) } });
+		const wide = new VbaArray(VT.Variant, [{ lo: 1, hi: 5000 }], { env });
+		wide.set([5000], x.value);
+		charged.length = 0;
+		retain(vArr(wide));
+		expect(charged).toEqual([5000]);
 	});
 
 	it('retains Collection items until they are removed', () => {

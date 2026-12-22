@@ -46,7 +46,8 @@ Supported, following [MS-VBAL]:
 - **Types**: Byte, Integer, Long, LongLong, Single, Double, Currency, Decimal, Date, String,
   Boolean, Variant, Object, Error, user-defined types and arrays, with exact Currency and
   Decimal arithmetic.
-- **Classes**: instances, `Class_Initialize`, `Class_Terminate`, default members, `For Each`
+- **Classes**: instances, `Class_Initialize`, `Class_Terminate` when the last reference goes (in
+  a variable, an array, a record, a Collection or a Dictionary), default members, `For Each`
   over an instance, `Implements` with interface views, events between classes, predeclared
   instances, `Is` and `TypeOf ... Is`.
 - **Conditional compilation**: `#Const`, `#If`, `#ElseIf`, `#Else`, `#End If`.

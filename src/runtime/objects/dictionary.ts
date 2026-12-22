@@ -10,7 +10,6 @@ import { VbaRuntimeError } from '../errors';
 import type { VbaObject } from '../host';
 import { hostClass } from '../host-class';
 import { countingObject } from '../counting-store';
-import { escape } from '../lifetime';
 import type { VbaSession } from '../session';
 import { arrayOf } from '../array-build';
 import { EMPTY, given, vArr, vBool, vLng, type Value } from '../value';
@@ -24,11 +23,15 @@ function arg(args: readonly Value[], i: number): Value {
 	return v;
 }
 
-/** The keys or items as a 0-based Variant array; objects in it are no longer counted. */
+/** The keys or items as a 0-based Variant array. */
 function list(self: DictionaryStore, pick: 'key' | 'item'): Value {
-	const values = self.entries().map((e) => e[pick]);
-	for (const v of values) escape(v);
-	return vArr(arrayOf(values, 0, self.env));
+	return vArr(
+		arrayOf(
+			self.entries().map((e) => e[pick]),
+			0,
+			self.env,
+		),
+	);
 }
 
 const done: Value = EMPTY;

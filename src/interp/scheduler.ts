@@ -31,8 +31,7 @@ function settled(work: () => MaybePromise<void>): MaybePromise<void> {
 const closingWork = (closing: MaybePromise<void> | null, flush: () => MaybePromise<void>) =>
 	closing === null ? flush : () => closing;
 
-const isValue = (v: unknown): v is Value =>
-	typeof v === 'object' && v !== null && 'vt' in v && (v as { vt: unknown }).vt === 9;
+const isValue = (v: unknown): v is Value => typeof v === 'object' && v !== null && 'vt' in v;
 
 export class RunScheduler {
 	private queue: Promise<unknown> = Promise.resolve();

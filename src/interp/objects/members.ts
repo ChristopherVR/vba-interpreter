@@ -94,15 +94,23 @@ export function member(
 		case 'get':
 		case 'call': {
 			const given = { args: list, named: namedValues(named, counting) };
-			return andThen(settleMember(o, name, given, mayWait), (a) =>
-				access === 'get' ? o.get(name, a.args, a.named) : o.call(name, a.args, a.named),
-			);
+			return andThen(settleMember(o, name, given, mayWait), (a) => {
+				const r = access === 'get' ? o.get(name, a.args, a.named) : o.call(name, a.args, a.named);
+				if (counting) return r;
+				return r instanceof Promise ? r.then(hosted) : hosted(r);
+			});
 		}
 		case 'set':
 			// A store that counts its references (a Dictionary) holds the object counted.
 			if (!counting) escape(value as Value);
 			return done(o.set(name, list, value as VObj, namedValues(named, counting)));
 	}
+}
+
+/** A host may keep the array or record it answers with, so what the program stores in it too. */
+function hosted(v: Value): Value {
+	if (v.vt === 8192 || v.vt === 36) escape(v);
+	return v;
 }
 
 const EMPTY_RESULT: Value = { vt: 0 };

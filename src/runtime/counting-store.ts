@@ -5,36 +5,8 @@
 // (conformance cases coll_terminate, dict_terminate and dict_terminate_scope). A store that comes
 // back to life within the same statement (a function's result on its way to a variable) takes its
 // references back before any Terminate runs, since Terminate waits for the end of the statement.
-import { counted, countsReferences, release, retain, type Counted } from './lifetime';
+import { counted, countsReferences, release, retain, walk, type Counted } from './lifetime';
 import type { Value } from './value';
-
-/** What is left to do of a release or retain that reached a store: its values and the operation. */
-interface Pending {
-	readonly values: Iterator<Value>;
-	readonly apply: (v: Value) => void;
-}
-
-/**
- * The stores being released or taken back, innermost last. A Collection in a Collection in a
- * Collection... may be nested deeper than the JavaScript stack goes, so a store reached while
- * another is walked is pushed here and walked next, in the order recursive calls would take.
- * Empty between operations.
- */
-const pending: Pending[] = [];
-
-function walk(values: Iterable<Value>, apply: (v: Value) => void): void {
-	pending.push({ values: values[Symbol.iterator](), apply });
-	if (pending.length > 1) return;
-	try {
-		for (let top = pending[0]; top; top = pending.at(-1)) {
-			const r = top.values.next();
-			if (r.done) pending.pop();
-			else top.apply(r.value);
-		}
-	} finally {
-		pending.length = 0;
-	}
-}
 
 export abstract class CountingStore implements Counted {
 	private refs = 0;

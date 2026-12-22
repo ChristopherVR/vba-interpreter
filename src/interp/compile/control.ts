@@ -180,15 +180,19 @@ export const CONTROL: Pick<
 			// A With over a UDT binds its storage: assigning the whole variable inside the block
 			// does not detach `.field` from it.
 			const storage = c.x.ref(s.object);
+			// The record lives as long as the block, whatever becomes of where it was found.
+			const { holds } = c.x.ctx.services.udtType(block.subjectType.udt);
 			c.b.effect((f) => {
 				const r = storage(f);
 				const keep = (ref: Ref): Value => {
 					f.withRefs[id] = ref;
+					if (holds) hold(f, id, ref.get());
 					return EMPTY;
 				};
 				return r instanceof Promise ? r.then(keep) : keep(r);
 			});
 			c.block(s.body);
+			if (holds) c.b.emit((f) => hold(f, id, EMPTY));
 			return;
 		}
 		const subject = c.x.value(s.object);
@@ -197,23 +201,24 @@ export const CONTROL: Pick<
 			// Entering the block again (GoTo) replaces the subject; leaving it by Exit For, Exit Do
 			// or GoTo keeps it until then or until the procedure ends, as in Office.
 			const keep = (y: Value): Value => {
-				retain(y);
-				const old = f.with[id];
-				f.with[id] = y;
-				if (old) release(old);
+				hold(f, id, y);
 				return y;
 			};
 			return v instanceof Promise ? v.then(keep) : keep(v);
 		});
 		c.block(s.body);
-		c.b.emit((f) => {
-			const v = f.with[id];
-			f.with[id] = EMPTY;
-			if (v) release(v);
-			return undefined;
-		});
+		c.b.emit((f) => hold(f, id, EMPTY));
 	},
 };
+
+/** The subject of With block `id` is now `v` (Empty once the block ends). */
+function hold(f: Frame, id: number, v: Value): undefined {
+	const old = f.with[id];
+	retain(v);
+	f.with[id] = v;
+	if (old) release(old);
+	return undefined;
+}
 
 function anyOf(
 	tests: ((f: Frame) => MaybePromise<boolean>)[],
