@@ -27,6 +27,7 @@ import {
 	sub,
 	xor,
 	type CompareMode,
+	type ComparisonTyping,
 	type Value,
 	type VbaSession,
 	resolveDefaultMaybe,
@@ -41,8 +42,8 @@ export interface OperatorFlags {
 	readonly strict: boolean;
 	/** `Option Compare Text` in the module. */
 	readonly compareText: boolean;
-	/** An operand of a comparison has a declared type ([MS-VBAL] 5.6.9.8.1). */
-	readonly typed: boolean;
+	/** What the declared types say about comparing a number with text ([MS-VBAL] 5.6.9.5). */
+	readonly typed: ComparisonTyping;
 }
 
 /** The function of a binary operator (`Is` compares objects and needs no default values). */

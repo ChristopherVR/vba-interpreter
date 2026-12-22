@@ -18,7 +18,7 @@
  *   error 94 for Null.
  * - Arithmetic and logical operators take `strict` (no operand declared Variant) before `env`.
  *   Relational operators take `compare` (BINARY_COMPARE or TEXT_COMPARE, the module's Option
- *   Compare) and `typed` (an operand is not a Variant); `like` takes `compare`. Library functions
+ *   Compare) and `typed` (a ComparisonTyping); `like` takes `compare`. Library functions
  *   with a Compare argument take the module's Option Compare as a `CompareMode` right after it.
  * - Stores copy arrays and UDTs (Cell, refOf, VbaArray.set, Udt.set, Collection.Add); executors
  *   never call `copyValue` themselves (`copy.ts`).

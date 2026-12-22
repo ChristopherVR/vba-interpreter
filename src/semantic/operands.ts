@@ -39,6 +39,50 @@ export function isTypedOperand(model: BoundLookup, e: Expression): boolean {
 	}
 }
 
+/** What a comparison knows of an operand before it runs. An object stands for its default value. */
+function operandClass(model: BoundLookup, e: Expression): 'variant' | 'string' | 'literal' | 'typed' {
+	switch (e.kind) {
+		case 'NumberLiteral':
+		case 'DateLiteral':
+			return 'literal';
+		case 'StringLiteral':
+			return 'string';
+		case 'BooleanLiteral':
+			return 'typed';
+		case 'EmptyLiteral':
+		case 'NullLiteral':
+		case 'NothingLiteral':
+			return 'variant';
+		case 'Paren':
+			return operandClass(model, e.expression);
+		case 'Unary':
+			return operandClass(model, e.operand);
+		default: {
+			const type = model.typeOf(e);
+			if (isVariant(type) || type.kind === 'object') return 'variant';
+			if (type.kind === 'scalar' && type.vt === 8) return 'string';
+			const k = model.binding(e)?.kind;
+			return k === 'const' || k === 'enumMember' || k === 'libraryConstant' ? 'literal' : 'typed';
+		}
+	}
+}
+
+/**
+ * How `left` and `right` compare when one turns out to hold a number and the other text
+ * ([MS-VBAL] 5.6.9.5; the tables of the comparison operators in Microsoft's reference).
+ */
+export function comparisonTyping(
+	model: BoundLookup,
+	left: Expression,
+	right: Expression,
+): boolean | 'string' | 'literal' {
+	const l = operandClass(model, left);
+	const r = operandClass(model, right);
+	if (l !== 'variant' && r !== 'variant') return true;
+	const known = l === 'variant' ? r : l;
+	return known === 'variant' ? false : known === 'typed' ? true : known;
+}
+
 /**
  * `Len(v)` / `LenB(v)` of a variable or parameter declared with a scalar type other than String:
  * the VT whose byte size the call returns instead of the length of the text ([MS-VBAL]
