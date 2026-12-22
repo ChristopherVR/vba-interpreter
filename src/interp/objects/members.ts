@@ -19,6 +19,7 @@ import {
 	type VbaObject,
 	type VbaSession,
 	type VObj,
+	type VbaArray,
 } from '../../runtime/index';
 import { andThen, type MaybePromise, type MaybeValue } from '../async';
 import { scalarOf } from '../ops';
@@ -27,7 +28,7 @@ import { whileAllHeld } from '../holding';
 import { ClassInstance, type Access, type NamedRefs } from './class-instance';
 import { InterfaceView } from './interface-view';
 import { escape, isHeld } from './lifetime';
-import { ElementRef, letPlaceOfRef } from '../storage';
+import { AutoNewArray, ElementRef, TempCell, letPlaceOfRef, read } from '../storage';
 
 /** The object a value holds: error 91 for Nothing, 424 for a value that is not an object. */
 export function objectOf(v: Value): VbaObject {
@@ -48,6 +49,16 @@ const values = (args: readonly (Ref | null)[], counting: boolean): Value[] =>
 		if (!counting && isHeld(v)) escape(v);
 		return v;
 	});
+
+/** As New variables among the arguments get their objects before a host sees them. */
+function made(args: readonly (Ref | null)[], run: RunContext): Promise<void> | undefined {
+	for (const a of args) {
+		if (!a || a instanceof TempCell) continue;
+		const v = read(a, run);
+		if (v instanceof Promise) return v.then(() => made(args, run));
+	}
+	return undefined;
+}
 
 /** Do not expose internal references to a host, even through named arguments. */
 function namedValues(args: NamedRefs | undefined, counting: boolean): NamedArgs | undefined {
@@ -71,6 +82,10 @@ export function member(
 	run: RunContext,
 	value?: Value,
 ): MaybeValue {
+	if (!(o instanceof ClassInstance || o instanceof InterfaceView)) {
+		const waits = made(args, run);
+		if (waits) return waits.then(() => member(o, name, access, args, named, run, value));
+	}
 	// A member without a Let whose result is an object takes the value through that object's
 	// default member (`ActiveCell = 5`).
 	if (access === 'let')
@@ -176,7 +191,8 @@ export function letRef(
 		place.set(value);
 		return EMPTY_RESULT;
 	}
-	return done(letInto(place, kind, value, letPort(run)));
+	const store = () => done(letInto(place, kind, value, letPort(run)));
+	return kind === 'object' ? andThen(read(place, run), store) : store();
 }
 
 /** `obj.[_NewEnum]`: an object that enumerates what `obj` enumerates. */
@@ -198,6 +214,10 @@ function enumerator(o: VbaObject): VbaObject {
 		enumerate: () => (o.enumerate as NonNullable<VbaObject['enumerate']>)(),
 	};
 }
+
+/** An element of an array; one of an As New array may wait for its Class_Initialize. */
+export const elementOf = (a: VbaArray, at: readonly number[], run: RunContext): MaybeValue =>
+	a instanceof AutoNewArray ? a.ensure(at, run) : a.get(at);
 
 /** An array index: each index Let-coerced to Long (error 9 out of range, 13 for a non-number). */
 export function indexOf(v: Value, s: VbaSession): number {
@@ -226,7 +246,7 @@ export function indexValue(
 				new ElementRef(value.v, idx).set(newValue as Value);
 				return EMPTY_RESULT;
 			}
-			return value.v.get(idx);
+			return elementOf(value.v, idx, f.run);
 		};
 		return andThen(arrayIndices(args, f.run), apply);
 	}

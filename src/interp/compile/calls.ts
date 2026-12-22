@@ -9,7 +9,7 @@ import type { Binding, Invocation, PropertyGroup, CallSite } from '../../semanti
 import type { Frame } from '../frame';
 import { ClassInstance, classInstanceOf } from '../objects/class-instance';
 import { InterfaceView } from '../objects/interface-view';
-import { indexOf, indexValue, member, objectOf } from '../objects/members';
+import { elementOf, indexOf, indexValue, member, objectOf } from '../objects/members';
 import { scalarOf } from '../ops';
 import { TempCell } from '../storage';
 import { whileAllHeld, whileHeld } from '../holding';
@@ -152,10 +152,10 @@ function indexCall(
 				return a.then((av) => andThen(only(f), (iv) => indexValue(av, [iv], [], f)));
 			const i = only(f);
 			if (i instanceof Promise) return i.then((iv) => indexValue(a, [iv], [], f));
-			if (a.vt === 8192 && (i.vt === 2 || i.vt === 3)) return a.v.get([i.v]);
+			if (a.vt === 8192 && (i.vt === 2 || i.vt === 3)) return elementOf(a.v, [i.v], f.run);
 			if (a.vt === 8192) {
 				const s = scalarOf(i, f.run);
-				return andThen(s, (resolved) => a.v.get([indexOf(resolved, f.session)]));
+				return andThen(s, (resolved) => elementOf(a.v, [indexOf(resolved, f.session)], f.run));
 			}
 			return indexValue(a, [i], [], f);
 		};

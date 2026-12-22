@@ -5,7 +5,7 @@ import { VbaRuntimeError, vUdt, type Ref, type Value, type VbaArray } from '../r
 import type { BoundProcedure } from '../semantic/index';
 import type { CompileGate } from '../exec/compile-gate';
 import { VbaCompileError, isTrappable } from '../exec/outcome';
-import type { MaybePromise, MaybeValue } from './async';
+import { andThen, type MaybePromise, type MaybeValue } from './async';
 import type { CompiledProcedure } from './compile/types';
 import { collectGarbage, execute } from './executor';
 import { Frame, closeCursors } from './frame';
@@ -14,6 +14,7 @@ import { release, retain } from './objects/lifetime';
 import type { RunContext } from './run-context';
 import type { Services } from './services';
 import { ParamArrayCell } from './param-array';
+import { settleParameters } from './settle-parameters';
 import {
 	AutoNewCell,
 	ElementRef,
@@ -50,6 +51,8 @@ export class ProcedureInvoker {
 		instance: ClassInstance | null,
 		run: RunContext,
 	): MaybeValue {
+		const settled = settleParameters(p, args, run);
+		if (settled) return andThen(settled, (given) => this.invoke(p, given, rest, instance, run));
 		const broken = this.gate?.moduleError(p.module);
 		if (broken) throw new VbaCompileError(broken);
 		const code = this.services.compiled(p);

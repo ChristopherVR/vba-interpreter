@@ -23,6 +23,7 @@ import {
 	UdtCell,
 	VariantCell,
 } from '../storage';
+import type { Creator } from '../as-new';
 import type { ConstEvaluator } from './const-eval';
 import type { RunContext } from '../run-context';
 
@@ -70,8 +71,8 @@ export class CellFactories {
 			case 'object': {
 				const cast = this.services.castObject(type);
 				if (options.isNew) {
-					const later = (run: RunContext) => this.services.createObject(type, run);
-					return () => new AutoNewCell(this.creator(type), cast, later);
+					const create = this.creator(type);
+					return () => new AutoNewCell(create, cast);
 				}
 				return () => new ObjectCell(cast);
 			}
@@ -108,9 +109,9 @@ export class CellFactories {
 		return () => new VbaArray(vt, bounds, made);
 	}
 
-	/** Creates a new object of `type` (for As New), synchronously. */
-	creator(type: StaticType): () => Value {
-		return () => {
+	/** Creates a new object of `type` (for As New). */
+	creator(type: StaticType): Creator {
+		const create = (): Value => {
 			const run = this.services.activeRun();
 			const r = run.debugger
 				? run.debugger.synchronous(() => this.services.createObject(type, run))
@@ -119,7 +120,11 @@ export class CellFactories {
 				throw new VbaRuntimeError(51, 'As New with an asynchronous Class_Initialize');
 			return r;
 		};
+		return Object.assign(create, {
+			later: (run: RunContext) => this.services.createObject(type, run),
+		});
 	}
+
 	/** What a place of an object type does with an object stored in it. */
 	cast(type: StaticType): (v: Value) => Value {
 		return this.services.castObject(type);
