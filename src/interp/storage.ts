@@ -7,6 +7,7 @@ import {
 	VbaArray,
 	VbaRuntimeError,
 	assignArray,
+	checkFixedLength,
 	copyValue,
 	defaultFor,
 	fixLen,
@@ -35,9 +36,12 @@ export class VariantCell implements Ref {
 		return this.value;
 	}
 	set(v: Value): void {
-		if (v.vt === 9 || this.value.vt === 9) {
+		const old = this.value;
+		// The array a For Each walks stays in its variable until the loop ends.
+		if (old.vt === 8192 && old.v.held > 0) throw new VbaRuntimeError(10);
+		if (v.vt === 9 || old.vt === 9) {
 			retain(v);
-			release(this.value);
+			release(old);
 			v = defaultInterface(v);
 		} else if (v.vt === 8192 || v.vt === 36) v = copyValue(v);
 		this.value = v;
@@ -71,6 +75,7 @@ export class FixedStringCell implements Ref {
 		private readonly length: number,
 		private readonly env: VbaEnv,
 	) {
+		checkFixedLength(length, env.limits);
 		this.value = vStr('\0'.repeat(length));
 	}
 	get(): Value {

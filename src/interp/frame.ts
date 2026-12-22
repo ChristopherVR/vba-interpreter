@@ -58,6 +58,12 @@ export function closeCursor(f: Frame, id: number): void {
 	f.loops[id] = undefined;
 }
 
+/** A jump to `pc`, by GoTo or to an error handler, may leave For Each loops without ending them. */
+export function jumpedTo(f: Frame, pc: number): number {
+	for (const c of f.loops) if (c instanceof ForEachCursor) c.jumped(pc);
+	return pc;
+}
+
 /** Ends every open For Each loop of a frame (the procedure is left). */
 export function closeCursors(f: Frame): void {
 	for (const c of f.loops) if (c instanceof ForEachCursor) c.close();

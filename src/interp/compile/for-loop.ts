@@ -2,7 +2,16 @@
 // once; the counter is stored through its declared type each round. Integer and Long counters with
 // integral steps take a fast path that falls back to the runtime's operators on overflow.
 import type { ForStatement } from '../../lang/index';
-import { add, cmp, toDbl, vInt, vLng, type Value, type VbaSession } from '../../runtime/index';
+import {
+	VbaRuntimeError,
+	add,
+	cmp,
+	toDbl,
+	vInt,
+	vLng,
+	type Value,
+	type VbaSession,
+} from '../../runtime/index';
 import { isVariant } from '../../semantic/index';
 import type { MaybePromise } from '../async';
 import type { Frame } from '../frame';
@@ -25,6 +34,7 @@ class ForState {
 		readonly end: Value,
 		readonly step: Value,
 		s: VbaSession,
+		private readonly basic: boolean,
 	) {
 		this.value = start;
 		this.up = toDbl(step, s) >= 0;
@@ -32,10 +42,13 @@ class ForState {
 		this.stepNum = step.vt === 2 || step.vt === 3 ? step.v : null;
 	}
 
-	/** True once the counter has passed the end. */
+	/** True once the counter has passed the end; error 94 when either is Null (plain Basic ends). */
 	done(v: Value, s: VbaSession): boolean {
 		const c = cmp(v, this.end, 0, true, s);
-		if (c === null) return true;
+		if (c === null) {
+			if (this.basic) return true;
+			throw new VbaRuntimeError(94);
+		}
 		return this.up ? c > 0 : c < 0;
 	}
 }
@@ -54,12 +67,19 @@ function readBack(
 export function forInit(c: StatementCompilerLike, s: ForStatement, id: number, exit: Target): void {
 	const parts = [c.x.scalar(s.start), c.x.scalar(s.end), s.step ? c.x.scalar(s.step) : ONE];
 	const counter = c.x.value(s.counter);
+	const basic = c.x.ctx.module.basic === true;
 	const store = assignTo(c.x, s.counter, 'let', (f) => (f.loops[id] as ForState).value);
 	c.at(s);
 	c.b.emit((f) => {
 		const list = collect(parts, f);
 		const begin = (vals: Value[]): MaybePromise<number | undefined> => {
-			const st = new ForState(vals[0] as Value, vals[1] as Value, vals[2] as Value, f.session);
+			const st = new ForState(
+				vals[0] as Value,
+				vals[1] as Value,
+				vals[2] as Value,
+				f.session,
+				basic,
+			);
 			f.loops[id] = st;
 			const check = (v: Value) => (st.done(v, f.session) ? exit.pc : undefined);
 			const r = store(f);
@@ -90,7 +110,9 @@ export function forNext(c: StatementCompilerLike, s: ForStatement, id: number, b
 			: readBack(counter, f, check);
 	};
 	c.b.emit((f) => {
-		const st = f.loops[id] as ForState;
+		const st = f.loops[id] as ForState | undefined;
+		// A jump into the body, or a For statement that failed under Resume Next.
+		if (!st) throw new VbaRuntimeError(92);
 		if (local && st.stepNum !== null && st.endNum !== null) {
 			const cell = local(f);
 			const cur = cell.get();

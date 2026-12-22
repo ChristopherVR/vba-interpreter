@@ -291,10 +291,18 @@ export function createObject(s: VbaSession, cls: Value, server?: Value): Value {
 	return vObj(make(s));
 }
 
-/** `GetObject(path, class)`: the platform's `getObject`, else error 429 (there is no COM). */
+/**
+ * `GetObject(path, class)`: the platform's `getObject`. Without one, a zero-length path asks for a
+ * new object of the class, as CreateObject does; an omitted path asks for a running one and any
+ * other path for a file's, neither of which there is without COM (error 429).
+ */
 export function getObject(s: VbaSession, path?: Value, cls?: Value): MaybePromise<Value> {
 	const get = s.platform.getObject;
-	if (!get) throw new VbaRuntimeError(429);
+	if (!get) {
+		const fresh = path !== undefined && given(path) && toStr(scalar(path), s) === '';
+		if (fresh && cls !== undefined && given(cls)) return createObject(s, cls);
+		throw new VbaRuntimeError(429);
+	}
 	const p = path !== undefined && given(path) ? toStr(scalar(path), s) : '';
 	const c = cls !== undefined && given(cls) ? toStr(scalar(cls), s) : '';
 	const r = get(p, c);

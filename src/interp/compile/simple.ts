@@ -39,6 +39,7 @@ function redimClause(c: StatementCompilerLike, clause: ReDimClause, preserve: bo
 	const t = c.x.ctx.typeOf(clause.target);
 	// `As` gives the elements of an array in a Variant their type; without it an array already
 	// there keeps its own.
+	const { basic } = c.x.ctx.module;
 	const named = t.kind === 'array' ? undefined : c.x.ctx.redimType(clause);
 	const element: StaticType = t.kind === 'array' ? t.element : (named ?? { kind: 'variant' });
 	const vt = elementVt(element);
@@ -55,6 +56,12 @@ function redimClause(c: StatementCompilerLike, clause: ReDimClause, preserve: bo
 			const r = ref(f);
 			const put = (cell: Ref) => {
 				const cur = cell.get();
+				if (cur.vt === 8192 && !(cell instanceof ArrayCell)) {
+					// An array in a Variant: For Each locks it, and Preserve keeps its element type.
+					if (cur.v.held > 0) throw new VbaRuntimeError(10);
+					if (preserve && named && !basic && cur.v.rank > 0 && cur.v.elemVt !== vt)
+						throw new VbaRuntimeError(13);
+				}
 				if (cur.vt === 8192 && (preserve || cell instanceof ArrayCell))
 					cur.v.redim(dims, preserve, !(cell instanceof ArrayCell));
 				else {

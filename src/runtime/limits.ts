@@ -13,6 +13,12 @@ export interface VbaLimits {
 	readonly maxStringLength: number;
 	/** Most elements in one array (all dimensions multiplied). */
 	readonly maxArrayElements: number;
+	/**
+	 * Most elements one value may hold with those of its nested arrays and records, which bounds
+	 * copying an array of arrays and creating a record of records. Each nested array and record
+	 * counts a little more than its elements. Default: four times `maxArrayElements`.
+	 */
+	readonly maxNestedElements?: number;
 	/** Most dimensions of an array (VBA allows 60). */
 	readonly maxArrayRank: number;
 	/** Most items in one Collection. */
@@ -40,6 +46,22 @@ export const makeLimits = (overrides: Partial<VbaLimits>): VbaLimits =>
 /** Raises error 14 when a string of `length` code units would exceed the limit. */
 export function checkStringLength(length: number, limits: VbaLimits = DEFAULT_LIMITS): void {
 	if (length > limits.maxStringLength) throw new VbaRuntimeError(14);
+}
+
+/** Raises error 7 when a value of `count` elements, nested ones included, would exceed the limit. */
+export function checkNestedSize(count: number, limits: VbaLimits = DEFAULT_LIMITS): void {
+	const max = limits.maxNestedElements ?? 4 * limits.maxArrayElements;
+	if (!(count <= max)) throw new VbaRuntimeError(7);
+}
+
+/** The longest `String * n` (the limit "Invalid length for fixed-length string" names). */
+export const MAX_FIXED_STRING = 65_526;
+
+/** Raises error 5 when `length` cannot be the length of a fixed-length String. */
+export function checkFixedLength(length: number, limits: VbaLimits = DEFAULT_LIMITS): void {
+	if (!Number.isInteger(length) || length < 1 || length > MAX_FIXED_STRING)
+		throw new VbaRuntimeError(5);
+	checkStringLength(length, limits);
 }
 
 /**

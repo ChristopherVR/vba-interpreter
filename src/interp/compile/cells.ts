@@ -122,10 +122,12 @@ export class CellFactories {
 	}
 
 	/** Element storage for declared arrays; the remaining types use their normal defaults. */
-	elementOptions(t: StaticType): Pick<ArrayOptions, 'init' | 'fixedStringLength' | 'cast'> {
+	elementOptions(
+		t: StaticType,
+	): Pick<ArrayOptions, 'init' | 'elementSize' | 'fixedStringLength' | 'cast'> {
 		if (t.kind === 'udt') {
 			const udt = this.services.udtType(t.udt);
-			return { init: () => ({ vt: 36, v: udt.create() }) };
+			return { init: () => ({ vt: 36, v: udt.create() }), elementSize: udt.size };
 		}
 		if (t.kind === 'object') return { init: () => vObj(null), cast: this.cast(t) };
 		if (t.kind === 'scalar' && t.fixedLength)
