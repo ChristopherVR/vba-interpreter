@@ -24,7 +24,6 @@ import {
 	vLng,
 	vSng,
 	vStr,
-	type Ref,
 	type Value,
 	type VbaSession,
 } from '../../runtime/index';
@@ -250,7 +249,13 @@ export class ExpressionCompiler implements RefCompiler {
 			const id = block.id;
 			type = block.subjectType;
 			raw =
-				type.kind === 'udt' ? (f) => (f.withRefs[id] as Ref).get() : (f) => f.with[id] ?? NOTHING;
+				type.kind === 'udt'
+					? (f) => {
+							const record = f.withRefs[id];
+							if (!record) throw new VbaRuntimeError(91);
+							return record.get();
+						}
+					: (f) => f.with[id] ?? NOTHING;
 		}
 		if (type.kind !== 'object' || !type.classModule) return raw;
 		const cast = this.ctx.services.castObject(type);
