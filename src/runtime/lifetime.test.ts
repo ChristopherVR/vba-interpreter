@@ -93,6 +93,20 @@ describe('lifetime', () => {
 		expect(x.counts.refs).toBe(0);
 	});
 
+	it('counts the elements of a fixed array field that takes a whole array', () => {
+		const array = () => new VbaArray(VT.Variant, [{ lo: 0, hi: 0 }], { fixed: true });
+		const r = defineUdt('R', [{ name: 'A', vt: VT.Array, array }]).create();
+		// Owned and let go once while empty: nothing to walk was found.
+		retain({ vt: 36, v: r });
+		const x = tracked();
+		const source = array();
+		source.set([0], x.value);
+		r.set('A', vArr(source));
+		expect(x.counts.refs).toBe(1);
+		release({ vt: 36, v: r });
+		expect(x.counts.refs).toBe(0);
+	});
+
 	it('walks any nesting depth, and charges the work', () => {
 		const x = tracked();
 		let v = vArr(arrayOf([x.value]));

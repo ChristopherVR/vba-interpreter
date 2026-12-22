@@ -253,6 +253,11 @@ const CASES: [name: string, body: string, expected: string, more?: string][] = [
 		'Dim v: v = Array(Mk("a")): v(0).Held = Array(Mk("b")): v = 0: Say 1',
 		'ta tb 1',
 	],
+	[
+		'fixed arrays of other shapes in the Variant field of an assigned record',
+		'Dim r As T, q As T, a(1), b(3) As Long: Set a(0) = Mk("a"): r.V = a: b(3) = 7: q.V = b: r = q: Say TypeName(r.V) & UBound(r.V) & r.V(3): Set a(0) = Nothing: q.V = a: r = q: Say UBound(r.V)',
+		'Long()37 ta 1',
+	],
 	['End', 'Dim v, r As T: v = Arr("a"): Set r.O = Mk("b"): End', 'end undefined'],
 ];
 

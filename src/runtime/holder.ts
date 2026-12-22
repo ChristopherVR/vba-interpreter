@@ -90,7 +90,10 @@ export abstract class Holder implements Counted {
 	private over(values: readonly Value[], apply: (v: Value) => void): boolean {
 		const n = values.length;
 		let first = 0;
-		while (first < n && !isHeld(values[first] as Value)) first++;
+		for (; first < n; first++) {
+			const { vt } = values[first] as Value;
+			if (vt === 9 || vt === 8192 || vt === 36) break;
+		}
 		chargeWork(this.env, n);
 		if (first === n) return false;
 		walk(values, apply, first);

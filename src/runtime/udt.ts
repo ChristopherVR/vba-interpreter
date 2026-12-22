@@ -187,10 +187,22 @@ export function assignRecord(target: Udt, source: Udt, env: VbaEnv = target.env)
 		const a = to.slots[i] as Value;
 		const b = from[i] as Value;
 		if (a.vt === 36 && b.vt === 36 && a.v.type === b.v.type) enter(a.v, b.v.values);
-		else if (a.vt === 8192 && b.vt === 8192 && a.v.fixed && b.v.fixed) enter(a.v, b.v.slots);
+		else if (a.vt === 8192 && b.vt === 8192 && sameFixed(a.v, b.v)) enter(a.v, b.v.slots);
 		else to.put(i, copyValue(b));
 	}
 }
+
+const sameBounds = (a: VbaArray, b: VbaArray): boolean =>
+	a.rank === b.rank &&
+	a.bounds.every((x, i) => x.lo === b.bounds[i]?.lo && x.hi === b.bounds[i]?.hi);
+
+/** A fixed array takes another's elements in place. One in a Variant field may have any shape. */
+const sameFixed = (a: VbaArray, b: VbaArray): boolean =>
+	a.fixed &&
+	b.fixed &&
+	a.elemVt === b.elemVt &&
+	a.fixedStringLength === b.fixedStringLength &&
+	sameBounds(a, b);
 
 /**
  * An array field takes a whole array of its element type; a fixed-size field (`a(1 To 3) As Long`)
@@ -203,12 +215,9 @@ function arrayField(current: Value, value: Value): Value {
 	const next = value.v;
 	if (now.elemVt !== VT.Variant && next.elemVt !== now.elemVt) throw new VbaRuntimeError(13);
 	if (!now.fixed) return { vt: 8192, v: next.copy(true) };
-	const sameShape =
-		now.rank === next.rank &&
-		now.bounds.every((b, i) => b.lo === next.bounds[i]?.lo && b.hi === next.bounds[i]?.hi);
-	if (!sameShape) throw new VbaRuntimeError(13);
+	if (!sameBounds(now, next)) throw new VbaRuntimeError(13);
 	const out = now.shallowCopy();
-	out.data = next.copy().data;
+	next.copy().data.forEach((v, i) => out.put(i, v));
 	return { vt: 8192, v: out };
 }
 
