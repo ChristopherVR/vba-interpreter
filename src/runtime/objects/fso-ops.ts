@@ -11,10 +11,12 @@ import {
 	removeFile,
 	renameEntry,
 } from '../files/changes';
-import { childPath, hasWildcard, samePath, wildcardMatcher } from '../files/paths';
+import { withoutReadOnly } from '../files/attributes';
+import { childPath, hasWildcard, samePath } from '../files/paths';
+import { matchEntries } from '../files/wildcards';
 import { andThen, type FileWork } from '../files/work';
 import type { MaybePromise } from '../host';
-import type { VbaFilePath } from '../platform';
+import type { VbaFilePath, VbaFileStat } from '../platform';
 import type { VbaSession } from '../session';
 
 /** FileSystemObject reports a refused change as 70 (Permission denied). */
@@ -44,25 +46,30 @@ export function matches(
 		return andThen(w.stat(full), (st) => (st?.kind === kind ? [full] : []));
 	return andThen(w.stat(folder), (st) => {
 		if (st?.kind !== 'directory') return [];
-		const match = wildcardMatcher(pattern);
 		return andThen(w.list(folder), (entries) =>
-			entries.filter((e) => e.kind === kind && match(e.name)).map((e) => childPath(folder, e.name)),
+			matchEntries(w, entries, pattern)
+				.filter((e) => e.kind === kind)
+				.map((e) => childPath(folder, e.name)),
 		);
 	});
 }
 
-/** Where a copy or move of `source` goes: into `dest` when it names a folder, else `dest` itself. */
+/**
+ * Where a copy or move of `source` goes: into the folder `dest` when it ends in a separator or the
+ * source was a pattern (76 when there is no such folder), else `dest` itself, whatever is there.
+ */
 export function targetOf(
 	s: VbaSession,
 	w: FileWork,
 	source: VbaFilePath,
 	dest: string,
+	pattern = false,
 ): MaybePromise<VbaFilePath> {
-	const into = /[\\/]$/.test(dest);
 	const path = s.files.resolve(dest);
+	if (!pattern && !/[\\/]$/.test(dest)) return path;
 	return andThen(w.stat(path), (st) => {
-		if (into && st?.kind !== 'directory') raise(76);
-		return into || st?.kind === 'directory' ? childPath(path, source.at(-1) as string) : path;
+		if (st?.kind !== 'directory') raise(76);
+		return childPath(path, source.at(-1) as string);
 	});
 }
 
@@ -103,28 +110,48 @@ export function deleteFile(
 	return removeFile(w, path, force, DENIED);
 }
 
-/** Deletes a folder and everything in it. */
+/** Deletes a folder and everything in it; what is read-only only with `force` (else 70). */
 export function deleteTree(
 	s: VbaSession,
 	w: FileWork,
 	path: VbaFilePath,
 	force: boolean,
-	budget = { left: MAX_TREE },
 ): MaybePromise<void> {
 	w.changing(DENIED);
 	if (path.length === 0 || samePath(path, s.files.cwd.slice(0, path.length))) raise(DENIED);
-	return andThen(w.list(path), (entries) => {
-		count(budget, entries.length);
-		return andThen(
-			w.each(entries, (e) => {
-				const child = childPath(path, e.name);
-				return e.kind === 'directory'
-					? deleteTree(s, w, child, force, budget)
-					: deleteFile(s, w, child, force);
-			}),
-			() => denying(DENIED, () => w.removeDirectory(path)),
-		);
-	});
+	return andThen(w.stat(path), (st) => deleteFolder(s, w, path, st, force, { left: MAX_TREE }));
+}
+
+function deleteFolder(
+	s: VbaSession,
+	w: FileWork,
+	path: VbaFilePath,
+	st: VbaFileStat | null,
+	force: boolean,
+	budget: { left: number },
+): MaybePromise<void> {
+	if (st?.readOnly && !force) raise(DENIED);
+	// A platform that cannot clear the flag decides itself whether the folder may go.
+	const clear =
+		st?.readOnly && w.fs.setAttributes
+			? denying(DENIED, () =>
+					w.setAttributes(path, withoutReadOnly(st, w.fs.keepsSystemFlag), DENIED),
+				)
+			: undefined;
+	return andThen(clear, () =>
+		andThen(w.list(path), (entries) => {
+			count(budget, entries.length);
+			return andThen(
+				w.each(entries, (e) => {
+					const child = childPath(path, e.name);
+					return e.kind === 'directory'
+						? deleteFolder(s, w, child, e, force, budget)
+						: deleteFile(s, w, child, force);
+				}),
+				() => denying(DENIED, () => w.removeDirectory(path)),
+			);
+		}),
+	);
 }
 
 /** Copies a folder and everything in it, merging into an existing target; never into itself. */

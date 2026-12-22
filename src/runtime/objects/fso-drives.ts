@@ -2,6 +2,7 @@
 // about a file's type and version. A platform has one drive; what only a real disk knows (its size,
 // serial number, volume name) comes from the platform's `driveInfo`, else error 445.
 import { VbaRuntimeError, notSupported, raise } from '../errors';
+import { denying } from '../files/changes';
 import { andThen } from '../files/work';
 import type { MaybePromise, VbaObject } from '../host';
 import { hostClass, type MemberDef } from '../host-class';
@@ -9,6 +10,7 @@ import type { VbaDriveInfo, VbaFilePath } from '../platform';
 import type { VbaSession } from '../session';
 import { vBool, vDbl, vLng, vObj, vStr, type Value } from '../value';
 import { num, text, work, type Item } from './fso-common';
+import { DENIED } from './fso-ops';
 import { driveOf, extensionOf } from './fso-paths';
 
 /** Makes a Folder object (fso-items.ts, which itself needs this module). */
@@ -58,7 +60,16 @@ const makeDriveObject = hostClass<DriveState>({
 		// Fixed, unless the platform says otherwise.
 		DriveType: info('DriveType', 'driveType', vLng, vLng(2)),
 		FileSystem: info('FileSystem', 'fileSystem', vStr),
-		VolumeName: info('VolumeName', 'volumeName', vStr),
+		VolumeName: {
+			...info('VolumeName', 'volumeName', vStr),
+			let: (d, _, v) => {
+				const name = text(d.session, v);
+				const w = d.session.files.change('Drive.VolumeName', DENIED);
+				w.check();
+				if (!w.fs.setVolumeName) return notSupported('Changing Drive.VolumeName');
+				return denying(DENIED, () => w.fs.setVolumeName?.(name));
+			},
+		},
 		SerialNumber: info('SerialNumber', 'serialNumber', (n) => vLng(n | 0)),
 		TotalSize: info('TotalSize', 'totalSize', vDbl),
 		FreeSpace: info('FreeSpace', 'freeSpace', vDbl),
@@ -71,9 +82,16 @@ export function driveObject(session: VbaSession, folder: MakeFolder): Value {
 	return vObj(makeDriveObject({ session, folder }));
 }
 
+/** What names a drive: its letter, `C:` or its root `C:\`. */
+const DRIVE_SPEC = /^([A-Za-z])(?::[\\/]?)?$/;
+
+/** `DriveExists`: the one drive, by letter or root; a path below the root is no drive. */
+export const driveExists = (session: VbaSession, spec: string): boolean =>
+	DRIVE_SPEC.exec(spec)?.[1]?.toUpperCase() === session.files.drive.toUpperCase();
+
 /** The one drive, by letter, `C:` or `C:\`: 5 for what is no drive, 68 for another letter. */
 export function getDrive(session: VbaSession, spec: string, folder: MakeFolder): Value {
-	const named = /^([A-Za-z])(?::[\\/]?)?$/.exec(spec);
+	const named = DRIVE_SPEC.exec(spec);
 	if (!named) raise(driveOf(spec).startsWith('\\\\') ? 76 : 5);
 	if ((named[1] as string).toUpperCase() !== session.files.drive.toUpperCase()) raise(68);
 	return driveObject(session, folder);

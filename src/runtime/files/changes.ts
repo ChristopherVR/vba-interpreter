@@ -5,6 +5,7 @@
 import { VbaRuntimeError, raise } from '../errors';
 import type { MaybePromise } from '../host';
 import type { VbaFilePath } from '../platform';
+import { withoutReadOnly } from './attributes';
 import { samePath } from './paths';
 import type { FileTable } from './table';
 import { andThen, type FileWork } from './work';
@@ -109,11 +110,7 @@ export function removeFile(
 	return andThen(w.needFile(path), (st) => {
 		if (st.readOnly && !force) raise(denied);
 		const clear = st.readOnly
-			? w.setAttributes(
-					path,
-					{ readOnly: false, hidden: st.hidden ?? false, archive: st.archive ?? true },
-					denied,
-				)
+			? w.setAttributes(path, withoutReadOnly(st, w.fs.keepsSystemFlag), denied)
 			: undefined;
 		return andThen(clear, () => denying(denied, () => w.remove(path)));
 	});

@@ -4,11 +4,12 @@
 import { scalar, toLng, toStr } from '../coerce';
 import { VbaRuntimeError, raise } from '../errors';
 import type { MaybePromise } from '../host';
-import type { VbaDirEntry } from '../platform';
 import type { VbaSession } from '../session';
 import { EMPTY_STR, given, vDate, vInt, vLng, vStr, type Value } from '../value';
+import { attributeFlags, attributeNumber, isListed, isSettable } from './attributes';
 import { copyFile, makeFolder, renameEntry } from './changes';
-import { displayPath, hasWildcard, samePath, wildcardMatcher } from './paths';
+import { displayPath, hasWildcard, samePath } from './paths';
+import { matchEntries, wildcardMatcher } from './wildcards';
 import { andThen } from './work';
 
 export * from './numbered';
@@ -54,7 +55,6 @@ export function chDrive(s: VbaSession, drive: Value): void {
 	if (d !== '' && d[0]?.toUpperCase() !== t.drive.toUpperCase()) throw new VbaRuntimeError(68);
 }
 
-const VB_HIDDEN = 2;
 const VB_DIRECTORY = 16;
 
 /** `Dir(pathname, attributes)`, and `Dir()` for the next match. */
@@ -70,20 +70,31 @@ export function dir(s: VbaSession, pathname?: Value, attributes?: Value): MaybeP
 	const attrs = attributes !== undefined && given(attributes) ? numberArg(s, attributes) : 0;
 	const text = pathArg(s, pathname);
 	const folderOnly = text === '' || /[\\/:]$/.test(text);
-	const full = folderOnly ? t.cwd : t.resolve(text, true);
-	const folder = folderOnly ? (text === '' ? t.cwd : t.resolve(text)) : full.slice(0, -1);
-	const pattern = folderOnly ? '*' : (full.at(-1) as string);
-	const wanted = (e: VbaDirEntry): boolean =>
-		(e.kind === 'file' || (attrs & VB_DIRECTORY) !== 0) && (!e.hidden || (attrs & VB_HIDDEN) !== 0);
+	// A `..` at the root stays there, as on Windows.
+	const full = text === '' ? t.cwd : t.resolve(text, !folderOnly, t.cwd, true);
+	const folder = folderOnly ? full : full.slice(0, -1);
+	const pattern = folderOnly ? '*' : full.at(-1);
+	if (pattern === undefined) {
+		// `.` or `x\..` at the root names the root itself, which no folder lists.
+		const found = (attrs & VB_DIRECTORY) !== 0;
+		t.dirRest = found ? [] : null;
+		return found ? vStr('.') : EMPTY_STR;
+	}
 	return andThen(w.stat(folder), (st) => {
 		if (folder.length > 0 && st?.kind !== 'directory') {
 			t.dirRest = null;
 			return EMPTY_STR;
 		}
 		return andThen(w.list(folder), (entries) => {
-			const match = wildcardMatcher(pattern);
-			const names = entries.filter((e) => match(e.name) && wanted(e)).map((e) => e.name);
-			if ((attrs & VB_DIRECTORY) !== 0 && folder.length > 0 && hasWildcard(pattern) && match('.'))
+			const names = matchEntries(w, entries, pattern)
+				.filter((e) => isListed(e, attrs))
+				.map((e) => e.name);
+			if (
+				(attrs & VB_DIRECTORY) !== 0 &&
+				folder.length > 0 &&
+				hasWildcard(pattern) &&
+				wildcardMatcher(pattern)('.')
+			)
 				names.unshift('.', '..');
 			const first = names.shift();
 			t.dirRest = first === undefined ? null : names;
@@ -108,37 +119,29 @@ export function fileDateTime(s: VbaSession, pathname: Value): MaybePromise<Value
 	);
 }
 
-/** `GetAttr(pathname)`: 1 read-only, 2 hidden, 16 folder, 32 archive. */
+/** `GetAttr(pathname)`: 1 read-only, 2 hidden, 4 system, 16 folder, 32 archive. */
 export function getAttr(s: VbaSession, pathname: Value): MaybePromise<Value> {
 	const t = s.files;
 	const w = t.work('GetAttr');
 	const path = t.resolve(pathArg(s, pathname));
 	return andThen(w.stat(path), (st) => {
 		if (!st) throw new VbaRuntimeError(path.length === 0 ? 76 : 53);
-		const archive = st.kind === 'file' && st.archive !== false;
-		const a =
-			(st.readOnly ? 1 : 0) |
-			(st.hidden ? 2 : 0) |
-			(st.kind === 'directory' ? 16 : 0) |
-			(archive ? 32 : 0);
-		return vInt(a);
+		return vInt(attributeNumber(st));
 	});
 }
 
-/** `SetAttr pathname, attributes`: read-only, hidden and archive, set as given. */
+/**
+ * `SetAttr pathname, attributes`: read-only, hidden, system and archive, set as given. Error 5 for
+ * any other attribute, 55 for an open file.
+ */
 export function setAttr(s: VbaSession, pathname: Value, attributes: Value): MaybePromise<void> {
 	const t = s.files;
 	const w = t.change('SetAttr', DENIED);
 	const path = t.resolve(pathArg(s, pathname));
 	const a = numberArg(s, attributes);
-	if (t.isOpen(path)) throw new VbaRuntimeError(75);
-	return andThen(w.needFile(path), () =>
-		w.setAttributes(
-			path,
-			{ readOnly: (a & 1) !== 0, hidden: (a & 2) !== 0, archive: (a & 32) !== 0 },
-			DENIED,
-		),
-	);
+	if (!isSettable(a)) throw new VbaRuntimeError(5);
+	if (t.isOpen(path)) throw new VbaRuntimeError(55);
+	return andThen(w.needFile(path), () => w.setAttributes(path, attributeFlags(a), DENIED));
 }
 
 /** `Kill pathname`: deletes the files a name or pattern matches (error 53 when none). */
@@ -151,8 +154,7 @@ export function kill(s: VbaSession, pathname: Value): MaybePromise<void> {
 	if (pattern === undefined) throw new VbaRuntimeError(53);
 	return andThen(w.needFolder(folder), () =>
 		andThen(w.list(folder), (entries) => {
-			const match = wildcardMatcher(pattern);
-			const victims = entries.filter((e) => e.kind === 'file' && !e.hidden && match(e.name));
+			const victims = matchEntries(w, entries, pattern).filter((e) => isListed(e, 0));
 			if (victims.length === 0) throw new VbaRuntimeError(53);
 			const paths = victims.map((e) => [...folder, e.name]);
 			if (paths.some((p) => t.isOpen(p))) throw new VbaRuntimeError(55);
@@ -183,12 +185,15 @@ export function rmDir(s: VbaSession, path: Value): MaybePromise<void> {
 	);
 }
 
-/** `Name oldpath As newpath`: renames or moves a file or folder. */
+/** `Name oldpath As newpath`: renames or moves a file or folder (74 to another drive). */
 export function nameFile(s: VbaSession, oldPath: Value, newPath: Value): MaybePromise<void> {
 	const t = s.files;
 	const w = t.change('Name', DENIED);
 	const from = t.resolve(pathArg(s, oldPath));
-	const to = t.resolve(pathArg(s, newPath));
+	const target = pathArg(s, newPath);
+	const drive = /^([A-Za-z]):/.exec(target)?.[1];
+	if (drive && drive.toUpperCase() !== t.drive.toUpperCase()) throw new VbaRuntimeError(74);
+	const to = t.resolve(target);
 	if (from.length === 0 || to.length === 0) throw new VbaRuntimeError(75);
 	if (t.isOpen(from)) throw new VbaRuntimeError(55);
 	return renameEntry(w, from, to, DENIED);

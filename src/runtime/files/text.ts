@@ -3,7 +3,7 @@
 import { ansiChar } from '../ansi';
 import { packBytes } from '../binary-string';
 import { scalar, toStr } from '../coerce';
-import { dateParts } from '../date-serial';
+import { checkDate, dateParts } from '../date-serial';
 import { printLine, type PrintPart } from '../debug';
 import { chargeWork, DEFAULT_ENV, pollWork } from '../env';
 import { dbcsTable, isDbcs, isLead } from '../dbcs';
@@ -67,7 +67,7 @@ export function writeItem(v: Value): string {
 		case 11:
 			return v.v ? '#TRUE#' : '#FALSE#';
 		case 7: {
-			const p = dateParts(v.v);
+			const p = dateParts(checkDate(v.v));
 			const pad = (x: number, w = 2) => String(x).padStart(w, '0');
 			const day = `${pad(p.year, 4)}-${pad(p.month)}-${pad(p.day)}`;
 			const time = `${pad(p.hour)}:${pad(p.minute)}:${pad(p.second)}`;
@@ -150,7 +150,9 @@ function readField(s: VbaSession, f: OpenFile, kind: InputKind): Field {
 		while (!endsField(peek(f)) && !isBlank(peek(f))) add();
 	} else {
 		while (!endsField(peek(f))) add();
-		text = text.replace(/[ \t]+$/, '');
+		let end = text.length;
+		while (end > 0 && isBlank(text.charCodeAt(end - 1))) end--;
+		text = text.slice(0, end);
 	}
 	while (isBlank(peek(f))) f.pos++;
 	if (peek(f) === 44) f.pos++;

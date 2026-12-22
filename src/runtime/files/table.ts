@@ -84,8 +84,13 @@ export class FileTable {
 	}
 
 	/** A path as the program wrote it, from the current folder (or from `base`). */
-	resolve(text: string, wildcards = false, base: VbaFilePath = this.cwd): VbaFilePath {
-		return resolvePath(text, { drive: this.drive, cwd: base, wildcards });
+	resolve(
+		text: string,
+		wildcards = false,
+		base: VbaFilePath = this.cwd,
+		clamp = false,
+	): VbaFilePath {
+		return resolvePath(text, { drive: this.drive, cwd: base, wildcards, clamp });
 	}
 
 	/** The open file `n`; error 52 (Bad file name or number) when it is not open. */
