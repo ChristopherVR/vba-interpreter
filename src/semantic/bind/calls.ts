@@ -8,11 +8,14 @@ import type { LibraryFunction } from '../library/index';
 import type { BoundProcedure, PropertyGroup } from '../procedure';
 import type { ParamSymbol } from '../symbols';
 import { VARIANT, type StaticType } from '../types';
+import { checkSubscripts } from './array-checks';
 import { checkVariantValue } from './checks';
 import type { BindContext } from './context';
 import type { ExpressionBinder } from './expressions';
 import { bindArgument, isReference, referenceTarget } from './references';
+import { checkMemberArguments } from './name-checks';
 import { bindName, bindingType } from './names';
+import { checkLibraryCall } from './value-checks';
 
 /**
  * Binds `target(args)` (a `CallOrIndex` node, a call statement, or a bare name or member that
@@ -24,6 +27,7 @@ export function bindInvocation(
 	target: Expression,
 	args: readonly Argument[],
 	isStatement: boolean,
+	assigned = false,
 ): StaticType {
 	const ctx = binder.ctx;
 	let b: Binding | undefined;
@@ -36,7 +40,17 @@ export function bindInvocation(
 		ctx.type(target, targetType);
 	}
 	b ??= ctx.table.bindings.get(target);
-	const invocation = decide(binder, b, target, targetType, args, node.kind === 'CallOrIndex');
+	checkSubscripts(ctx, target, targetType, args.length, isStatement);
+	checkMemberArguments(ctx, b, args.length, target);
+	const invocation = decide(
+		binder,
+		b,
+		target,
+		targetType,
+		args,
+		node.kind === 'CallOrIndex',
+		assigned,
+	);
 	ctx.invoke(node, invocation);
 	if (invocation.kind === 'call' && invocation.indexResult) {
 		for (const a of args) if (a.value) binder.value(a.value);
@@ -45,6 +59,7 @@ export function bindInvocation(
 	if (invocation.kind === 'call' || invocation.kind === 'library') {
 		bindSite(binder, invocation.site, args);
 		if (invocation.kind === 'call') return invocation.group.reader?.returnType ?? VARIANT;
+		checkLibraryCall(ctx, invocation.entry, invocation.site);
 		const facts = libraryFacts(ctx, invocation);
 		if (facts) ctx.invoke(node, { ...invocation, ...facts });
 		return invocation.entry.returns;
@@ -69,6 +84,7 @@ function decide(
 	targetType: StaticType,
 	args: readonly Argument[],
 	indexable: boolean,
+	assigned: boolean,
 ): Invocation {
 	const ctx = binder.ctx;
 	switch (b?.kind) {
@@ -76,7 +92,13 @@ function decide(
 			const proc = b.group.reader ?? b.group.any;
 			if (indexable && b.group.reader && proc.params.length === 0 && args.length > 0)
 				return { kind: 'call', group: b.group, site: { params: [], rest: [] }, indexResult: true };
-			return { kind: 'call', group: b.group, site: matchArgs(binder, proc.params, args, target) };
+			if (!b.group.reader && !assigned && !ctx.module.basic) {
+				ctx.report('write-only-property', target.span, b.group.name);
+				return { kind: 'dynamic' };
+			}
+			// `P(1) = x` where P has no Property Get: the value is the accessor's last argument.
+			const site = matchArgs(binder, proc.params, args, target, assigned && !b.group.reader);
+			return { kind: 'call', group: b.group, site };
 		}
 		case 'declare':
 			return { kind: 'declare', symbol: b.symbol };
@@ -191,7 +213,9 @@ function matchLibrary(
 	const slots: (BoundArgument | null)[] = entry.params.slice(0, fixed).map(() => null);
 	const rest: (Expression | null)[] = [];
 	const positional = args.filter((a) => !a.name);
-	const shift = entry.leadingOptional && positional.length <= entry.required ? 1 : 0;
+	const named = (i: number): boolean =>
+		args.some((a) => a.name?.name.toLowerCase() === entry.params[i]?.toLowerCase());
+	const shift = entry.leadingOptional && positional.length <= entry.required && !named(1) ? 1 : 0;
 	let position = shift;
 	for (const a of args) {
 		if (a.name) {
@@ -212,9 +236,11 @@ function matchLibrary(
 		position++;
 	}
 	const given = slots.filter((s) => s !== null).length + rest.length;
-	const required = Math.min(entry.required, fixed);
-	for (let i = shift; i < required; i++)
-		if (slots[i] === null && given < entry.required) {
+	// The required parameters follow an optional first one (InStr's Start).
+	const first = entry.leadingOptional ? 1 : 0;
+	const required = Math.min(entry.required + first, fixed);
+	for (let i = first; i < required; i++)
+		if (slots[i] === null && (given < entry.required || !ctx.module.basic)) {
 			ctx.report('argument-not-optional', at.span, entry.params[i]);
 			break;
 		}
@@ -222,7 +248,7 @@ function matchLibrary(
 }
 
 /** The library functions that take a record's storage rather than its value. */
-const TAKES_RECORD = new Set(['Len', 'LenB', 'VarPtr']);
+const TAKES_RECORD = new Set(['Len', 'LenB', 'VarPtr', 'LBound', 'UBound']);
 
 function argument(binder: ExpressionBinder, entry: LibraryFunction, e: Expression): void {
 	const type = binder.value(e);

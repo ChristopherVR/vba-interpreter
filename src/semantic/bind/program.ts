@@ -18,6 +18,7 @@ import { usesScripting } from '../library/index';
 import { TypeIndex, TypeResolver } from '../types-resolve';
 import { checkInterfaces, checkPublicMembers } from './checks';
 import { BindContext } from './context';
+import { checkDeclarations } from './declaration-checks';
 import { ExpressionBinder } from './expressions';
 import { collectLocals } from './locals';
 import { StatementBinder } from './statements';
@@ -66,6 +67,9 @@ export function bindProgram(
 	const index = new TypeIndex();
 	const types = new TypeResolver(index, options.dataStructs);
 	types.scripting = inputs.some((input) => usesScripting(input.source));
+	types.pointers64 = !Object.entries(options.constants ?? {}).some(
+		([name, value]) => name.toLowerCase() === 'win64' && !value,
+	);
 	const table = new BindingTable();
 	const declarer = new ModuleDeclarer(ids, index, types, sink, options.declares);
 	const modules = inputs.map((input) => {
@@ -114,6 +118,7 @@ export function bindProgram(
 		connectHandlers(m, sink);
 		checkInterfaces(m, sink);
 		checkPublicMembers(m, sink);
+		checkDeclarations(m, project, types, sink);
 	}
 	for (const d of sink.items) {
 		if (d.severity !== 'error') continue;

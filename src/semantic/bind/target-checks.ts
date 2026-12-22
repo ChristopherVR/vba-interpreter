@@ -1,0 +1,167 @@
+// What may stand where a statement needs a variable ([MS-VBAL] 5.4.2.3, 5.4.3.5 to 5.4.3.7, 5.4.5):
+// loop counters, the targets of Input #, Get, LSet, RSet and Mid, and what `=` assigns to. Properties
+// and members bound at run time are left to run time.
+import type { Expression, Statement } from '../../lang/index';
+import type { StaticType } from '../types';
+import { isStorage } from './array-checks';
+import type { BindContext } from './context';
+import { mayBeControl } from './name-checks';
+
+/** An operator, a literal, a constant or the result of a function: nothing to store into. */
+function isNoVariable(ctx: BindContext, e: Expression): boolean {
+	switch (e.kind) {
+		case 'NumberLiteral':
+		case 'StringLiteral':
+		case 'DateLiteral':
+		case 'BooleanLiteral':
+		case 'NothingLiteral':
+		case 'EmptyLiteral':
+		case 'NullLiteral':
+		case 'Unary':
+		case 'Binary':
+		case 'Paren':
+		case 'New':
+		case 'TypeOf':
+		case 'AddressOf':
+			return true;
+		case 'CallOrIndex': {
+			const inv = ctx.table.invocations.get(e);
+			if (inv?.kind === 'library' || inv?.kind === 'declare') return true;
+			return inv?.kind === 'call' && !inv.indexResult && inv.group.method !== null;
+		}
+		case 'Name':
+		case 'MemberAccess': {
+			const b = ctx.table.bindings.get(e);
+			if (mayBeControl(ctx, b)) return false;
+			return (
+				b?.kind === 'const' ||
+				b?.kind === 'enumMember' ||
+				b?.kind === 'libraryConstant' ||
+				b?.kind === 'libraryFunction' ||
+				b?.kind === 'declare' ||
+				(b?.kind === 'procedure' && b.group.method !== null)
+			);
+		}
+		default:
+			return false;
+	}
+}
+
+/** Reports a target that is no variable; true when it was reported (or is a reported constant). */
+export function checkVariableTarget(ctx: BindContext, e: Expression): boolean {
+	if (ctx.module.basic || !isNoVariable(ctx, e)) return false;
+	const kind = ctx.table.bindings.get(e)?.kind;
+	// `checkTarget` has reported a constant as the target of For, LSet, RSet and Mid.
+	if (kind !== 'const' && kind !== 'enumMember' && kind !== 'libraryConstant')
+		ctx.report('variable-required', e.span);
+	return true;
+}
+
+/** Functions of the library whose result is a number although the catalogue leaves it open. */
+const RETURNS_NUMBER: ReadonlySet<string> = new Set(['Len', 'LenB']);
+
+/** `Len("a") = 5`: the result of a library function takes no value unless it may be an object. */
+export function checkFunctionTarget(ctx: BindContext, target: Expression): void {
+	if (ctx.module.basic) return;
+	const b = ctx.table.bindings.get(target);
+	const inv = ctx.table.invocations.get(target);
+	const entry =
+		b?.kind === 'libraryFunction' ? b.entry : inv?.kind === 'library' ? inv.entry : undefined;
+	if (!entry || entry.setter !== null || mayBeControl(ctx, b)) return;
+	if (b?.kind === 'libraryFunction' && entry.required > 0)
+		ctx.report('argument-not-optional', target.span, entry.params[0]);
+	else if (entry.returns.kind === 'scalar' || RETURNS_NUMBER.has(entry.name))
+		ctx.report('function-call-target', target.span);
+}
+
+/** The counter of `For`: no element of an array, no Boolean, no call. */
+export function checkCounter(ctx: BindContext, counter: Expression): void {
+	if (ctx.module.basic || checkVariableTarget(ctx, counter)) return;
+	if (counter.kind === 'CallOrIndex' && ctx.table.invocations.get(counter)?.kind === 'index')
+		ctx.report('variable-required', counter.span);
+}
+
+/**
+ * Opens a loop with its control variable, which no loop of the same kind around it may use. The
+ * caller pops `ctx.loopVariables` after the body.
+ */
+export function openLoop(ctx: BindContext, kind: 'For' | 'ForEach', variable: Expression): void {
+	const b = ctx.table.bindings.get(variable);
+	const symbol =
+		variable.kind === 'Name' && b && isStorage(b) && 'symbol' in b ? b.symbol.id : null;
+	if (
+		symbol !== null &&
+		!ctx.module.basic &&
+		ctx.loopVariables.some((open) => open.symbol === symbol && open.kind === kind)
+	)
+		ctx.report('for-control-in-use', variable.span);
+	ctx.loopVariables.push({ kind, symbol });
+}
+
+/** The target of `LSet` (a String or a record) and `RSet` (a String). */
+export function checkAlignTarget(
+	ctx: BindContext,
+	statement: 'LSet' | 'RSet',
+	target: Expression,
+	type: StaticType,
+): void {
+	if (ctx.module.basic) {
+		if (statement === 'RSet' && type.kind === 'udt') ctx.report('type-mismatch', target.span);
+		return;
+	}
+	if (checkVariableTarget(ctx, target)) return;
+	if (type.kind === 'variant' || (type.kind === 'scalar' && type.name === 'String')) return;
+	if (type.kind === 'udt' && statement === 'LSet') return;
+	// An object that the host knows may stand for a record, or be written by its default member.
+	if (type.kind === 'object' && !type.classModule) return;
+	const element = ctx.table.invocations.get(target)?.kind === 'index';
+	if (!element && !isStorage(ctx.table.bindings.get(target))) return;
+	ctx.report(statement === 'LSet' ? 'lset-target' : 'rset-target', target.span);
+}
+
+/** `Open ... For Input Access Write`: the access the mode leaves no room for. */
+const ACCESS = { Input: 'Read', Output: 'Write', Append: 'Write' } as const;
+
+/** The Access clause of `Open`, and the variables `Get`, `Input #` and `Line Input #` fill. */
+export function checkFileStatement(ctx: BindContext, s: Statement): void {
+	if (ctx.module.basic) return;
+	switch (s.kind) {
+		case 'Open': {
+			const only = s.mode && s.mode in ACCESS ? ACCESS[s.mode as keyof typeof ACCESS] : null;
+			if (only && s.access && s.access !== only) ctx.report('invalid-access-mode', s.span);
+			return;
+		}
+		case 'Get':
+			checkFilled(ctx, s.target);
+			return;
+		case 'LineInput':
+			if (checkFilled(ctx, s.target)) return;
+			checkLineTarget(ctx, s.target);
+			return;
+		case 'Input':
+			for (const target of s.targets) {
+				if (checkFilled(ctx, target) || !isStorage(ctx.table.bindings.get(target))) continue;
+				const type = ctx.table.types.get(target);
+				if (type?.kind === 'array' || type?.kind === 'object')
+					ctx.report('type-mismatch', target.span);
+			}
+			return;
+		default:
+	}
+}
+
+function checkFilled(ctx: BindContext, target: Expression): boolean {
+	if (!isNoVariable(ctx, target)) return false;
+	ctx.report('variable-required', target.span);
+	return true;
+}
+
+/** `Line Input #` reads into a String or a Variant. */
+function checkLineTarget(ctx: BindContext, target: Expression): void {
+	const type = ctx.table.types.get(target);
+	if (!type || type.kind === 'variant' || (type.kind === 'scalar' && type.name === 'String'))
+		return;
+	const element = ctx.table.invocations.get(target)?.kind === 'index';
+	if (element || isStorage(ctx.table.bindings.get(target)))
+		ctx.report('type-mismatch', target.span);
+}

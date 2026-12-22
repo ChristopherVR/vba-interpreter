@@ -18,6 +18,9 @@ export class BindContext {
 	readonly reads: Expression[] = [];
 	/** The loops around the statement being bound (Exit For and Exit Do need theirs). */
 	readonly loopStack: ('For' | 'Do')[] = [];
+	/** The control variables (symbol ids) of the open For and For Each loops, innermost last. */
+	readonly loopVariables: { readonly kind: 'For' | 'ForEach'; readonly symbol: number | null }[] =
+		[];
 
 	constructor(
 		readonly module: BoundModule,

@@ -4,11 +4,26 @@
 import type { Expression, Statement } from '../../lang/index';
 import { VARIANT } from '../types';
 import { isReference } from './references';
-import { checkAssignment, checkForEachVariable, checkForVariable } from './checks';
+import {
+	checkAssignment,
+	checkForEachGroup,
+	checkForEachVariable,
+	checkForVariable,
+	checkWithObject,
+} from './checks';
+import { checkErase, checkReDim } from './array-checks';
 import { bindInvocation, propertySite } from './calls';
 import type { ExpressionBinder } from './expressions';
 import { JUMP_HANDLERS } from './jumps';
 import { declareLocal, declareLocalConst } from './locals';
+import {
+	checkAlignTarget,
+	checkCounter,
+	checkFileStatement,
+	checkFunctionTarget,
+	checkVariableTarget,
+	openLoop,
+} from './target-checks';
 
 /** The statement node of a kind (`GoTo` and `GoSub` share one node type). */
 export type StatementOf<K, S = Statement> = S extends { readonly kind: infer KK }
@@ -72,18 +87,24 @@ const HANDLERS: Table = {
 	},
 	For: (b, s) => {
 		checkForVariable(b.expr.ctx, s.counter, b.expr.target(s.counter, 'Let'));
+		checkCounter(b.expr.ctx, s.counter);
 		b.expr.markWrite(s.counter, 'for');
 		b.expr.value(s.start);
 		b.expr.value(s.end);
 		if (s.step) b.expr.value(s.step);
+		openLoop(b.expr.ctx, 'For', s.counter);
 		loop(b, 'For', s.body);
+		b.expr.ctx.loopVariables.pop();
 	},
 	ForEach: (b, s) => {
 		const element = b.expr.target(s.element, 'Let');
 		b.expr.markWrite(s.element, 'for');
 		const collection = b.expr.value(s.collection);
 		checkForEachVariable(b.expr.ctx, s.element, element, collection);
+		checkForEachGroup(b.expr.ctx, s.collection, collection);
+		openLoop(b.expr.ctx, 'ForEach', s.element);
 		loop(b, 'For', s.body);
+		b.expr.ctx.loopVariables.pop();
 	},
 	DoLoop: (b, s) => {
 		if (s.condition) b.expr.value(s.condition.expression);
@@ -96,6 +117,7 @@ const HANDLERS: Table = {
 	With: (b, s) => {
 		const subjectType = b.expr.objectValue(s.object);
 		const ctx = b.expr.ctx;
+		checkWithObject(ctx, s.object, subjectType);
 		const id = ctx.procedure?.withBlocks.length ?? 0;
 		const block = { id, depth: ctx.withStack.length, statement: s, subjectType };
 		ctx.procedure?.withBlocks.push(block);
@@ -108,11 +130,12 @@ const HANDLERS: Table = {
 		for (const clause of s.clauses) {
 			if (clause.target.kind === 'Name' && !b.expr.ctx.scope.lookup(clause.target.name.name))
 				declareLocal(b.expr.ctx, clause.target.name, null, clause.asClause, [], false);
-			b.expr.target(clause.target, 'Let');
+			const type = b.expr.target(clause.target, 'Let');
 			b.expr.markWrite(clause.target, 'redim');
 			const { ctx } = b.expr;
 			const as = clause.asClause;
 			if (as) ctx.table.redims.set(clause, ctx.types.named(as.type, ctx.module, as.fixedLength));
+			checkReDim(ctx, clause, type);
 			for (const bound of clause.bounds) {
 				if (bound.lower) b.expr.value(bound.lower);
 				b.expr.value(bound.upper);
@@ -121,7 +144,7 @@ const HANDLERS: Table = {
 	},
 	Erase: (b, s) => {
 		for (const t of s.targets) {
-			b.expr.target(t, 'Let');
+			checkErase(b.expr.ctx, t, b.expr.target(t, 'Let'));
 			b.expr.markWrite(t, 'redim');
 		}
 	},
@@ -141,15 +164,16 @@ const HANDLERS: Table = {
 	},
 	MidAssignment: (b, s) => {
 		b.expr.target(s.target, 'Let');
+		checkVariableTarget(b.expr.ctx, s.target);
 		b.expr.markWrite(s.target, 'string');
 		b.expr.value(s.start);
 		if (s.length) b.expr.value(s.length);
 		b.expr.value(s.value);
 	},
-	LSet: (b, s) => b.stringStatement(s.target, s.value),
+	LSet: (b, s) =>
+		checkAlignTarget(b.expr.ctx, 'LSet', s.target, b.stringStatement(s.target, s.value)),
 	RSet: (b, s) => {
-		const type = b.stringStatement(s.target, s.value);
-		if (type.kind === 'udt') b.expr.ctx.report('type-mismatch', s.target.span);
+		checkAlignTarget(b.expr.ctx, 'RSet', s.target, b.stringStatement(s.target, s.value));
 	},
 	Name: (b, s) => {
 		b.expr.value(s.oldPath);
@@ -214,6 +238,7 @@ export class StatementBinder {
 		const head = target.kind === 'CallOrIndex' ? target.target : target;
 		const targetType = this.expr.target(target, statement);
 		checkAssignment(ctx, statement, targetType, valueType);
+		if (assignment === 'Let') checkFunctionTarget(ctx, target);
 		const b = ctx.table.bindings.get(head);
 		if (b?.kind === 'procedure' && (head.kind === 'Name' || head.kind === 'MemberAccess')) {
 			const site = propertySite(this.expr, b.group, assignment, args, target);
@@ -245,6 +270,7 @@ export class StatementBinder {
 				const v = (item as { value?: Expression | null }).value;
 				if (v) this.expr.value(v);
 			}
+		checkFileStatement(this.expr.ctx, s);
 		void VARIANT;
 	}
 }

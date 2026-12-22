@@ -77,6 +77,8 @@ const BUILTIN_SCALARS = new Set<string>([
 export class TypeResolver {
 	/** The project references the Scripting library: its enumerations name types unqualified. */
 	scripting = false;
+	/** The project runs as 64-bit code, where a LongPtr is a LongLong and never a Long. */
+	pointers64 = true;
 	private readonly registered = new Map<string, string>();
 
 	constructor(
@@ -94,6 +96,11 @@ export class TypeResolver {
 			if (this.registered.has(key)) throw new TypeError('Duplicate data structure type name');
 			this.registered.set(key, name);
 		}
+	}
+
+	/** Whether a user-defined type of this name is visible from a module. */
+	hasRecord(name: string, from: BoundModule): boolean {
+		return this.index.udt(name, from) !== undefined;
 	}
 
 	/** Option Compatible makes New optional only for constructible, named types. */

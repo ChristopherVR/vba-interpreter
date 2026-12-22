@@ -4,8 +4,10 @@ import type { Expression } from '../../lang/index';
 import type { ArgumentPassing, BoundArgument } from '../bindings';
 import type { ParamSymbol } from '../symbols';
 import type { StaticType } from '../types';
+import { isStorage } from './array-checks';
 import { checkVariantValue } from './checks';
 import type { ExpressionBinder } from './expressions';
+import { checkArgument } from './value-checks';
 
 /** The passing form of one argument, marking a variable passed ByRef. */
 export function bindArgument(
@@ -19,6 +21,7 @@ export function bindArgument(
 	if (p.type.kind === 'variant') checkVariantValue(binder.ctx, e, binder.objectValue(e));
 	else if (p.type.kind === 'object') binder.objectValue(e);
 	else binder.value(e);
+	const refused = checkArgument(binder.ctx, p, e);
 	let passing: ArgumentPassing = 'value';
 	if (p.passing === 'ByRef') {
 		passing = isReference(binder, e) ? 'ref' : 'temp';
@@ -26,7 +29,7 @@ export function bindArgument(
 	if (passing === 'ref') {
 		e = referenceTarget(binder, e);
 		binder.markWrite(e, 'byref');
-		checkByRefType(binder, p, e);
+		if (!refused) checkByRefType(binder, p, e);
 	}
 	return { expression: e, passing };
 }
@@ -73,8 +76,8 @@ function checkByRefType(binder: ExpressionBinder, p: ParamSymbol, e: Expression)
 		e.kind === 'CallOrIndex' && table.invocations.get(e)?.kind === 'index' ? e.target : e;
 	if (target.kind !== 'Name' && target.kind !== 'MemberAccess') return;
 	const b = table.bindings.get(target);
-	if (b?.kind !== 'variable' && b?.kind !== 'param' && b?.kind !== 'implicit') return;
-	const actual = target === e ? b.symbol.type : table.types.get(e);
+	if (!isStorage(b)) return;
+	const actual = table.types.get(e);
 	if (!actual || !mismatchedReference(p.type, actual)) return;
 	const name = target.kind === 'Name' ? target.name : target.member;
 	binder.ctx.report('byref-argument-type-mismatch', name.span, name.name);
