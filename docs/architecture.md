@@ -86,6 +86,8 @@ classes with their dependencies passed in.
      in it from the first `retain` to the last `release`, so a place retains and releases any
      value the same way. Slots change through `put`, which keeps the count. Only what goes to a
      host or to JavaScript is `escape`d, and is then never terminated.
+     An operand already evaluated has no place yet: `compile/held.ts` holds it, and the object
+     of a call, while a later argument or value runs code that could drop its last reference.
 
 ## Where to add things
 

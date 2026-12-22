@@ -6,7 +6,7 @@ import { andThen, type MaybePromise } from '../async';
 import type { Frame } from '../frame';
 import { arrayIndices } from '../objects/members';
 import { ElementRef, FieldRef } from '../storage';
-import { collect } from './args';
+import { collect } from './collect';
 import type { Compiler, RefEval } from './types';
 import { temp, variableRef } from './variables';
 

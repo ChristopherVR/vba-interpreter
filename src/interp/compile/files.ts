@@ -24,7 +24,7 @@ import {
 import { inputKindOf, recordShapeOf } from '../../exec/file-shapes';
 import type { MaybePromise } from '../async';
 import type { Frame } from '../frame';
-import { collect, type Part } from './args';
+import { collect, type Part } from './collect';
 import type { StatementCompilerLike, StatementHandlers } from './statement-types';
 
 type Step = (f: Frame) => MaybePromise<number | undefined>;

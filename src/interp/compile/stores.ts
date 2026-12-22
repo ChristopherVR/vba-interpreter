@@ -32,6 +32,7 @@ import { TempCell } from '../storage';
 import { asDate } from './date-store';
 import { asCurrency } from './double-expression';
 import { dynamicCall, invocationValue } from './calls';
+import { mayDrop, noted, whileHeld } from './held';
 import type { Compiler, Eval, RefEval } from './types';
 import { variableRef } from './variables';
 
@@ -131,7 +132,8 @@ export function assignment(x: Compiler, s: AssignmentStatement): Eval {
 	// default property. For scalar values this is the same store that Let uses.
 	const to = kind === 'let' ? x.ctx.typeOf(s.target) : undefined;
 	const cur = to && (asCurrency(x, s.value, to) ?? asDate(x, s.value, to));
-	return assignTo(x, s.target, basic === 'variant' ? 'set' : kind, cur ?? rhs(x, s.value, kind));
+	const value = noted(x.ctx, s.value, cur ?? rhs(x, s.value, kind));
+	return assignTo(x, s.target, basic === 'variant' ? 'set' : kind, value);
 }
 
 function dynamicStore(
@@ -238,6 +240,7 @@ function memberStore(
 				target.kind === 'DictionaryAccess' || (b.kind === 'member' && b.dictionary);
 			const name = dictionary ? '' : b.name;
 			const key = target.kind === 'DictionaryAccess' ? target.key.name : b.name;
+			const drops = mayDrop(x.ctx, [], value);
 			return (f: Frame) => {
 				const o = object(f);
 				const put = (ov: Value): MaybeValue => {
@@ -246,7 +249,9 @@ function memberStore(
 					const go = (val: Value) => member(objectOf(ov), name, kind, refs, undefined, f.run, val);
 					return v instanceof Promise ? v.then(go) : go(v);
 				};
-				return o instanceof Promise ? o.then(put) : put(o);
+				// The value may drop what held the object.
+				const on = (ov: Value) => (drops ? whileHeld(ov, () => put(ov)) : put(ov));
+				return o instanceof Promise ? o.then(on) : on(o);
 			};
 		}
 		default:
