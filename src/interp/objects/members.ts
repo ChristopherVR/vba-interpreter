@@ -25,7 +25,7 @@ import { scalarOf } from '../ops';
 import type { RunContext } from '../run-context';
 import { ClassInstance, type Access, type NamedRefs } from './class-instance';
 import { InterfaceView } from './interface-view';
-import { escape } from './lifetime';
+import { escape, isHeld } from './lifetime';
 import { ElementRef, letPlaceOfRef } from '../storage';
 
 /** The object a value holds: error 91 for Nothing, 424 for a value that is not an object. */
@@ -44,7 +44,7 @@ const values = (args: readonly (Ref | null)[], counting: boolean): Value[] =>
 	args.map((a) => {
 		if (!a) return MISSING;
 		const v = a.get();
-		if (!counting) escape(v);
+		if (!counting && isHeld(v)) escape(v);
 		return v;
 	});
 
@@ -97,7 +97,8 @@ export function member(
 			return andThen(settleMember(o, name, given, mayWait), (a) => {
 				const r = access === 'get' ? o.get(name, a.args, a.named) : o.call(name, a.args, a.named);
 				if (counting) return r;
-				return r instanceof Promise ? r.then(hosted) : hosted(r);
+				if (r instanceof Promise) return r.then(hosted);
+				return r.vt === 8192 || r.vt === 36 ? hosted(r) : r;
 			});
 		}
 		case 'set':

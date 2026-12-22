@@ -95,10 +95,11 @@ export function procedureCall(
 			if (!value) return andThen(argsOf(f), (r) => withArgs(r));
 			return andThen(value(f), (rhs) => andThen(argsOf(f), (r) => withArgs(r, rhs)));
 		};
-		const on = (o: ClassInstance | null): MaybeValue =>
-			drops && o ? whileHeld({ vt: 9, v: o }, () => call(o)) : call(o);
 		const instance = me(f);
-		return instance instanceof Promise ? instance.then(on) : on(instance);
+		if (!drops) return instance instanceof Promise ? instance.then(call) : call(instance);
+		const held = (o: ClassInstance | null): MaybeValue =>
+			o ? whileHeld({ vt: 9, v: o }, () => call(o)) : call(o);
+		return instance instanceof Promise ? instance.then(held) : held(instance);
 	};
 }
 
@@ -219,8 +220,9 @@ function memberCall(
 			};
 			return a instanceof Promise ? a.then(call) : call(a);
 		};
-		const on = (ov: Value) => (drops ? whileHeld(ov, () => go(ov)) : go(ov));
-		return o instanceof Promise ? o.then(on) : on(o);
+		if (!drops) return o instanceof Promise ? o.then(go) : go(o);
+		const held = (ov: Value) => whileHeld(ov, () => go(ov));
+		return o instanceof Promise ? o.then(held) : held(o);
 	};
 }
 
