@@ -57,6 +57,8 @@ export class BoundModule {
 	readonly procedures: BoundProcedure[] = [];
 	/** Procedures by lower-case name. */
 	readonly groups = new Map<string, PropertyGroup>();
+	/** Enum member names (lower case) that two Enums of the module share: a use needs its Enum. */
+	readonly sharedEnumMembers = new Set<string>();
 	/** Every module-level name (lower case). */
 	readonly members = new Map<string, ModuleMemberSymbol>();
 	/** `DefInt A-Z` and friends: the type of each letter (lower case). */

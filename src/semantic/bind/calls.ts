@@ -24,6 +24,8 @@ export function bindInvocation(
 	target: Expression,
 	args: readonly Argument[],
 	isStatement: boolean,
+	/** `target(args) = value`: a property without a Get is matched by its other parameters. */
+	isTarget = false,
 ): StaticType {
 	const ctx = binder.ctx;
 	let b: Binding | undefined;
@@ -36,7 +38,15 @@ export function bindInvocation(
 		ctx.type(target, targetType);
 	}
 	b ??= ctx.table.bindings.get(target);
-	const invocation = decide(binder, b, target, targetType, args, node.kind === 'CallOrIndex');
+	const invocation = decide(
+		binder,
+		b,
+		target,
+		targetType,
+		args,
+		node.kind === 'CallOrIndex',
+		isTarget,
+	);
 	ctx.invoke(node, invocation);
 	if (invocation.kind === 'call' && invocation.indexResult) {
 		for (const a of args) if (a.value) binder.value(a.value);
@@ -69,6 +79,7 @@ function decide(
 	targetType: StaticType,
 	args: readonly Argument[],
 	indexable: boolean,
+	isTarget: boolean,
 ): Invocation {
 	const ctx = binder.ctx;
 	switch (b?.kind) {
@@ -76,7 +87,12 @@ function decide(
 			const proc = b.group.reader ?? b.group.any;
 			if (indexable && b.group.reader && proc.params.length === 0 && args.length > 0)
 				return { kind: 'call', group: b.group, site: { params: [], rest: [] }, indexResult: true };
-			return { kind: 'call', group: b.group, site: matchArgs(binder, proc.params, args, target) };
+			const writeOnly = isTarget && !b.group.reader;
+			return {
+				kind: 'call',
+				group: b.group,
+				site: matchArgs(binder, proc.params, args, target, writeOnly),
+			};
 		}
 		case 'declare':
 			return { kind: 'declare', symbol: b.symbol };

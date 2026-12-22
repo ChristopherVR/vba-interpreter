@@ -31,13 +31,27 @@ export class TypeIndex {
 		push(this.enums, e.name, e);
 	}
 
-	/** A UDT visible from `from`: its own module's first, then a Public one. */
-	udt(name: string, from: BoundModule): UdtSymbol | undefined {
-		return visible(this.udts.get(name.toLowerCase()), from);
+	/** A UDT visible from `from`: the qualifying module's, its own module's, then a Public one. */
+	udt(name: string, from: BoundModule, owner?: string): UdtSymbol | undefined {
+		return visible(this.udts.get(name.toLowerCase()), from, owner);
 	}
 
-	enum(name: string, from: BoundModule): EnumSymbol | undefined {
-		return visible(this.enums.get(name.toLowerCase()), from);
+	enum(name: string, from: BoundModule, owner?: string): EnumSymbol | undefined {
+		return visible(this.enums.get(name.toLowerCase()), from, owner);
+	}
+
+	/** Whether two other modules make a type of this name Public, and `from` declares none. */
+	isAmbiguous(name: string, from: BoundModule): boolean {
+		const key = name.toLowerCase();
+		const own = from.name.toLowerCase();
+		const owners = new Set<string>();
+		for (const list of [this.udts.get(key), this.enums.get(key)])
+			for (const type of list ?? []) {
+				const module = type.module.toLowerCase();
+				if (module === own) return false;
+				if (type.isPublic) owners.add(module);
+			}
+		return owners.size > 1;
 	}
 }
 
@@ -51,8 +65,11 @@ function push<T>(map: Map<string, T[]>, name: string, item: T): void {
 function visible<T extends { module: string; isPublic: boolean }>(
 	list: readonly T[] | undefined,
 	from: BoundModule,
+	owner?: string,
 ): T | undefined {
 	if (!list) return undefined;
+	const named = owner && list.find((s) => s.isPublic && s.module.toLowerCase() === owner);
+	if (named) return named;
 	return (
 		list.find((s) => s.module.toLowerCase() === from.name.toLowerCase()) ??
 		list.find((s) => s.isPublic)
@@ -109,6 +126,11 @@ export class TypeResolver {
 		);
 	}
 
+	/** Whether an unqualified type name could be a Public type of either of two other modules. */
+	isAmbiguous(type: TypeRef, from: BoundModule): boolean {
+		return !type.builtin && type.parts.length === 1 && this.index.isAmbiguous(type.name, from);
+	}
+
 	/** The type a `TypeRef` names, seen from module `from`; undefined for an unknown UDT name. */
 	named(type: TypeRef, from: BoundModule, fixedLength: AsClause['fixedLength'] = null): StaticType {
 		if (type.builtin) {
@@ -135,9 +157,10 @@ export class TypeResolver {
 				return { kind: 'object', className: type.name, classModule: null };
 		}
 		if (qualifier === undefined || qualifier !== 'vba') {
-			const udt = this.index.udt(last, from);
+			const owner = qualifier && type.parts.at(-2)?.name.toLowerCase();
+			const udt = this.index.udt(last, from, owner);
 			if (udt) return { kind: 'udt', udt };
-			const e = this.index.enum(last, from);
+			const e = this.index.enum(last, from, owner);
 			if (e) return scalarType('Long', null, e.name);
 			const cls = this.index.classes.get(last.toLowerCase());
 			if (cls) return { kind: 'object', className: cls.name, classModule: cls.name };

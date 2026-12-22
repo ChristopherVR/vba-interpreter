@@ -151,6 +151,8 @@ export interface RaiseEventStatement {
 	readonly name: NameRef;
 	/** The arguments, in order. */
 	readonly args: readonly Argument[];
+	/** Set for `RaiseEvent Name()`: VBA refuses empty parentheses here. */
+	readonly emptyParentheses?: true;
 }
 
 /** `Mid[B][$](target, start[, length]) = value`. */

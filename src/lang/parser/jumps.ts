@@ -49,8 +49,15 @@ export class JumpParser extends ParserPart {
 			case 'raiseevent':
 				return this.#keywordAnd((start) => {
 					const name = this.parser.declarations.nameRef();
-					const args = this.p.eatPunct('(') ? this.parser.arguments.list(true) : [];
-					return { kind: 'RaiseEvent', span: start.span, name, args };
+					const parenthesised = this.p.eatPunct('(');
+					const args = parenthesised ? this.parser.arguments.list(true) : [];
+					return {
+						kind: 'RaiseEvent',
+						span: start.span,
+						name,
+						args,
+						...(parenthesised && args.length === 0 ? { emptyParentheses: true } : {}),
+					};
 				});
 			case 'lset':
 			case 'rset':

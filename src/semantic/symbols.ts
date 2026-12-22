@@ -187,6 +187,8 @@ export interface UdtFieldSymbol {
 	readonly type: StaticType;
 	/** Array bounds of an array field; null when not an array. */
 	readonly bounds: readonly ArrayBound[] | null;
+	/** `As New Class`: the object is created on first use. */
+	readonly isNew?: boolean;
 }
 
 /** A user-defined type, declared with `Type ... End Type`. */

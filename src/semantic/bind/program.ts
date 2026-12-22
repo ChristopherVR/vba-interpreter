@@ -18,6 +18,7 @@ import { usesScripting } from '../library/index';
 import { TypeIndex, TypeResolver } from '../types-resolve';
 import { checkInterfaces, checkPublicMembers } from './checks';
 import { BindContext } from './context';
+import { checkDeclarations } from './declaration-checks';
 import { ExpressionBinder } from './expressions';
 import { collectLocals } from './locals';
 import { StatementBinder } from './statements';
@@ -115,6 +116,7 @@ export function bindProgram(
 		checkInterfaces(m, sink);
 		checkPublicMembers(m, sink);
 	}
+	checkDeclarations(modules, { project, types, table, sink });
 	for (const d of sink.items) {
 		if (d.severity !== 'error') continue;
 		const m = modules.find((x) => x.name === d.module);

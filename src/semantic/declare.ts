@@ -135,7 +135,13 @@ export class ModuleDeclarer {
 		m.enums.push(symbol);
 		this.index.addEnum(symbol);
 		this.addMember(m, decl.name, symbol);
-		for (const member of members) m.members.set(member.name.toLowerCase(), member);
+		const own = new Set<ModuleMemberSymbol>(members);
+		for (const member of members) {
+			const key = member.name.toLowerCase();
+			const known = m.members.get(key);
+			if (known && 'enumName' in known && !own.has(known)) m.sharedEnumMembers.add(key);
+			m.members.set(key, member);
+		}
 	}
 
 	/** Pass 2: UDT fields, variables, constants, events, Declares, procedures, Implements. */
@@ -253,6 +259,7 @@ export class ModuleDeclarer {
 				name: f.name.name,
 				type: this.types.declared(f.name, f.asClause, bounds, m),
 				bounds,
+				...(f.asClause?.isNew && !m.basic ? { isNew: true } : {}),
 			});
 		}
 	}
