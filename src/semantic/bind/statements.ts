@@ -14,7 +14,8 @@ import {
 	checkWithObject,
 } from './checks';
 import { checkErase, checkReDim } from './array-checks';
-import { bindInvocation, propertySite, throughResult } from './calls';
+import { propertySite, throughResult } from './assignment-calls';
+import { bindInvocation } from './calls';
 import type { ExpressionBinder } from './expressions';
 import { JUMP_HANDLERS } from './jumps';
 import { declareLocal, declareLocalConst } from './locals';

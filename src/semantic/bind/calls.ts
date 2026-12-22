@@ -5,7 +5,6 @@ import { isStaticallyTyped, typedLengthVt, type BoundLookup } from '../operands'
 import type { Argument, Expression, Statement } from '../../lang/index';
 import type { ArgumentPassing, Binding, BoundArgument, CallSite, Invocation } from '../bindings';
 import type { LibraryFunction } from '../library/index';
-import type { BoundProcedure, PropertyGroup } from '../procedure';
 import type { ParamSymbol } from '../symbols';
 import { VARIANT, type StaticType } from '../types';
 import { checkSubscripts } from './array-checks';
@@ -289,45 +288,6 @@ const arg = (
 function bindSite(binder: ExpressionBinder, site: CallSite, args: readonly Argument[]): void {
 	for (const e of site.rest) if (e && !binder.ctx.table.types.has(e)) binder.objectValue(e);
 	void args;
-}
-
-/** Binds an assignment to a Property Let/Set with arguments (`Foo(1) = x`, `Module2.P(i) = x`). */
-export function propertySite(
-	binder: ExpressionBinder,
-	group: PropertyGroup,
-	assignment: 'Let' | 'Set',
-	args: readonly Argument[],
-	at: Expression,
-): CallSite | null {
-	const proc: BoundProcedure | null = assignment === 'Set' ? group.set : group.let;
-	if (!proc) return null;
-	return matchArgs(binder, proc.params, args, at, true);
-}
-
-/**
- * An assignment to a Function or Property Get that has no Let or Set of its own, when what it
- * returns may be an object: that object's default member takes the value, with the arguments a
- * procedure without parameters does not take. Null when the editor refuses the assignment.
- */
-export function throughResult(
-	binder: ExpressionBinder,
-	group: PropertyGroup,
-	assignment: 'Let' | 'Set',
-	args: readonly Argument[],
-	at: Expression,
-): Invocation | null {
-	const reader = group.reader;
-	const type = reader?.returnType;
-	if (!reader || reader.kind === 'Sub' || (type && type.kind !== 'variant' && type.kind !== 'object')) return null;
-	if (reader.params.length === 0 && args.length > 0)
-		return { kind: 'call', group, site: { params: [], rest: [] }, indexResult: true };
-	if (assignment === 'Set') return null;
-	return {
-		kind: 'call',
-		group,
-		site: matchArgs(binder, reader.params, args, at),
-		throughResult: true,
-	};
 }
 
 /** Facts of a library call that depend on its first argument's type (typed Len, conversions). */

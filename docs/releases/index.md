@@ -2,6 +2,7 @@
 
 | Version              | Date       | Highlights                                                                               |
 | -------------------- | ---------- | ---------------------------------------------------------------------------------------- |
+| [0.2.116](./0.2.116) | 2026-12-22 | Compared with Microsoft's reference: comparisons, files, compile errors, limits.         |
 | [0.2.115](./0.2.115) | 2026-12-22 | English and localized day names in East Asian Format; Turkish comparison.                |
 | [0.2.114](./0.2.114) | 2026-12-22 | Named default arguments, async default members, forms as objects, paused debugging.      |
 | [0.2.106](./0.2.106) | 2026-12-22 | Form modules, debugger watches, host Declare and Shell, more library and compile errors. |
