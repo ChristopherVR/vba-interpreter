@@ -17,6 +17,8 @@ const LITERAL_TYPES = {
 	Currency: scalarType('Currency'),
 } as const;
 
+const SINGLE_SAFE = new Set(['Byte', 'Boolean', 'Integer', 'Single']);
+const ARITHMETIC = new Set(['+', '-', '*']);
 const COMPARISONS = new Set(['=', '<>', '<', '>', '<=', '>=', 'Like', 'Is']);
 const LOGICAL = new Set(['And', 'Or', 'Xor', 'Eqv', 'Imp']);
 
@@ -255,7 +257,8 @@ export class ExpressionBinder {
 		if (isVariant(a) || isVariant(b) || a.kind !== 'scalar' || b.kind !== 'scalar') return VARIANT;
 		if (COMPARISONS.has(op)) return scalarType('Boolean');
 		if (op === '&') return scalarType('String');
-		if (op === '/' || op === '^') return scalarType('Double');
+		if (op === '^') return scalarType('Double');
+		if (op === '/') return scalarType(givesSingle(a.name, b.name) ? 'Single' : 'Double');
 		if (
 			(a.name === 'Currency' && (b.name === 'Single' || b.name === 'Double')) ||
 			(b.name === 'Currency' && (a.name === 'Single' || a.name === 'Double'))
@@ -264,6 +267,15 @@ export class ExpressionBinder {
 			if (op === '*') return scalarType('Double');
 		}
 		if (LOGICAL.has(op) && a.name === 'Boolean' && b.name === 'Boolean') return a;
-		return widerScalar(a, b);
+		const wide = widerScalar(a, b);
+		if (wide.name === 'Single' && ARITHMETIC.has(op) && !givesSingle(a.name, b.name))
+			return scalarType('Double');
+		return wide;
 	}
+}
+
+/** Arithmetic with a Single stays Single only with a type a Single holds exactly: not a Long. */
+function givesSingle(a: string, b: string): boolean {
+	const exact = (name: string) => SINGLE_SAFE.has(name);
+	return (a === 'Single' && exact(b)) || (b === 'Single' && exact(a));
 }
