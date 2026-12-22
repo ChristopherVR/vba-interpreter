@@ -1,6 +1,6 @@
 // What compiling one procedure (or one module's constant expressions) needs: the bound program's
 // tables, the module and procedure being compiled, and the interpreter's services.
-import type { Expression, Statement } from '../../lang/index';
+import type { Expression, Statement, ReDimClause } from '../../lang/index';
 import type {
 	Binding,
 	BoundModule,
@@ -37,6 +37,10 @@ export class CompileContext {
 
 	typeOf(e: Expression): StaticType {
 		return this.program.typeOf(e);
+	}
+
+	redimType(clause: ReDimClause): StaticType | undefined {
+		return this.program.redimType(clause);
 	}
 
 	withBlock(e: Expression): WithBlock | undefined {

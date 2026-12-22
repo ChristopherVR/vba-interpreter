@@ -1,7 +1,7 @@
 // The bound program: the modules with their symbols, and side tables keyed by AST node that say
 // what each name, call and `.member` refers to. It is the one model both executors read: the
 // interpreter walks it, the compiler emits JavaScript from it.
-import type { Expression, Statement } from '../lang/index';
+import type { Expression, ReDimClause, Statement } from '../lang/index';
 import type { Binding, Invocation, WithBlock } from './bindings';
 import type { BindContext } from './bind/context';
 import type { BoundDiagnostic } from './diagnostics';
@@ -18,6 +18,8 @@ export class BindingTable {
 	readonly invocations = new Map<Expression | Statement, Invocation>();
 	/** The `With` block of each `.member` or `!key` written without an object. */
 	readonly withRefs = new Map<Expression, WithBlock>();
+	/** The element type each ReDim clause names with `As`. */
+	readonly redims = new Map<ReDimClause, StaticType>();
 	/** The static type of each expression the binder could type. */
 	readonly types = new Map<Expression, StaticType>();
 	/** Values used as objects (Set, Is, a Variant or Object argument): no default member is read. */
@@ -91,6 +93,11 @@ export class BoundProgram {
 	/** The `With` block a `.member` or `!key` with no object refers to. */
 	withBlock(node: Expression): WithBlock | undefined {
 		return this.table.withRefs.get(node);
+	}
+
+	/** The element type the `As` clause of a ReDim gives, or undefined without one. */
+	redimType(clause: ReDimClause): StaticType | undefined {
+		return this.table.redims.get(clause);
 	}
 
 	/** The static type of an expression (Variant when nothing is known). */

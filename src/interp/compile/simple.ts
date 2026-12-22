@@ -37,7 +37,10 @@ function redimClause(c: StatementCompilerLike, clause: ReDimClause, preserve: bo
 		bounds.push(c.x.scalar(b.upper));
 	}
 	const t = c.x.ctx.typeOf(clause.target);
-	const element: StaticType = t.kind === 'array' ? t.element : { kind: 'variant' };
+	// `As` gives the elements of an array in a Variant their type; without it an array already
+	// there keeps its own.
+	const named = t.kind === 'array' ? undefined : c.x.ctx.redimType(clause);
+	const element: StaticType = t.kind === 'array' ? t.element : (named ?? { kind: 'variant' });
 	const vt = elementVt(element);
 	const elementOptions = c.x.ctx.cells.elementOptions(element);
 	c.b.emit((f) => {
@@ -55,7 +58,7 @@ function redimClause(c: StatementCompilerLike, clause: ReDimClause, preserve: bo
 				if (cur.vt === 8192 && (preserve || cell instanceof ArrayCell))
 					cur.v.redim(dims, preserve, !(cell instanceof ArrayCell));
 				else {
-					const a = new VbaArray(cur.vt === 8192 ? cur.v.elemVt : vt, dims, {
+					const a = new VbaArray(cur.vt === 8192 && !named ? cur.v.elemVt : vt, dims, {
 						env: f.session,
 						...elementOptions,
 					});
