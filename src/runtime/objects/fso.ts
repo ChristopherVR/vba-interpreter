@@ -204,16 +204,16 @@ const makeFso = hostClass<FsoState>({
 					),
 				),
 		},
-		Drives: { params: [], get: (st) => drivesObject(st.session) },
+		Drives: { params: [], get: (st) => drivesObject(st.session, makeFolder) },
 		GetDrive: {
 			params: ['DriveSpec'],
 			required: 1,
-			get: (st, [d]) => getDrive(st.session, text(st.session, d)),
+			get: (st, [d]) => getDrive(st.session, text(st.session, d), makeFolder),
 		},
 		GetSpecialFolder: {
 			params: ['SpecialFolder'],
 			required: 1,
-			get: (st, [which]) => specialFolder(st.session, which),
+			get: (st, [which]) => specialFolder(st.session, which, makeFolder),
 		},
 		// A console's streams: Office has none.
 		GetStandardStream: { get: () => notSupported('FileSystemObject.GetStandardStream') },

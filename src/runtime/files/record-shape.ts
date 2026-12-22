@@ -11,18 +11,7 @@ export interface RecordShape {
 	readonly fixedLength?: number;
 }
 
-export const SCALAR_BYTES: Readonly<Record<number, number>> = {
-	2: 2,
-	3: 4,
-	4: 4,
-	5: 8,
-	6: 8,
-	7: 8,
-	10: 4,
-	11: 2,
-	17: 1,
-	20: 8,
-};
+export { SCALAR_BYTES } from '../scalar-bytes';
 
 /** How a field of a user-defined type is laid out. */
 export const fieldShape = (f: UdtField): RecordShape => ({
@@ -34,6 +23,9 @@ export const fieldShape = (f: UdtField): RecordShape => ({
 // Top-level Binary transfers use the caller's existing dimensions.
 export const hasArrayDescriptor = (a: VbaArray, top: boolean, binary: boolean): boolean =>
 	!a.fixed && !(top && binary);
+
+/** Variants inside arrays inside Variants, at most: a file cannot nest deeper than the stack. */
+export const MAX_NESTING = 64;
 
 /** The fixed width belongs to each element, independently of the array bounds. */
 export const elementShape = (a: VbaArray): RecordShape => ({

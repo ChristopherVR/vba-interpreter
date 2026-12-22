@@ -3,17 +3,20 @@
 // serial number, volume name) comes from the platform's `driveInfo`, else error 445.
 import { VbaRuntimeError, notSupported, raise } from '../errors';
 import { andThen } from '../files/work';
-import type { MaybePromise } from '../host';
+import type { MaybePromise, VbaObject } from '../host';
 import { hostClass, type MemberDef } from '../host-class';
 import type { VbaDriveInfo, VbaFilePath } from '../platform';
 import type { VbaSession } from '../session';
 import { vBool, vDbl, vLng, vObj, vStr, type Value } from '../value';
-import { num, text, work } from './fso-common';
-import { makeFolder } from './fso-items';
+import { num, text, work, type Item } from './fso-common';
 import { driveOf, extensionOf } from './fso-paths';
+
+/** Makes a Folder object (fso-items.ts, which itself needs this module). */
+type MakeFolder = (it: Item) => VbaObject;
 
 interface DriveState {
 	readonly session: VbaSession;
+	readonly folder: MakeFolder;
 }
 
 const path = (d: DriveState): string => `${d.session.files.drive.toUpperCase()}:`;
@@ -48,7 +51,7 @@ const makeDriveObject = hostClass<DriveState>({
 		Path: { params: [], get: (d) => vStr(path(d)) },
 		RootFolder: {
 			params: [],
-			get: (d) => vObj(makeFolder({ session: d.session, path: [] })),
+			get: (d) => vObj(d.folder({ session: d.session, path: [] })),
 		},
 		IsReady: { params: [], get: () => vBool(true) },
 		ShareName: { params: [], get: () => vStr('') },
@@ -63,17 +66,17 @@ const makeDriveObject = hostClass<DriveState>({
 	},
 });
 
-export function driveObject(session: VbaSession): Value {
+export function driveObject(session: VbaSession, folder: MakeFolder): Value {
 	session.files.fs('Drive');
-	return vObj(makeDriveObject({ session }));
+	return vObj(makeDriveObject({ session, folder }));
 }
 
 /** The one drive, by letter, `C:` or `C:\`: 5 for what is no drive, 68 for another letter. */
-export function getDrive(session: VbaSession, spec: string): Value {
+export function getDrive(session: VbaSession, spec: string, folder: MakeFolder): Value {
 	const named = /^([A-Za-z])(?::[\\/]?)?$/.exec(spec);
 	if (!named) raise(driveOf(spec).startsWith('\\\\') ? 76 : 5);
 	if ((named[1] as string).toUpperCase() !== session.files.drive.toUpperCase()) raise(68);
-	return driveObject(session);
+	return driveObject(session, folder);
 }
 
 const makeDrives = hostClass<DriveState>({
@@ -84,25 +87,29 @@ const makeDrives = hostClass<DriveState>({
 		Item: {
 			params: ['Key'],
 			required: 1,
-			get: (d, [k]) => getDrive(d.session, text(d.session, k)),
+			get: (d, [k]) => getDrive(d.session, text(d.session, k), d.folder),
 		},
 	},
-	enumerate: (d) => [driveObject(d.session)],
+	enumerate: (d) => [driveObject(d.session, d.folder)],
 });
 
-export function drivesObject(session: VbaSession): Value {
+export function drivesObject(session: VbaSession, folder: MakeFolder): Value {
 	session.files.fs('Drives');
-	return vObj(makeDrives({ session }));
+	return vObj(makeDrives({ session, folder }));
 }
 
 /** `GetSpecialFolder(0 | 1 | 2)`: the Windows, system and temporary folders of the platform. */
-export function specialFolder(session: VbaSession, which: Value | undefined): Value {
+export function specialFolder(
+	session: VbaSession,
+	which: Value | undefined,
+	folder: MakeFolder,
+): Value {
 	const kinds = ['windows', 'system', 'temporary'] as const;
 	const kind = kinds[num(session, which, -1)];
 	if (!kind) throw new VbaRuntimeError(5);
-	const folder = session.files.fs('GetSpecialFolder').specialFolders?.[kind];
-	if (folder === undefined) return notSupported(`The ${kind} folder`);
-	return vObj(makeFolder({ session, path: session.files.resolve(folder) }));
+	const at = session.files.fs('GetSpecialFolder').specialFolders?.[kind];
+	if (at === undefined) return notSupported(`The ${kind} folder`);
+	return vObj(folder({ session, path: session.files.resolve(at) }));
 }
 
 /**

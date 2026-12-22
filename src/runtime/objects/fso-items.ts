@@ -92,7 +92,7 @@ function common(kind: 'file' | 'directory', missing: number) {
 					? NOTHING
 					: vObj(makeFolder({ session: it.session, path: it.path.slice(0, -1) })),
 		},
-		Drive: { params: [], get: (it: Item) => driveObject(it.session) },
+		Drive: { params: [], get: (it: Item) => driveObject(it.session, makeFolder) },
 		Type: {
 			params: [],
 			get: (it: Item) =>

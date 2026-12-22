@@ -295,8 +295,40 @@ describe('LSet between records', () => {
 		const t = Long2.create();
 		lsetRecord(t, vUdt(s));
 		expect([t.get('A'), t.get('B')]).toEqual([vStr('xy'), vStr('z   ')]);
-		const n = defineUdt('N', [{ name: 'X', vt: VT.Long }]).create();
+		const n = defineUdt('N', [{ name: 'X', vt: VT.String }]).create();
 		expect(code(() => lsetRecord(n, vUdt(s)))).toBe(445);
+	});
+
+	it('copies the bytes of plain fields where Office aligns them', () => {
+		const Parts = defineUdt('Parts', [
+			{ name: 'Lo', vt: VT.Integer },
+			{ name: 'Hi', vt: VT.Integer },
+			{
+				name: 'Rest',
+				vt: VT.Array,
+				array: () => new VbaArray(VT.Byte, [{ lo: 0, hi: 11 }], { fixed: true }),
+			},
+		]);
+		const Whole = defineUdt('Whole', [
+			{ name: 'L', vt: VT.Long },
+			{ name: 'D', vt: VT.Double },
+		]);
+		const w = Whole.create();
+		w.set('L', vLng(0x20001));
+		w.set('D', vDbl(1));
+		const p = Parts.create();
+		lsetRecord(p, vUdt(w));
+		expect([p.get('Lo'), p.get('Hi')]).toEqual([vInt(1), vInt(2)]);
+		const rest = p.get('Rest');
+		expect(rest.vt === VT.Array && rest.v.values().map((b) => 'v' in b && b.v)).toEqual([
+			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xf0, 0x3f,
+		]);
+		// A shorter source leaves what follows it alone.
+		const One = defineUdt('One', [{ name: 'I', vt: VT.Integer }]);
+		const one = One.create();
+		one.set('I', vInt(9));
+		lsetRecord(w, vUdt(one));
+		expect([w.get('L'), w.get('D')]).toEqual([vLng(0x20009), vDbl(1)]);
 	});
 });
 

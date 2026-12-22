@@ -1,19 +1,27 @@
 // Get and Put: variables as bytes, the layout VBA documents for Binary and Random files. Numbers
 // are little-endian; a Variant starts with its 2-byte VarType; a variable-length string has a 2-byte
 // length except at the top level of a Binary file; a dynamic array in Random or a UDT has a
-// 2-byte rank, then a 4-byte count and a 4-byte lower bound per dimension.
+// 2-byte rank, then a 4-byte count and a 4-byte lower bound per dimension, and so has an array in
+// a Variant, whose VarType is 8192 plus its elements'.
 import type { VbaArray } from '../array';
 import { DEFAULT_ENV, type VbaEnv } from '../env';
-import { VbaRuntimeError, notSupported } from '../errors';
+import { VbaRuntimeError } from '../errors';
 import { checkStringLength } from '../limits';
 import type { WindowsCodePage } from '../locale';
 import type { VbaSession } from '../session';
+import { SCALAR_BYTES, scalarInto } from '../scalar-bytes';
 import type { Udt } from '../udt';
 import type { Ref } from '../ref';
 import { VT, type Value } from '../value';
 import { encodeAnsi, type OpenFile } from './open-file';
 import { Reader, getValue } from './record-read';
-import { elementShape, fieldShape, hasArrayDescriptor, type RecordShape } from './record-shape';
+import {
+	MAX_NESTING,
+	elementShape,
+	fieldShape,
+	hasArrayDescriptor,
+	type RecordShape,
+} from './record-shape';
 
 export type { RecordShape } from './record-shape';
 
@@ -24,6 +32,8 @@ class Writer {
 	) {}
 	private chunks: Uint8Array[] = [];
 	length = 0;
+	/** Arrays in Variants open around the value being written. */
+	nesting = 0;
 	push(b: Uint8Array): void {
 		this.chunks.push(b);
 		this.length += b.length;
@@ -45,26 +55,7 @@ class Writer {
 }
 
 function putScalar(w: Writer, v: Value): void {
-	switch (v.vt) {
-		case 2:
-		case 11:
-			return w.num(2, (d) => d.setInt16(0, v.vt === 11 ? (v.v ? -1 : 0) : (v.v as number), true));
-		case 3:
-		case 10:
-			return w.num(4, (d) => d.setInt32(0, v.v as number, true));
-		case 4:
-			return w.num(4, (d) => d.setFloat32(0, v.v, true));
-		case 5:
-		case 7:
-			return w.num(8, (d) => d.setFloat64(0, v.v, true));
-		case 6:
-		case 20:
-			return w.num(8, (d) => d.setBigInt64(0, v.v, true));
-		case 17:
-			return w.push(Uint8Array.of(v.v));
-		default:
-			return notSupported(`Get/Put of a ${v.vt === 14 ? 'Decimal' : 'value of this type'}`);
-	}
+	w.num(SCALAR_BYTES[v.vt] ?? 0, (d) => scalarInto(d, 0, v));
 }
 
 function putString(w: Writer, s: string, prefixed: boolean, fixedLength?: number): void {
@@ -84,18 +75,20 @@ function putString(w: Writer, s: string, prefixed: boolean, fixedLength?: number
 	w.push(bytes);
 }
 
-function putArray(w: Writer, a: VbaArray, descriptor: boolean, binary: boolean): void {
-	if (descriptor) {
-		w.num(2, (d) => d.setInt16(0, a.rank, true));
-		for (let i = 1; i <= a.rank; i++) {
-			const lo = a.lbound(i);
-			const count = a.ubound(i) - lo + 1;
-			w.num(8, (d) => {
-				d.setInt32(0, count, true);
-				d.setInt32(4, lo, true);
-			});
-		}
+function putBounds(w: Writer, a: VbaArray): void {
+	w.num(2, (d) => d.setInt16(0, a.rank, true));
+	for (let i = 1; i <= a.rank; i++) {
+		const lo = a.lbound(i);
+		const count = a.ubound(i) - lo + 1;
+		w.num(8, (d) => {
+			d.setInt32(0, count, true);
+			d.setInt32(4, lo, true);
+		});
 	}
+}
+
+function putArray(w: Writer, a: VbaArray, descriptor: boolean, binary: boolean): void {
+	if (descriptor) putBounds(w, a);
 	const element = elementShape(a);
 	for (const v of a.values()) putValue(w, v, element, false, binary);
 }
@@ -103,7 +96,7 @@ function putArray(w: Writer, a: VbaArray, descriptor: boolean, binary: boolean):
 function putValue(w: Writer, v: Value, shape: RecordShape, top: boolean, binary: boolean): void {
 	if (shape.variant) {
 		if (v.vt === 9 || v.vt === 36) throw new VbaRuntimeError(13);
-		if (v.vt === 8192) return notSupported('Get/Put of an array held in a Variant');
+		if (v.vt === 8192) return putHeldArray(w, v.v, binary);
 		w.num(2, (d) => d.setInt16(0, v.vt, true));
 		if (v.vt === 0 || v.vt === 1) return;
 		if (v.vt === 8) return putString(w, v.v, true);
@@ -130,6 +123,15 @@ function putValue(w: Writer, v: Value, shape: RecordShape, top: boolean, binary:
 		default:
 			return putScalar(w, v);
 	}
+}
+
+/** An array in a Variant: 8192 plus the element's VarType, the bounds, then the elements. */
+function putHeldArray(w: Writer, a: VbaArray, binary: boolean): void {
+	if (a.elemVt === 9 || a.elemVt === 36) throw new VbaRuntimeError(13);
+	if (++w.nesting > MAX_NESTING) throw new VbaRuntimeError(28);
+	w.num(2, (d) => d.setUint16(0, 8192 + a.elemVt, true));
+	putArray(w, a, true, binary);
+	w.nesting--;
 }
 
 function putUdt(w: Writer, u: Udt, binary: boolean): void {
@@ -200,7 +202,7 @@ export function fileGet(
 	return v;
 }
 
-/** Read a record into a variable. Arrays are already filled in place by fileGet.
+/** Read a record into a variable. Declared arrays are already filled in place by fileGet.
  * Storing them again would copy a dynamic array and illegally reassign a fixed one.
  */
 export function fileGetInto(
@@ -211,5 +213,5 @@ export function fileGetInto(
 	shape: RecordShape,
 ): void {
 	const value = fileGet(s, n, record, target.get(), shape);
-	if (value.vt !== VT.Array) target.set(value);
+	if (shape.variant || value.vt !== VT.Array) target.set(value);
 }
