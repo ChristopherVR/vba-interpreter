@@ -1,7 +1,7 @@
 // Calling a procedure: its parameters bound to the caller's references (ByRef) or to new cells
 // (ByVal, Optional, ParamArray), its locals and Static variables, the frame it runs in, and what
 // leaving it releases (locals, With subjects, held temporaries), on a normal exit or an error.
-import { VbaArray, VbaRuntimeError, type Ref, type Value } from '../runtime/index';
+import { VbaRuntimeError, vUdt, type Ref, type Value, type VbaArray } from '../runtime/index';
 import type { BoundProcedure } from '../semantic/index';
 import type { CompileGate } from '../exec/compile-gate';
 import { VbaCompileError, isTrappable } from '../exec/outcome';
@@ -14,17 +14,27 @@ import { release, retain } from './objects/lifetime';
 import type { RunContext } from './run-context';
 import type { Services } from './services';
 import { ParamArrayCell } from './param-array';
-import { ArrayCell, AutoNewCell, ElementRef, TempCell, VariantCell } from './storage';
+import {
+	AutoNewCell,
+	ElementRef,
+	FieldRef,
+	TempCell,
+	VariantCell,
+	holdsType,
+	releaseCell,
+} from './storage';
 
 /** The cells of one activation, and what its caller lent it until it returns. */
 interface Activation {
 	readonly slots: Ref[];
 	/** The cells the activation made (all but the caller's ByRef references): released on leave. */
 	readonly owned: Ref[];
-	/** A caller's temporary object arguments: they live until the call ends. */
+	/** A caller's temporary objects, and records whose field is passed ByRef: kept for the call. */
 	readonly held: Value[];
 	/** Arrays whose element is passed ByRef: they cannot be resized meanwhile (error 10). */
 	readonly locks: VbaArray[];
+	/** Parameters that stand for a variable of another type, which takes their value at the end. */
+	back?: { readonly to: Ref; readonly from: Ref }[];
 }
 
 export class ProcedureInvoker {
@@ -48,6 +58,7 @@ export class ProcedureInvoker {
 		try {
 			this.bind(code, p.params.length, args, rest, a);
 		} catch (e) {
+			for (let i = a.owned.length - 1; i >= 0; i--) releaseCell(a.owned[i] as Ref);
 			unhold(a);
 			run.guard.leave();
 			throw e;
@@ -61,29 +72,25 @@ export class ProcedureInvoker {
 		const f = new Frame(code, run, a.slots, me, instance, statics);
 		instance?.retain();
 		run.debugger?.enter(f);
-		const leave = (): Value => {
+		const leave = (returns: boolean): Value => {
+			const failure = returns && a.back ? writeBack(a.back) : undefined;
 			run.debugger?.leave();
 			if (f.handler.handling) this.services.session.err.clear();
 			const value = (a.slots[p.params.length] as Ref).get();
 			// Locals, With subjects and Me go at the callee's depth, so an error exit can collect them.
 			// Locals go in reverse order of declaration, as in Office.
-			for (let i = a.owned.length - 1; i >= 0; i--) {
-				const cell = a.owned[i] as Ref;
-				// Cleanup is not a VBA read. Never instantiate an unused or cleared As New.
-				const v = cell instanceof AutoNewCell ? cell.peek() : cell.get();
-				if (v.vt === 9) release(v);
-				else if (v.vt === 8192 && cell instanceof ArrayCell) v.v.releaseAll();
-			}
+			for (let i = a.owned.length - 1; i >= 0; i--) releaseCell(a.owned[i] as Ref);
 			for (const v of f.with) if (v) release(v);
 			closeCursors(f);
 			unhold(a);
 			instance?.release();
 			run.guard.leave();
+			if (failure) throw failure.error;
 			return value;
 		};
 		/** An error leaves the procedure: its locals terminate before any caller's handler runs. */
 		const fail = (e: unknown): MaybePromise<never> => {
-			leave();
+			leave(false);
 			// End, a limit, cancel, Stop and compile errors end the run without Class_Terminate, as
 			// End does in Office (conformance case end_terminate).
 			if (!isTrappable(e)) throw e;
@@ -100,8 +107,8 @@ export class ProcedureInvoker {
 		} catch (e) {
 			return fail(e);
 		}
-		if (r instanceof Promise) return r.then(leave, fail);
-		return leave();
+		if (r instanceof Promise) return r.then(() => leave(true), fail);
+		return leave(true);
 	}
 
 	/** Fills the parameter, result and local slots of an activation. */
@@ -125,6 +132,12 @@ export class ProcedureInvoker {
 				if (!plan.optional) throw new VbaRuntimeError(449);
 				cell = plan.cell();
 				if (plan.omitted) cell.set(plan.omitted);
+			} else if (plan.byRef && !(arg instanceof TempCell) && !holdsType(arg, plan.stores)) {
+				// A late-bound call, or an element of an array in a Variant: the parameter is still a
+				// variable of its own type, and the caller's takes its value when the call ends.
+				cell = plan.cell();
+				cell.set(arg.get());
+				(a.back ??= []).push({ to: arg, from: cell });
 			} else if (plan.byRef && !(arg instanceof TempCell)) {
 				// The variable stays the caller's, but its object has to be of the declared class. An
 				// As New variable is not created by looking at it.
@@ -135,7 +148,7 @@ export class ProcedureInvoker {
 				cell.set(arg.get());
 			}
 			if (cell !== arg) a.owned.push(cell);
-			borrow(arg, cell !== arg, a);
+			borrow(arg, cell !== arg && a.back?.at(-1)?.from !== cell, a);
 			a.slots[i] = cell;
 		}
 		const result = code.result ? code.result() : new VariantCell();
@@ -171,12 +184,32 @@ function borrow(arg: Ref | null, copied: boolean, a: Activation): void {
 		a.held.push(arg.value);
 	} else if (!copied && arg instanceof ElementRef) {
 		arg.array.locked++;
+		arg.array.retain();
 		a.locks.push(arg.array);
+	} else if (!copied && arg instanceof FieldRef) {
+		const record = vUdt(arg.udt);
+		retain(record);
+		a.held.push(record);
 	}
+}
+
+/** Stores the parameters of another type than their variables; the first error is the caller's. */
+function writeBack(back: NonNullable<Activation['back']>): { readonly error: unknown } | undefined {
+	let failure: { error: unknown } | undefined;
+	for (const { to, from } of back)
+		try {
+			to.set(from.get());
+		} catch (error) {
+			failure ??= { error };
+		}
+	return failure;
 }
 
 /** Gives back what the caller lent: held temporaries, and the arrays locked by ByRef elements. */
 function unhold(a: Activation): void {
 	for (const v of a.held) release(v);
-	for (const array of a.locks) array.locked--;
+	for (const array of a.locks) {
+		array.locked--;
+		array.release();
+	}
 }

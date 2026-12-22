@@ -6,6 +6,7 @@ import { fixedInit, fixLen, letAs } from './coerce';
 import { ARRAY_WEIGHT, copyValue, RECORD_WEIGHT, type CopySlots } from './copy';
 import { chargeWork, DEFAULT_ENV, type VbaEnv } from './env';
 import { VbaRuntimeError } from './errors';
+import { Holder } from './holder';
 import { checkFixedLength, checkNestedSize } from './limits';
 import { VT, vStr, vUdt, type Value } from './value';
 
@@ -23,6 +24,8 @@ export interface UdtField {
 	readonly array?: () => VbaArray;
 	/** The elements that array starts with, for the size of the record (default 0). */
 	readonly count?: number;
+	/** The `VT.*` type of the elements of an array field, when it is known. */
+	readonly elementVt?: number;
 	/** Checks an object stored in an `As Class` field, or gives the interface it is held by. */
 	readonly cast?: (v: Value) => Value;
 	/** `As New Class`: makes the object a read finds missing. */
@@ -40,6 +43,8 @@ export class UdtType {
 	 * declarations, so a record too large to create is refused before any of it is built.
 	 */
 	readonly size: number;
+	/** Whether a field, or one nested in it, can hold an object: others need no counting. */
+	readonly holds: boolean;
 	/**
 	 * The first value of each `String * n` field, shared by every record: NUL characters (Asc 0),
 	 * as in Office; assignment pads with spaces (fixLen).
@@ -61,6 +66,7 @@ export class UdtType {
 			size += fieldSize(f);
 		});
 		this.size = size;
+		this.holds = fields.some(fieldHolds);
 		this.blanks = fields.map((f) =>
 			f.vt === VT.String && f.fixedLength !== undefined
 				? vStr(fixedInit(f.fixedLength))
@@ -92,23 +98,33 @@ function fieldSize(f: UdtField): number {
 	return 1;
 }
 
+function fieldHolds(f: UdtField): boolean {
+	const vt = f.vt === VT.Array ? f.elementVt : f.vt;
+	if (f.type) return f.type.holds;
+	return vt === undefined || vt === VT.Variant || vt === VT.Object || vt === VT.UserDefinedType;
+}
+
 function initial(f: UdtField): Value {
 	if (f.vt === VT.UserDefinedType && f.type) return vUdt(f.type.create());
 	if (f.vt === VT.Array && f.array) return { vt: 8192, v: f.array() };
 	return defaultFor(f.vt);
 }
 
+const NONE: readonly Value[] = [];
+
 /**
  * A value of a user-defined type: a mutable record with value semantics. Stores copy it (see
  * {@link copyValue}); fields are coerced to their declared types.
  */
-export class Udt implements CopySlots {
+export class Udt extends Holder implements CopySlots {
 	constructor(
 		/** The record's type. */
 		readonly type: UdtType,
 		/** The field values, in the order of `type.fields`. */
 		readonly values: Value[],
-	) {}
+	) {
+		super();
+	}
 
 	/** Reads a field by name (any case); error 438 when the type has no such field. */
 	get(field: string): Value {
@@ -122,7 +138,7 @@ export class Udt implements CopySlots {
 		const old = this.values[i] as Value;
 		if (old.vt === 36 && value.vt === 36 && value.v.type === old.v.type)
 			return assignRecord(old.v, value.v);
-		this.values[i] = coerceField(f, old, value, this.type.env);
+		this.put(i, coerceField(f, old, value, this.type.env));
 	}
 
 	/** A deep copy (array and UDT fields are copied too). */
@@ -142,6 +158,10 @@ export class Udt implements CopySlots {
 	get slots(): Value[] {
 		return this.values;
 	}
+
+	protected override get contents(): readonly Value[] {
+		return this.type.holds ? this.values : NONE;
+	}
 }
 
 /**
@@ -150,21 +170,39 @@ export class Udt implements CopySlots {
  * remain good.
  */
 export function assignRecord(target: Udt, source: Udt, env: VbaEnv = target.env): void {
-	const pending: [Value[], readonly Value[]][] = [[target.values, source.values]];
-	for (let pair = pending.pop(); pair; pair = pending.pop()) {
-		const [to, from] = pair;
+	// Depth first, so that what the target held is released in field order.
+	const open: { to: Holder; from: readonly Value[]; next: number }[] = [];
+	const enter = (to: Holder, from: readonly Value[]): void => {
 		chargeWork(env, from.length);
-		for (let i = 0; i < from.length; i++) {
-			const a = to[i] as Value;
-			const b = from[i] as Value;
-			if (a.vt === 36 && b.vt === 36 && a.v.type === b.v.type)
-				pending.push([a.v.values, b.v.values]);
-			else if (a.vt === 8192 && b.vt === 8192 && a.v.fixed && b.v.fixed)
-				pending.push([a.v.slots, b.v.slots]);
-			else to[i] = copyValue(b);
+		open.push({ to, from, next: 0 });
+	};
+	enter(target, source.values);
+	for (let top = open.at(-1); top; top = open.at(-1)) {
+		const { to, from } = top;
+		const i = top.next++;
+		if (i >= from.length) {
+			open.pop();
+			continue;
 		}
+		const a = to.slots[i] as Value;
+		const b = from[i] as Value;
+		if (a.vt === 36 && b.vt === 36 && a.v.type === b.v.type) enter(a.v, b.v.values);
+		else if (a.vt === 8192 && b.vt === 8192 && sameFixed(a.v, b.v)) enter(a.v, b.v.slots);
+		else to.put(i, copyValue(b));
 	}
 }
+
+const sameBounds = (a: VbaArray, b: VbaArray): boolean =>
+	a.rank === b.rank &&
+	a.bounds.every((x, i) => x.lo === b.bounds[i]?.lo && x.hi === b.bounds[i]?.hi);
+
+/** A fixed array takes another's elements in place. One in a Variant field may have any shape. */
+const sameFixed = (a: VbaArray, b: VbaArray): boolean =>
+	a.fixed &&
+	b.fixed &&
+	a.elemVt === b.elemVt &&
+	a.fixedStringLength === b.fixedStringLength &&
+	sameBounds(a, b);
 
 /**
  * An array field takes a whole array of its element type; a fixed-size field (`a(1 To 3) As Long`)
@@ -177,12 +215,9 @@ function arrayField(current: Value, value: Value): Value {
 	const next = value.v;
 	if (now.elemVt !== VT.Variant && next.elemVt !== now.elemVt) throw new VbaRuntimeError(13);
 	if (!now.fixed) return { vt: 8192, v: next.copy(true) };
-	const sameShape =
-		now.rank === next.rank &&
-		now.bounds.every((b, i) => b.lo === next.bounds[i]?.lo && b.hi === next.bounds[i]?.hi);
-	if (!sameShape) throw new VbaRuntimeError(13);
+	if (!sameBounds(now, next)) throw new VbaRuntimeError(13);
 	const out = now.shallowCopy();
-	out.data = next.copy().data;
+	next.copy().data.forEach((v, i) => out.put(i, v));
 	return { vt: 8192, v: out };
 }
 

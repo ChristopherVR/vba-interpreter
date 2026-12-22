@@ -1,9 +1,11 @@
 // Object lifetime for Class_Terminate ([MS-VBAL] 5.2.4.3.2): VBA runs a class's Terminate when its
 // last reference goes. An executor's objects implement `Counted`; the stores that hold references
-// (variables, a Collection's items) call `retain` and `release`. An object stored where references
-// are not counted (an array element, a UDT field, a host object) is `escape`d and never terminated
-// early. `TerminationQueue` holds the objects whose count reached zero until the statement that
-// dropped them ends, which is when VBA runs Terminate.
+// (variables, a Collection's items) call `retain` and `release`. An array or a record is counted
+// too, by the places that hold it, and holds what is in it only while one does (holder.ts), so
+// `retain` and `release` take any value. An object given to a host or to JavaScript, which count
+// nothing, is `escape`d and never terminated. `TerminationQueue` holds the objects whose count
+// reached zero until the statement that dropped them ends, which is when VBA runs Terminate: an
+// object only a temporary array holds waits there, as a function's object result does.
 import type { ErrObject } from './err-object';
 import { DEFAULT_ENV, WORK_REPORT_MIN, type VbaEnv } from './env';
 import { VbaAbort } from './errors';
@@ -25,21 +27,86 @@ export const counted = <T extends Counted>(o: T): T => {
 	return o;
 };
 
-const asCounted = (v: Value): Counted | undefined =>
-	v.vt === 9 && v.v !== null && (v.v as unknown as Record<symbol, boolean>)[COUNTED]
+const asCounted = (v: Value): Counted | undefined => {
+	if (v.vt === 8192 || v.vt === 36) return v.v;
+	return v.vt === 9 && v.v !== null && (v.v as unknown as Record<symbol, boolean>)[COUNTED]
 		? (v.v as unknown as Counted)
 		: undefined;
+};
 
+/** Whether a value is an object, an array or a record: only those are counted. */
+export const isHeld = (v: Value): boolean => v.vt === 9 || v.vt === 8192 || v.vt === 36;
+
+/** A place now holds `v`: an object, or an array or record with all that is in it. */
 export function retain(v: Value): void {
 	asCounted(v)?.retain();
 }
 
+/** A place that held `v` (it called `retain`) no longer does. */
 export function release(v: Value): void {
 	asCounted(v)?.release();
 }
 
+/** `v` goes where references are not counted: no object in it is ever terminated. */
 export function escape(v: Value): void {
 	asCounted(v)?.escape();
+}
+
+/** What is left to do of an operation that reached a container: its values and the operation. */
+interface Walk {
+	readonly slots: readonly Value[];
+	next: number;
+	/** The values of a store that is no array: `slots` is then empty. */
+	readonly items: Iterator<Value> | undefined;
+	readonly apply: (v: Value) => void;
+}
+
+/**
+ * The containers being walked, innermost last. An array in an array in a Collection... may be
+ * nested deeper than the JavaScript stack goes, so a container reached while another is walked is
+ * pushed here and walked next, in the order recursive calls would take. Empty between operations.
+ */
+const walks: Walk[] = [];
+
+/**
+ * Applies `apply` (`retain`, `release` or `escape`) to the objects, arrays and records among
+ * `values`, in order, each with what is in it before the next. `from` skips the start of a list.
+ */
+export function walk(values: Iterable<Value>, apply: (v: Value) => void, from = 0): void {
+	const slots = Array.isArray(values) ? (values as readonly Value[]) : undefined;
+	if (slots?.length === 0) return;
+	const items = slots ? undefined : values[Symbol.iterator]();
+	walks.push({ slots: slots ?? [], next: from, items, apply });
+	if (walks.length > 1) return;
+	try {
+		for (let top = walks[0]; top; top = walks.at(-1)) if (step(top)) walks.pop();
+	} finally {
+		walks.length = 0;
+	}
+}
+
+/** Goes on with a container until another is pushed over it (false) or it is done (true). */
+function step(top: Walk): boolean {
+	const { slots, items, apply } = top;
+	const depth = walks.length;
+	if (items) {
+		for (;;) {
+			const r = items.next();
+			if (r.done) return true;
+			apply(r.value);
+			if (walks.length > depth) return false;
+		}
+	}
+	for (let i = top.next; i < slots.length; i++) {
+		const v = slots[i] as Value;
+		if (!isHeld(v)) continue;
+		apply(v);
+		if (walks.length > depth) {
+			top.next = i + 1;
+			return false;
+		}
+	}
+	return true;
 }
 
 /** Marks a store that counts the references it keeps (a Collection): pass it values unescaped. */

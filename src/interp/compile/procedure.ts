@@ -1,6 +1,6 @@
 // Compiles one procedure: its body to instructions, and the storage plans of its parameters,
 // result, locals and Static locals.
-import { MISSING, type Value } from '../../runtime/index';
+import { MISSING, VT, type Value } from '../../runtime/index';
 import type { ParamSymbol, StaticType } from '../../semantic/index';
 import type { CompileContext } from './context';
 import { ExpressionCompiler } from './expressions';
@@ -18,6 +18,7 @@ function paramPlan(ctx: CompileContext, p: ParamSymbol): ParamPlan {
 		byRef: p.passing === 'ByRef',
 		optional: p.optional,
 		paramArray: p.paramArray,
+		stores: p.type.kind === 'scalar' ? p.type.vt : p.type.kind === 'object' ? VT.Object : undefined,
 		check: p.type.kind === 'object' && p.type.className ? ctx.cells.cast(p.type) : null,
 		cell: ctx.cells.make(p.type, { bounds: null, isNew: false, base: ctx.module.options.base }),
 		omitted,

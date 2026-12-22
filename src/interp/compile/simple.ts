@@ -22,7 +22,7 @@ import type { StaticType } from '../../semantic/index';
 import type { MaybePromise } from '../async';
 import type { Frame } from '../frame';
 import { ArrayCell, TempCell, VariantCell } from '../storage';
-import { collect, type Part } from './args';
+import { collect, type Part } from './collect';
 import { elementVt } from './cells';
 import type { StatementCompilerLike, StatementHandlers } from './statement-types';
 import { filePrintStatement } from './files';
@@ -69,7 +69,7 @@ function redimClause(c: StatementCompilerLike, clause: ReDimClause, preserve: bo
 						env: f.session,
 						...elementOptions,
 					});
-					if (cell instanceof VariantCell) cell.value = vArr(a);
+					if (cell instanceof VariantCell) cell.adopt(vArr(a));
 					else cell.set(vArr(a));
 				}
 				return undefined;

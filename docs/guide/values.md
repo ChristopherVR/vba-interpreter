@@ -111,6 +111,12 @@ ByRef parameters are references (`Ref`: `get` and `set`) to the caller's variabl
 expression or a parenthesised argument passed ByRef is a temporary copy, so writes do not reach
 it, as in VBA.
 
+Inside the procedure the parameter has its declared type. A late-bound call may pass a variable of
+another type: `x As Long` given an Integer is a Long while the procedure runs, and the variable
+takes the converted value when it returns (error 6 when it does not fit). In an early-bound call
+that is the compile error "ByRef argument type mismatch", also for a Variant variable passed to a
+parameter `As Object` or `As` a class.
+
 Qualifying a variable with its standard module name still identifies the same storage, even when a
 local variable hides the unqualified name. The same applies to typed array elements
 (`State.items(1)`) and whole arrays (`State.items` or `State.items()`). In

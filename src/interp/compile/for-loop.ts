@@ -15,7 +15,7 @@ import {
 import { isVariant } from '../../semantic/index';
 import type { MaybePromise } from '../async';
 import type { Frame } from '../frame';
-import { collect } from './args';
+import { collect } from './collect';
 import type { Target } from './builder';
 import type { StatementCompilerLike } from './statement-types';
 import { assignTo } from './stores';

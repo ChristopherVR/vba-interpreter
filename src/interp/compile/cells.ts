@@ -80,28 +80,32 @@ export class CellFactories {
 				return () => new UdtCell(udt);
 			}
 			case 'array': {
-				const element = type.element;
-				const vt = elementVt(element);
-				const elementOptions = this.elementOptions(element);
-				const bounds = (options.bounds ?? []).map((b) => ({
-					lo: b.lower ? this.consts.number(b.lower) : options.base,
-					hi: this.consts.number(b.upper),
-				}));
-				const fixed = bounds.length > 0;
-				// Arrays that can hold objects count their elements' references (Class_Terminate).
-				const counting = element.kind === 'object' || element.kind === 'variant';
-				if (options.isNew && element.kind === 'object') {
-					const create = this.creator(element);
-					return () =>
-						new ArrayCell(
-							new AutoNewArray(vt, bounds, { ...elementOptions, fixed, env, counting }, create),
-							env,
-						);
-				}
-				return () =>
-					new ArrayCell(new VbaArray(vt, bounds, { ...elementOptions, fixed, env, counting }), env);
+				const array = this.array(type.element, options, true);
+				return () => new ArrayCell(array(), env);
 			}
 		}
+	}
+
+	/** The factory for an array: `owned` when it is made for a variable, not for a record. */
+	array(element: StaticType, options: CellOptions, owned: boolean): () => VbaArray {
+		const env = this.services.session;
+		const vt = elementVt(element);
+		const bounds = (options.bounds ?? []).map((b) => ({
+			lo: b.lower ? this.consts.number(b.lower) : options.base,
+			hi: this.consts.number(b.upper),
+		}));
+		const made: ArrayOptions = {
+			...this.elementOptions(element),
+			fixed: bounds.length > 0,
+			env,
+			// Arrays that can hold objects count their elements' references (Class_Terminate).
+			counting: owned && element.kind !== 'scalar',
+		};
+		if (options.isNew && element.kind === 'object') {
+			const create = this.creator(element);
+			return () => new AutoNewArray(vt, bounds, made, create);
+		}
+		return () => new VbaArray(vt, bounds, made);
 	}
 
 	/** Creates a new object of `type` (for As New), synchronously. */

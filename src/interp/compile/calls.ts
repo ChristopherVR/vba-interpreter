@@ -13,7 +13,10 @@ import { indexOf, indexValue, member, objectOf } from '../objects/members';
 import { scalarOf } from '../ops';
 import { TempCell } from '../storage';
 import { libraryCall } from './library-call';
-import { collect, lateArgs, memberArguments, siteArgs, type Part } from './args';
+import { lateArgs, memberArguments, siteArgs } from './args';
+import type { Part } from './collect';
+import { mayDrop, whileHeld } from './held';
+import { indexParts, indexed } from './indexing';
 import { fail, type Access, type Compiler, type Eval } from './types';
 
 /**
@@ -75,6 +78,8 @@ export function procedureCall(
 	const services = x.ctx.services;
 	const argsOf = siteArgs(x, site, proc.params);
 	const me = receiverOf(x, target);
+	const given = [...site.params.map((a) => a?.expression), ...site.rest];
+	const drops = mayDrop(x.ctx, given, value);
 	// The object of an early-bound member is evaluated first, then the right-hand side, then the
 	// arguments.
 	return (f) => {
@@ -91,7 +96,10 @@ export function procedureCall(
 			return andThen(value(f), (rhs) => andThen(argsOf(f), (r) => withArgs(r, rhs)));
 		};
 		const instance = me(f);
-		return instance instanceof Promise ? instance.then(call) : call(instance);
+		if (!drops) return instance instanceof Promise ? instance.then(call) : call(instance);
+		const held = (o: ClassInstance | null): MaybeValue =>
+			o ? whileHeld({ vt: 9, v: o }, () => call(o)) : call(o);
+		return instance instanceof Promise ? instance.then(held) : held(instance);
 	};
 }
 
@@ -110,14 +118,6 @@ function receiverOf(
 		const o = object(f);
 		return o instanceof Promise ? o.then(instanceOf) : instanceOf(o);
 	};
-}
-
-/** Values of index arguments, Let-coerced to Long when used on an array. */
-function indexParts(x: Compiler, args: readonly Argument[]): Part<Value>[] {
-	return args.map((a) => {
-		if (!a.value) return fail(449);
-		return x.value(a.value);
-	});
 }
 
 function indexCall(
@@ -174,76 +174,6 @@ export function dynamicCall(
 }
 
 /** Indexes a value at run time: an array element, or the default member with the arguments. */
-function indexed(
-	x: Compiler,
-	base: Eval,
-	args: readonly Argument[],
-	access: Access,
-	value: Eval | undefined,
-	rhsFirst = false,
-	basic = false,
-): Eval {
-	const parts = indexParts(x, args);
-	const named = args.some((a) => a.name) ? lateArgs(x, args) : undefined;
-	if (rhsFirst && value)
-		return (f) => {
-			const r = value(f);
-			const store = (rv: Value): ReturnType<Eval> => {
-				const a = base(f);
-				const on = (av: Value): ReturnType<Eval> => {
-					const list = collect(parts, f);
-					const put = (vals: Value[]) => indexValue(av, vals, [], f, access, rv);
-					return list instanceof Promise ? list.then(put) : put(list);
-				};
-				return a instanceof Promise ? a.then(on) : on(a);
-			};
-			return r instanceof Promise ? r.then(store) : store(r);
-		};
-	return (f) => {
-		const a = base(f);
-		const go = (av: Value): ReturnType<Eval> => {
-			// Only an object's default member has names to place the arguments by.
-			if (named && av.vt === 9) return namedDefault(av, named, access, value, f);
-			const list = collect(parts, f);
-			const withArgs = (vals: Value[]) => {
-				const refs = av.vt === 9 ? vals.map((v) => new TempCell(v)) : [];
-				if (!value) return indexValue(av, vals, refs, f, access === 'call' ? 'get' : access);
-				const rhs = value(f);
-				const put = (r: Value) => {
-					// A Variant can hold either an array or an object with a default
-					// property. Only array storage gets implicit object assignment.
-					if (basic && av.vt === 8192) {
-						if (av.v.elemVt === 9 && r.vt !== 9) throw new VbaRuntimeError(424);
-						if (av.v.elemVt === 9 || av.v.elemVt === 12)
-							return indexValue(av, vals, refs, f, 'set', r);
-					}
-					return indexValue(av, vals, refs, f, access, r);
-				};
-				return rhs instanceof Promise ? rhs.then(put) : put(rhs);
-			};
-			return list instanceof Promise ? list.then(withArgs) : withArgs(list);
-		};
-		return a instanceof Promise ? a.then(go) : go(a);
-	};
-}
-
-/** `v(key:=k)`: the default member of the object `v` holds, its arguments placed by name. */
-function namedDefault(
-	v: Value,
-	argsOf: ReturnType<typeof lateArgs>,
-	access: Access,
-	value: Eval | undefined,
-	f: Frame,
-): ReturnType<Eval> {
-	const o = objectOf(v);
-	const how = !value && access === 'call' ? 'get' : access;
-	const a = argsOf(f, o instanceof ClassInstance || o instanceof InterfaceView);
-	return andThen(a, (r) =>
-		value
-			? andThen(value(f), (rhs) => member(o, '', how, r.refs, r.named, f.run, rhs))
-			: member(o, '', how, r.refs, r.named, f.run),
-	);
-}
 
 function memberCall(
 	x: Compiler,
@@ -256,6 +186,11 @@ function memberCall(
 	const b = x.ctx.binding(target);
 	const argsOf = lateArgs(x, memberArguments(x, b, access, args));
 	const rhsOf = value ?? (() => undefined as unknown as Value);
+	const drops = mayDrop(
+		x.ctx,
+		args.map((a) => a.value),
+		value,
+	);
 	if (target.kind === 'Name' && b?.kind === 'dynamic') {
 		const n = x.dynamics.of(b.name, b.document, b.fallback);
 		return (f) => {
@@ -285,7 +220,9 @@ function memberCall(
 			};
 			return a instanceof Promise ? a.then(call) : call(a);
 		};
-		return o instanceof Promise ? o.then(go) : go(o);
+		if (!drops) return o instanceof Promise ? o.then(go) : go(o);
+		const held = (ov: Value) => whileHeld(ov, () => go(ov));
+		return o instanceof Promise ? o.then(held) : held(o);
 	};
 }
 

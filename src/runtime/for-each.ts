@@ -49,6 +49,8 @@ export class ForEachCursor {
 		if (group.vt === 8192) {
 			if (group.v.rank === 0) throw new VbaRuntimeError(92);
 			this.array = group.v;
+			// An array no variable holds lives, with what is in it, until the loop ends.
+			this.array.retain();
 			this.array.locked++;
 			if (range) this.array.held++;
 			return;
@@ -117,6 +119,7 @@ export class ForEachCursor {
 		if (this.array) {
 			this.array.locked--;
 			this.release();
+			this.array.release();
 			return;
 		}
 		void this.items?.return?.();

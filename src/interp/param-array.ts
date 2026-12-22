@@ -11,6 +11,7 @@ import {
 	type Value,
 	type VbaEnv,
 } from '../runtime/index';
+import { release, retain } from './objects/lifetime';
 import { AutoNewCell, TempCell } from './storage';
 
 const valueOf = (ref: Ref | null): Value =>
@@ -32,6 +33,32 @@ class ParamArray extends VbaArray {
 		this.bounds = plain.bounds;
 		this.data = plain.data;
 		this.links = refs.map((ref) => (ref instanceof TempCell ? null : ref));
+	}
+
+	/** The elements it holds itself: a variable's value is counted by the variable. */
+	protected override get contents(): readonly Value[] {
+		return this.links.length === 0 ? this.data : this.data.filter((_, i) => !this.links[i]);
+	}
+
+	/** `refresh` writes the elements directly. */
+	protected override get tracked(): boolean {
+		return false;
+	}
+
+	/** The elements become values of its own, for a change that ends the link; undone if it fails. */
+	private unlinked(change: () => void): void {
+		this.refresh();
+		const { links } = this;
+		const mirrored = this.owned ? this.data.filter((_, i) => links[i]) : [];
+		this.links = [];
+		for (const v of mirrored) retain(v);
+		try {
+			change();
+		} catch (e) {
+			this.links = links;
+			for (const v of mirrored) release(v);
+			throw e;
+		}
 	}
 
 	/** Brings the elements up to date with the variables they stand for. */
@@ -69,14 +96,11 @@ class ParamArray extends VbaArray {
 	}
 
 	override redim(bounds: readonly Bound[], preserve = false, inVariant = false): void {
-		this.refresh();
-		super.redim(bounds, preserve, inVariant);
-		this.links = [];
+		this.unlinked(() => super.redim(bounds, preserve, inVariant));
 	}
 
 	override erase(): void {
-		super.erase();
-		this.links = [];
+		this.unlinked(() => super.erase());
 	}
 
 	override shallowCopy(): VbaArray {
@@ -99,6 +123,7 @@ export class ParamArrayCell implements Ref {
 
 	constructor(refs: readonly (Ref | null)[], env: VbaEnv) {
 		this.value = { vt: 8192, v: new ParamArray(refs, env) };
+		retain(this.value);
 	}
 
 	get(): Value {
@@ -107,6 +132,9 @@ export class ParamArrayCell implements Ref {
 	}
 
 	set(value: Value): void {
+		const old = this.value;
+		retain(value);
 		this.value = value;
+		release(old);
 	}
 }

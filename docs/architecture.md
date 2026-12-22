@@ -81,7 +81,13 @@ classes with their dependencies passed in.
      `VbaObject` so hosts and `Is` see them like any object; `InterfaceView` gives the
      `Implements` view; `lifetime.ts` counts references for `Class_Terminate`. A Collection
      or Dictionary is a `CountingStore` (`runtime/counting-store.ts`): it counts the references
-     it holds and releases them when it is dropped itself.
+     it holds and releases them when it is dropped itself. Arrays and records are `Holder`s
+     (`runtime/holder.ts`): each counts the places that store it and holds a reference to what is
+     in it from the first `retain` to the last `release`, so a place retains and releases any
+     value the same way. Slots change through `put`, which keeps the count. Only what goes to a
+     host or to JavaScript is `escape`d, and is then never terminated.
+     An operand already evaluated has no place yet: `compile/held.ts` holds it, and the object
+     of a call, while a later argument or value runs code that could drop its last reference.
 
 ## Where to add things
 

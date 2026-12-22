@@ -106,7 +106,7 @@ export function getValue(
 		case 36: {
 			const u = current.v;
 			u.type.fields.forEach((f, i) => {
-				u.values[i] = getValue(s, r, u.values[i] as Value, fieldShape(f), false, binary);
+				u.put(i, getValue(s, r, u.values[i] as Value, fieldShape(f), false, binary));
 			});
 			return vUdt(u);
 		}
@@ -114,9 +114,8 @@ export function getValue(
 			const a = current.v;
 			if (hasArrayDescriptor(a, top, binary)) a.redim(getBounds(s, r));
 			const element = elementShape(a);
-			const slots = a.slots;
-			for (let i = 0; i < slots.length; i++)
-				slots[i] = getValue(s, r, slots[i] as Value, element, false, binary);
+			for (let i = 0; i < a.slots.length; i++)
+				a.put(i, getValue(s, r, a.slots[i] as Value, element, false, binary));
 			return vArr(a);
 		}
 		case 9:

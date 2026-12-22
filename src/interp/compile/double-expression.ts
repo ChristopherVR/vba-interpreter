@@ -12,7 +12,7 @@ import {
 import type { Expression } from '../../lang/index';
 import { currencyExpression, type DoublePlan, type StaticType } from '../../semantic/index';
 import { andThen } from '../async';
-import type { Part } from './args';
+import type { Part } from './collect';
 import type { Compiler, Eval } from './types';
 
 /** Evaluate one branch at a time so a failed operation stops before the

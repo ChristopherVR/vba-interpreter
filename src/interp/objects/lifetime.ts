@@ -1,7 +1,7 @@
 // Interface views and the default interface of an object. Reference counting itself is the
 // runtime's (runtime/lifetime.ts), shared by both executors.
 import type { Value } from '../../runtime/index';
-export { counted, escape, release, retain, type Counted } from '../../runtime/index';
+export { counted, escape, isHeld, release, retain, type Counted } from '../../runtime/index';
 
 /** Marks an interface view; its value is the instance it views. */
 export const VIEW = Symbol('vba.view');

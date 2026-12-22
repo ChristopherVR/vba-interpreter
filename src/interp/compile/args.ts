@@ -11,32 +11,9 @@ import type { Frame } from '../frame';
 import { AutoNewCell, TempCell } from '../storage';
 import type { Access, Compiler } from './types';
 import { asCurrency } from './double-expression';
+import type { Part } from './collect';
+import { collector } from './held';
 import { temp } from './variables';
-
-export type Part<T> = (f: Frame) => MaybePromise<T>;
-
-/** Runs parts in order; the result is synchronous unless a part returns a Promise. */
-export function collect<T>(parts: readonly Part<T>[], f: Frame): MaybePromise<T[]> {
-	const out: T[] = [];
-	for (let i = 0; i < parts.length; i++) {
-		const r = (parts[i] as Part<T>)(f);
-		if (r instanceof Promise) return finish(parts, f, out, i, r);
-		out[i] = r;
-	}
-	return out;
-}
-
-async function finish<T>(
-	parts: readonly Part<T>[],
-	f: Frame,
-	out: T[],
-	at: number,
-	pending: Promise<T>,
-): Promise<T[]> {
-	out[at] = await pending;
-	for (let i = at + 1; i < parts.length; i++) out[i] = await (parts[i] as Part<T>)(f);
-	return out;
-}
 
 const NONE: Part<null> = () => null;
 
@@ -74,17 +51,20 @@ export function siteArgs(
 		return (f) =>
 			andThen(ref(f), (r) => (r instanceof AutoNewCell ? andThen(r.ensure(f.run), () => r) : r));
 	});
+	const sources = [...site.params.map((a) => a?.expression), ...site.rest];
 	if (rest.length === 0) {
 		if (parts.length === 0) return () => ({ refs: [], rest: [] });
+		const listOf = collector(x.ctx, parts, sources);
 		return (f) => {
-			const r = collect(parts, f);
+			const r = listOf(f);
 			return r instanceof Promise ? r.then((refs) => ({ refs, rest: [] })) : { refs: r, rest: [] };
 		};
 	}
 	const all: Part<Ref | null>[] = [...parts, ...rest];
 	const n = parts.length;
+	const listOf = collector(x.ctx, all, sources);
 	return (f) => {
-		const r = collect(all, f);
+		const r = listOf(f);
 		const split = (list: (Ref | null)[]): SiteArgs => ({
 			refs: list.slice(0, n),
 			rest: list.slice(n),
@@ -106,8 +86,9 @@ export function libraryArgs(
 		...site.rest.map((e) => (e ? x.value(e) : () => MISSING)),
 	];
 	const n = parts.length;
+	const listOf = collector(x.ctx, all, [...site.params.map((a) => a?.expression), ...site.rest]);
 	return (f) => {
-		const r = collect(all, f);
+		const r = listOf(f);
 		const split = (list: (Value | undefined)[]) => ({
 			args: list.slice(0, n),
 			rest: list.slice(n) as Value[],
@@ -169,10 +150,12 @@ export function lateArgs(
 		if (!a.byVal && x.isVariable(a.value)) return x.ref(a.value);
 		return tempOf(x, a.value, true);
 	});
+	const sources = args.map((a) => a.value);
 	if (!names.some(Boolean)) {
 		if (parts.length === 0) return () => ({ refs: [], named: undefined });
+		const listOf = collector(x.ctx, parts, sources);
 		return (f) => {
-			const r = collect(parts, f);
+			const r = listOf(f);
 			return r instanceof Promise
 				? r.then((refs) => ({ refs, named: undefined }))
 				: { refs: r, named: undefined };
@@ -189,8 +172,10 @@ export function lateArgs(
 		});
 		return { refs, named };
 	};
+	const internalList = collector(x.ctx, parts, sources);
+	const hostList = collector(x.ctx, hostParts, sources);
 	return (f, internal = false) => {
-		const r = collect(internal ? parts : hostParts, f);
+		const r = internal ? internalList(f) : hostList(f);
 		return r instanceof Promise ? r.then(split) : split(r);
 	};
 }

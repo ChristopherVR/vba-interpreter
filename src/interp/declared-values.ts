@@ -13,7 +13,6 @@ import {
 	type UdtType,
 	type Value,
 	type VbaSession,
-	type VbaArray,
 } from '../runtime/index';
 import type {
 	BoundModule,
@@ -24,6 +23,7 @@ import type {
 	UdtSymbol,
 } from '../semantic/index';
 import type { ArrayBound } from '../lang/index';
+import { elementVt } from './compile/cells';
 import { evaluateInOrder, type DeclaredName } from './declared-order';
 import type { ModuleRuntime } from './module-runtime';
 
@@ -132,7 +132,7 @@ export class DeclaredValues {
 			case 'udt':
 				return { name, vt: VT.UserDefinedType, type: this.udtType(type.udt) };
 			case 'array': {
-				const make = rt.cells.make(type, { bounds, isNew, base: rt.module.options.base });
+				const options = { bounds, isNew, base: rt.module.options.base };
 				const count = (bounds ?? []).reduce(
 					(n, b) => n * this.extent(rt, b),
 					bounds?.length ? 1 : 0,
@@ -141,7 +141,8 @@ export class DeclaredValues {
 				return {
 					name,
 					vt: VT.Array,
-					array: () => (make().get() as { v: VbaArray }).v,
+					array: rt.cells.array(type.element, options, false),
+					elementVt: elementVt(type.element),
 					count,
 					...(nested ? { type: nested } : {}),
 				};
