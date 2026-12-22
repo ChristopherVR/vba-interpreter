@@ -212,7 +212,11 @@ export class JumpParser extends ParserPart {
 		const clauses = this.#list((): ReDimClause => {
 			const begin = p.token;
 			const target = this.#reDimTarget();
+			const opened = p.token;
 			const bounds = p.expectPunct('(') ? declarations.bounds() : [];
+			// `ReDim a()` names no size: the subscripts are required.
+			if (bounds.length === 0 && opened.kind === 'punct' && !this.parser.basic)
+				p.error('unexpected', 'Syntax error', p.spanFrom(opened));
 			const asClause = declarations.asClause();
 			return { kind: 'ReDimClause', span: p.spanFrom(begin), target, bounds, asClause };
 		});

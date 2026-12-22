@@ -23,7 +23,10 @@ export interface MemberDef<S> {
 	let?(self: S, args: readonly Value[], value: Value): MaybePromise<void>;
 	/** Property Set: `Set obj.Name(args) = object`. */
 	set?(self: S, args: readonly Value[], value: VObj): MaybePromise<void>;
-	/** A method; when absent, a call falls back to `get` (a Function called as a statement). */
+	/**
+	 * A method; when absent, a call falls back to `get` (a Function called as a statement). A member
+	 * with only `call` also runs when its value is read (`a = d.RemoveAll`).
+	 */
 	call?(self: S, args: readonly Value[]): MaybePromise<Value>;
 	/**
 	 * Parameter names in order, so named arguments can be placed (`What:=`). More arguments than
@@ -134,7 +137,12 @@ export function hostClass<S>(def: ClassDef<S>): (state: S) => VbaObject {
 			typeName: () => def.name,
 			get(name, args, named) {
 				const m = lookup(name);
-				if (!m.get) throw new VbaRuntimeError(m.let || m.set ? 394 : 438);
+				if (!m.get) {
+					if (m.let || m.set) throw new VbaRuntimeError(394);
+					// `a = d.RemoveAll`: a method used for its value runs, and gives Empty.
+					if (m.call) return m.call(state, checkArity(m, placeArgs(args, named, m.params)));
+					throw new VbaRuntimeError(438);
+				}
 				// A property declared without parameters, given arguments: they go to the default
 				// member of what it returns (`folder.Files("a.txt")` is `folder.Files.Item("a.txt")`).
 				if (m.params?.length === 0 && args.length > 0 && !named?.size) {

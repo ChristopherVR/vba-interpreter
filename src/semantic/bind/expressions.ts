@@ -5,9 +5,16 @@ import { basicAssignment, type Binding } from '../bindings';
 import { OBJECT, VARIANT, isVariant, scalarType, widerScalar, type StaticType } from '../types';
 import { bindInvocation } from './calls';
 import type { BindContext } from './context';
-import { checkObjectOperand, checkRead, checkTarget } from './checks';
-import { checkNew } from './type-reference-checks';
+import { checkObjectOperand, checkRead, checkTarget, checkTypeOf } from './checks';
+import {
+	checkMemberArguments,
+	checkQualifier,
+	isBadAddress,
+	isNotCreatable,
+	mayBeControl,
+} from './name-checks';
 import { bindDictionary, bindingType, bindMember, bindName, type NameUse } from './names';
+import { checkOperands } from './value-checks';
 
 const LITERAL_TYPES = {
 	Integer: scalarType('Integer'),
@@ -44,7 +51,11 @@ export class ExpressionBinder {
 	/** Binds an expression written before `.member` (it may be a module, enum or library name). */
 	qualifier(e: Expression): { binding: Binding | null; type: StaticType } {
 		const type = this.ctx.type(e, this.bind(e, 'qualifier'));
-		return { binding: this.ctx.table.bindings.get(e) ?? null, type };
+		const binding = this.ctx.table.bindings.get(e) ?? null;
+		// `Now.Count`: the function is called, and its result has no such member.
+		if (binding?.kind === 'libraryFunction' && !mayBeControl(this.ctx, binding))
+			bindInvocation(this, e, e, [], false);
+		return { binding, type };
 	}
 
 	/** Binds an assignment target and marks the variable it writes. */
@@ -175,6 +186,10 @@ export class ExpressionBinder {
 				return this.member(e, use);
 			case 'DictionaryAccess': {
 				const objectType = e.object ? this.objectValue(e.object) : this.withSubject(e);
+				if (e.object) {
+					const b = this.ctx.table.bindings.get(e.object);
+					checkQualifier(this.ctx, e.object, b, objectType);
+				}
 				return bindingType(bindDictionary(this.ctx, e, objectType));
 			}
 			case 'CallOrIndex':
@@ -183,6 +198,8 @@ export class ExpressionBinder {
 				return this.value(e.expression);
 			case 'Unary': {
 				const t = this.value(e.operand);
+				if (e.operand.kind === 'NothingLiteral' || e.operand.kind === 'AddressOf')
+					checkOperands(this.ctx, e.operator, [e.operand]);
 				// `Not` of an array variable reads its descriptor's address, a LongPtr.
 				return e.operator === 'Not' && t.kind === 'array' ? LITERAL_TYPES.LongLong : t;
 			}
@@ -193,20 +210,28 @@ export class ExpressionBinder {
 					checkObjectOperand(this.ctx, e.right, right);
 					return this.binary(e.operator, left, right);
 				}
-				return this.binary(e.operator, this.value(e.left), this.value(e.right));
+				{
+					const [left, right] = [this.value(e.left), this.value(e.right)];
+					checkOperands(this.ctx, e.operator, [e.left, e.right]);
+					return this.binary(e.operator, left, right);
+				}
 			case 'TypeOf':
-				this.objectValue(e.expression);
+				checkTypeOf(this.ctx, e.expression, this.objectValue(e.expression));
 				return scalarType('Boolean');
 			case 'New': {
 				const t = this.ctx.types.named(e.type, this.ctx.module);
-				if (t.kind !== 'object') this.ctx.report('invalid-qualifier', e.type.span, e.type.name);
-				else checkNew(this.ctx, e.type, t);
+				if (this.ctx.module.basic) {
+					if (t.kind !== 'object') this.ctx.report('invalid-qualifier', e.type.span, e.type.name);
+				} else if (isNotCreatable(this.ctx.types, this.ctx.scope.project, e.type, this.ctx.module))
+					this.ctx.report('invalid-use-of-new', e.type.span);
 				return t;
 			}
 			case 'AddressOf': {
 				this.qualifier(e.procedure);
 				const b = this.ctx.table.bindings.get(e.procedure);
-				if (b?.kind !== 'procedure' && b?.kind !== 'unresolved')
+				if (!this.ctx.module.basic && isBadAddress(b))
+					this.ctx.report('invalid-use-of-addressof', e.procedure.span);
+				else if (b?.kind !== 'procedure' && b?.kind !== 'unresolved')
 					this.ctx.report('sub-or-function-not-defined', e.procedure.span);
 				return scalarType('LongLong');
 			}
@@ -230,6 +255,10 @@ export class ExpressionBinder {
 			const q = this.qualifier(e.object);
 			objectBinding = q.binding;
 			objectType = q.type;
+			if (checkQualifier(this.ctx, e.object, q.binding, q.type)) {
+				this.ctx.bind(e, { kind: 'unresolved', name: e.member.name, number: 424 });
+				return VARIANT;
+			}
 		} else objectType = this.withSubject(e);
 		const b = bindMember(this.ctx, e, objectBinding, objectType, use);
 		this.markRead(b, use);
@@ -240,6 +269,7 @@ export class ExpressionBinder {
 			(b.kind === 'procedure' || b.kind === 'libraryFunction')
 		)
 			bindInvocation(this, e, e, [], use === 'call');
+		else if (use === 'value') checkMemberArguments(this.ctx, b, 0, e);
 		return bindingType(b);
 	}
 

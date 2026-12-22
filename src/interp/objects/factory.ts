@@ -18,6 +18,20 @@ import { ClassInstance, classInstanceOf } from './class-instance';
 import { InterfaceView } from './interface-view';
 import { defaultInterface } from './lifetime';
 
+/** Classes of VBA's own library, by their `TypeName` in lower case. */
+const VBA_CLASSES: ReadonlySet<string> = new Set(['collection', 'errobject']);
+
+/** The Scripting library's classes without a ProgID; only the qualified name is certainly theirs. */
+const SCRIPTING_CLASSES: ReadonlySet<string> = new Set([
+	'drive',
+	'drives',
+	'file',
+	'files',
+	'folder',
+	'folders',
+	'textstream',
+]);
+
 /**
  * What a variable declared as a class of a built-in library takes: only objects of that class
  * (error 13), as `Set c = dict` fails for `c As Collection`. A class of the project is never one.
@@ -25,13 +39,16 @@ import { defaultInterface } from './lifetime';
 function libraryClass(type: StaticType): ((v: Value) => Value) | undefined {
 	if (type.kind !== 'object' || type.className === null || type.dataStruct) return undefined;
 	const name = type.className.toLowerCase();
-	const collection =
-		name === 'collection' && /^(vba\.)?collection$/i.test(type.qualifiedName ?? name);
-	if (!collection && earlyBoundProgId(type.qualifiedName ?? name) !== 'scripting.dictionary')
-		return undefined;
+	const qualified = (type.qualifiedName ?? name).toLowerCase();
+	const vba = VBA_CLASSES.has(name) && (qualified === name || qualified === `vba.${name}`);
+	const scripting = SCRIPTING_CLASSES.has(name) && qualified === `scripting.${name}`;
+	if (!vba && !scripting && earlyBoundProgId(qualified) === undefined) return undefined;
 	return (v) => {
 		if (v.vt !== 9 || v.v === null) return v;
-		if (v.v.typeName().toLowerCase() !== name) throw new VbaRuntimeError(13);
+		const actual = v.v.typeName().toLowerCase();
+		// Office names a RegExp object after its interface (IRegExp2).
+		if (actual !== name && !(name === 'regexp' && /^iregexp2?$/.test(actual)))
+			throw new VbaRuntimeError(13);
 		return v;
 	};
 }

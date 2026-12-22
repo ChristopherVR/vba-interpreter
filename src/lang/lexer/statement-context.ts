@@ -17,6 +17,20 @@ const FILE_STATEMENTS: ReadonlySet<string> = new Set([
 /** Functions whose second argument may be written `#n`: `Input(5, #1)`. */
 const FILE_NUMBER_FUNCTIONS: ReadonlySet<string> = new Set(['input', 'inputb']);
 
+/** Words that start the declaration of a variable or procedure. */
+const DECLARING: ReadonlySet<string> = new Set([
+	'dim',
+	'static',
+	'private',
+	'public',
+	'global',
+	'friend',
+	'redim',
+	'function',
+	'property',
+	'declare',
+]);
+
 interface Seen {
 	readonly token: Token;
 	/** Whether the token is the first of its statement. */
@@ -35,6 +49,9 @@ export class StatementContext {
 	#atStart = true;
 	/** The keyword of the current statement when it is a file statement (`line` for Line Input). */
 	#fileStatement: string | null = null;
+	#declaring = false;
+	/** Names declared `x&(`, an array or a function of Long: `x&(1)` is one of their values. */
+	readonly #longNames = new Set<string>();
 	/** Open parentheses: true for one that opened the arguments of `Input(` or `InputB(`. */
 	readonly #parens: boolean[] = [];
 
@@ -48,7 +65,9 @@ export class StatementContext {
 		if (token.kind === 'newline' || token.kind === 'eof') {
 			this.#parens.length = 0;
 			this.#fileStatement = null;
+			this.#declaring = false;
 		} else if (startsStatement && token.kind === 'word' && !token.bracketed) {
+			this.#declaring = DECLARING.has(token.lower);
 			this.#fileStatement =
 				FILE_STATEMENTS.has(token.lower) || token.lower === 'open' || token.lower === 'line'
 					? token.lower
@@ -62,6 +81,15 @@ export class StatementContext {
 		this.#beforePrevious = this.#previous;
 		this.#previous = { token, startsStatement };
 		this.#atStart = this.#endsStatementPart(token, startsStatement);
+	}
+
+	/**
+	 * Whether the `&` of `name&(` is a type character: in the declaration of `name`, and wherever a
+	 * name declared like that is used. Any other `name&(` concatenates.
+	 */
+	takesLongSuffix(lower: string): boolean {
+		if (this.#declaring) this.#longNames.add(lower);
+		return this.#longNames.has(lower);
 	}
 
 	/** Whether a statement starts after `token`: after a line end, `:`, `Then`, `Else` or a line number. */

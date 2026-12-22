@@ -1,6 +1,7 @@
 // Compile errors the binder finds ([MS-VBAL] 5: name resolution and declaration rules), in the
 // VBA editor's wording. Parse diagnostics from `lang` are carried through with their module.
 import type { Span, VbaDiagnostic } from '../lang/index';
+import { USAGE_MESSAGES, type UsageDiagnosticCode } from './usage-messages';
 
 /** The compile errors the binder reports. `SEMANTIC_MESSAGES` gives each one's wording. */
 export type SemanticDiagnosticCode =
@@ -75,7 +76,8 @@ export type SemanticDiagnosticCode =
 	| 'invalid-interface'
 	| 'module-as-type'
 	| 'project-as-type'
-	| 'duplicate-definition';
+	| 'duplicate-definition'
+	| UsageDiagnosticCode;
 
 /** The message VBA's editor shows for each code. */
 export const SEMANTIC_MESSAGES: Readonly<Record<SemanticDiagnosticCode, string>> = {
@@ -159,6 +161,7 @@ export const SEMANTIC_MESSAGES: Readonly<Record<SemanticDiagnosticCode, string>>
 	'module-as-type': 'A module is not a valid type',
 	'project-as-type': 'Expected user-defined type, not project',
 	'duplicate-definition': 'Duplicate definition',
+	...USAGE_MESSAGES,
 };
 
 /** The runtime error an executor raises if it reaches code with this compile error. */
@@ -174,6 +177,10 @@ export const SEMANTIC_ERROR_NUMBERS: Readonly<Partial<Record<SemanticDiagnosticC
 	'object-required': 424,
 	'assign-to-array': 13,
 	'declare-not-supported': 445,
+	'invalid-use-of-object': 91,
+	'array-or-record-expected': 13,
+	'array-already-dimensioned': 10,
+	'wrong-number-of-dimensions': 9,
 };
 
 /** A diagnostic of the bound program: a parse diagnostic or a semantic one, with its module. */

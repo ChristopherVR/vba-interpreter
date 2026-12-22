@@ -4,6 +4,7 @@
 import type { DictionaryAccess, MemberAccess, NameExpression, NameRef } from '../../lang/index';
 import type { Binding } from '../bindings';
 import {
+	SCRIPTING,
 	type LibraryObject,
 	fn,
 	isLibraryModule,
@@ -18,6 +19,7 @@ import { OBJECT, scalarType, VARIANT, type StaticType } from '../types';
 import type { BindContext } from './context';
 import { isProjectName, projectMember, qualifiedStatement } from './qualifiers';
 import { isSharedEnumMember } from './enum-checks';
+import { checkNameUse, checkTypeCharacter, lacksMember } from './name-checks';
 
 /**
  * How a name is used: read, called as a statement, invoked by an enclosing `(args)` (`callee`),
@@ -87,8 +89,11 @@ export function bindName(
 		use !== 'call' &&
 		use !== 'callee' &&
 		ref.name.toLowerCase() === p.name.toLowerCase()
-	)
-		return ctx.bind(node, { kind: 'result', symbol: p.result, procedure: p });
+	) {
+		const result: Binding = { kind: 'result', symbol: p.result, procedure: p };
+		checkTypeCharacter(ctx, ref, result);
+		return ctx.bind(node, result);
+	}
 	let found = ctx.scope.lookup(ref.name);
 	// `Left$` names the String twin of `Left`: the library keeps both under their own names.
 	if (found && typeof found === 'object' && found.kind === 'libraryFunction') {
@@ -104,6 +109,8 @@ export function bindName(
 	if (found) {
 		if (found.kind === 'procedure' || found.kind === 'declare') addCallee(ctx, found);
 		if (found.kind === 'hostGlobal') ctx.dynamic();
+		checkNameUse(ctx, ref, found, use);
+		checkTypeCharacter(ctx, ref, found, (name) => libraryEntry(`${name}$`) !== undefined);
 		return ctx.bind(node, found);
 	}
 	if (ctx.scope.project.host.userForms && ref.suffix === null) {
@@ -113,6 +120,12 @@ export function bindName(
 	}
 	if (use === 'qualifier' && isProjectName(ctx, ref))
 		return ctx.bind(node, { kind: 'project', name: ref.name });
+	// `IOMode.ForReading`, as `VbMsgBoxResult.vbYes`; alone the name stays free for a variable.
+	const entry =
+		use === 'qualifier' && ctx.scope.project.host.scripting
+			? scriptingMember(SCRIPTING, ref.name)
+			: undefined;
+	if (entry?.kind === 'object') return ctx.bind(node, { kind: 'libraryObject', entry });
 	return ctx.bind(node, undeclared(ctx, ref, use, hasArgs));
 }
 
@@ -137,7 +150,9 @@ function undeclared(ctx: BindContext, ref: NameRef, use: NameUse, hasArgs: boole
 		};
 	}
 	if (callLike) {
-		ctx.report('sub-or-function-not-defined', ref.span, ref.name);
+		if (!ctx.module.basic && ctx.types.hasRecord(ref.name, ctx.module))
+			ctx.report('expected-procedure-not-record', ref.span);
+		else ctx.report('sub-or-function-not-defined', ref.span, ref.name);
 		return { kind: 'unresolved', name: ref.name, number: 35 };
 	}
 	if (explicit || !ctx.procedure) {
@@ -177,7 +192,13 @@ export function bindMember(
 			ctx.report('method-or-data-member-not-found', node.member.span, name);
 			return ctx.bind(node, { kind: 'unresolved', name, number: 438 });
 		}
-		return ctx.bind(node, { kind: 'udtField', field, index });
+		const bound: Binding = { kind: 'udtField', field, index };
+		checkTypeCharacter(ctx, node.member, bound);
+		return ctx.bind(node, bound);
+	}
+	if (lacksMember(ctx, objectType, name)) {
+		ctx.report('method-or-data-member-not-found', node.member.span, name);
+		return ctx.bind(node, { kind: 'unresolved', name, number: 438 });
 	}
 	ctx.dynamic();
 	return ctx.bind(node, { kind: 'member', name, objectType, dictionary: false });
@@ -229,6 +250,11 @@ function qualifiedMember(
 			return { kind: 'unresolved', name: member.name, number: 438 };
 		}
 		case 'libraryObject': {
+			if (object.entry.name === 'Err' || object.entry.name === 'Debug')
+				if (lacksMember(ctx, object.entry.name, member.name)) {
+					ctx.report('method-or-data-member-not-found', member.span, member.name);
+					return { kind: 'unresolved', name: member.name, number: 438 };
+				}
 			if (object.entry.name === 'Err') return { kind: 'errMember', name: member.name };
 			if (object.entry.name === 'Debug') return { kind: 'debugMember', name: member.name };
 			if (object.entry.name === 'Scripting') return scripting(ctx, object.entry, member);

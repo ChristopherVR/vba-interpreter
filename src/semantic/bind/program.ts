@@ -15,6 +15,7 @@ import { orderConsts } from './const-order';
 import { BindContext } from './context';
 import { checkModuleRules } from './module-rules';
 import { checkDeclarations } from './declaration-checks';
+import { checkDeclarators } from './declarator-checks';
 import { ExpressionBinder } from './expressions';
 import { collectLocals } from './locals';
 import { StatementBinder } from './statements';
@@ -65,6 +66,9 @@ export function bindProgram(
 	const index = new TypeIndex();
 	const types = new TypeResolver(index, options.dataStructs);
 	types.scripting = inputs.some((input) => usesScripting(input.source));
+	types.pointers64 = !Object.entries(options.constants ?? {}).some(
+		([name, value]) => name.toLowerCase() === 'win64' && !value,
+	);
 	const table = new BindingTable();
 	const declarer = new ModuleDeclarer(ids, index, types, sink, options.declares);
 	const modules = inputs.map((input) => {
@@ -116,6 +120,7 @@ export function bindProgram(
 		connectHandlers(m, sink);
 		checkInterfaces(m, sink);
 		checkPublicMembers(m, sink);
+		checkDeclarators(m, sink);
 	}
 	checkDeclarations(modules, { project, types, table, sink });
 	for (const d of sink.items) {

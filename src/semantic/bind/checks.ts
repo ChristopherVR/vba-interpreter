@@ -7,7 +7,9 @@ import type { DiagnosticSink } from '../diagnostics';
 import type { BoundModule } from '../module';
 import type { PropertyGroup } from '../procedure';
 import type { StaticType } from '../types';
+import { isStorage } from './array-checks';
 import type { BindContext } from './context';
+import { checkAssignedValue, mismatchedAssignment } from './value-checks';
 
 /** `K = 2`, `For K = ...`, `Set vbRed = ...`: a constant is never a target. */
 export function checkTarget(ctx: BindContext, target: Expression): void {
@@ -16,9 +18,11 @@ export function checkTarget(ctx: BindContext, target: Expression): void {
 		ctx.report('constant-assignment', target.span);
 }
 
-/** The control variable of `For`: a number, a date, a Boolean or a Variant. */
+/** The control variable of `For`: a number, a date or a Variant (plain Basic takes a Boolean). */
 export function checkForVariable(ctx: BindContext, counter: Expression, type: StaticType): void {
-	if (type.kind === 'variant' || (type.kind === 'scalar' && type.name !== 'String')) return;
+	if (type.kind === 'variant') return;
+	if (type.kind === 'scalar' && type.name !== 'String')
+		if (type.name !== 'Boolean' || ctx.module.basic) return;
 	ctx.report('type-mismatch', counter.span);
 }
 
@@ -34,9 +38,28 @@ export function checkForEachVariable(
 	else if (collection.kind === 'array') ctx.report('for-each-array-variable', element.span);
 }
 
-/** A record of a type from a module of the project cannot become a Variant. */
+/** What `For Each` walks: no array of records or fixed-length strings, and no single value. */
+export function checkForEachGroup(ctx: BindContext, e: Expression, type: StaticType): void {
+	if (ctx.module.basic) return;
+	if (isRecordArray(type)) ctx.report('for-each-record-array', e.span);
+	else if (type.kind === 'scalar' || type.kind === 'udt') ctx.report('for-each-group', e.span);
+}
+
+/** `With 5`: the object of `With` is a record, an object or a Variant. */
+export function checkWithObject(ctx: BindContext, e: Expression, type: StaticType): void {
+	if (!ctx.module.basic && type.kind === 'scalar') ctx.report('with-object', e.span);
+}
+
+/** An array of records or of fixed-length strings, which no Variant can hold. */
+const isRecordArray = (t: StaticType): boolean =>
+	t.kind === 'array' &&
+	(t.element.kind === 'udt' || (t.element.kind === 'scalar' && t.element.fixedLength !== null));
+
+/** A record of a type from a module of the project cannot become a Variant, nor an array of them. */
 export function checkVariantValue(ctx: BindContext, e: Expression, type: StaticType): void {
-	if (!ctx.module.basic && type.kind === 'udt') ctx.report('record-in-variant', e.span);
+	if (ctx.module.basic) return;
+	if (type.kind === 'udt') ctx.report('record-in-variant', e.span);
+	else if (isRecordArray(type)) ctx.report('record-array-in-variant', e.span);
 }
 
 /** The class a declared type names, with its default member's reader, when the project has it. */
@@ -53,7 +76,7 @@ export function checkAssignment(
 	target: StaticType,
 	value: StaticType,
 ): void {
-	if (ctx.module.basic) return;
+	if (ctx.module.basic || checkAssignedValue(ctx, s)) return;
 	const of = ctx.table.bindings.get(s.target)?.kind;
 	// A property's own parameter types decide what it takes.
 	if (of === 'procedure' || of === 'member' || of === 'dynamic') return;
@@ -65,6 +88,12 @@ export function checkAssignment(
 	if (target.kind === 'array' && target.fixed) ctx.report('assign-to-array', s.target.span);
 	else if (target.kind === 'variant') checkVariantValue(ctx, s.value, value);
 	else if (target.kind === 'scalar' && defaultType(ctx, value)?.kind === 'object')
+		ctx.report('type-mismatch', s.value.span);
+	else if (
+		(isStorage(ctx.table.bindings.get(s.target)) ||
+			ctx.table.invocations.get(s.target)?.kind === 'index') &&
+		mismatchedAssignment(ctx, target, s.value, value)
+	)
 		ctx.report('type-mismatch', s.value.span);
 }
 
@@ -80,6 +109,11 @@ export function checkRead(ctx: BindContext, e: Expression): void {
 /** `a Is b`: each side is an object, or a Variant that may hold one. */
 export function checkObjectOperand(ctx: BindContext, e: Expression, type: StaticType): void {
 	if (type.kind !== 'variant' && type.kind !== 'object') ctx.report('type-mismatch', e.span);
+}
+
+/** `TypeOf e Is C`: an object, or a Variant that may hold one. */
+export function checkTypeOf(ctx: BindContext, e: Expression, type: StaticType): void {
+	if (!ctx.module.basic) checkObjectOperand(ctx, e, type);
 }
 
 /** `Implements I`: every public procedure and variable of `I` needs an `I_Name` counterpart. */

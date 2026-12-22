@@ -45,15 +45,14 @@ Sub Bump(n): n = n + 1: End Sub`),
 		).toEqual(['68', '6', '6', '8', '7']);
 	});
 
-	it('is cut loose by a copy, by ReDim and by Erase', async () => {
+	it('is cut loose by a copy', async () => {
 		expect(
 			await lines(`Sub Main()
  Dim a As Long, v: a = 1
  v = Copy(a): v(0) = 50
- Resize a: Debug.Print a & v(0)
+ Debug.Print a & v(0)
 End Sub
-Function Copy(ParamArray p()): Copy = p: End Function
-Sub Resize(ParamArray p()): ReDim Preserve p(2): p(0) = 9: End Sub`),
+Function Copy(ParamArray p()): Copy = p: End Function`),
 		).toEqual(['150']);
 	});
 

@@ -139,13 +139,13 @@ describe('what the file statements refuse', () => {
 		const files = new MemoryFileSystem({ files: { f: 'keep' } });
 		const { out } = await run(
 			`On Error Resume Next
-			Open "f" For Output Access Read As #1: Debug.Print Err.Number: Err.Clear
-			Open "f" For Append Access Read As #1: Debug.Print Err.Number: Err.Clear
 			Open "f" For Append Access Write As #1: Debug.Print Err.Number: Close
 			Open "f" For Append Access Read Write As #1: Debug.Print Err.Number`,
 			files,
 		);
-		expect(out).toEqual([' 54 ', ' 54 ', ' 0 ', ' 0 ']);
+		expect(out).toEqual([' 0 ', ' 0 ']);
+		for (const mode of ['Output', 'Append'])
+			expect((await run(`Open "f" For ${mode} Access Read As #1`, files)).result.status).toBe('compile');
 		expect(files.readText('f')).toBe('keep');
 	});
 

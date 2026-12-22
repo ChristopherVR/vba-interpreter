@@ -75,9 +75,9 @@ describe('addresses', () => {
 				`Dim a(3) As Long, s As String, t As String, c As New Collection
 Debug.Print VarPtr(a(1)) - VarPtr(a(0)) & (VarPtr(s) = VarPtr(s)) & (VarPtr(s) = VarPtr(t))
 Debug.Print StrPtr(vbNullString) & (StrPtr("") = 0) & (ObjPtr(c) = ObjPtr(c)) & ObjPtr(Nothing)
-Dim p As LongPtr: p = AddressOf Callback: Debug.Print p <> 0`,
+Dim p As LongPtr: p = Address(AddressOf Callback): Debug.Print p <> 0`,
 				{
-					more: 'Sub Callback()\nEnd Sub',
+					more: 'Sub Callback()\nEnd Sub\nFunction Address(ByVal p As LongPtr) As LongPtr\nAddress = p\nEnd Function',
 				},
 			),
 		).toEqual(['4TrueFalse', '0FalseTrue0', 'True']);

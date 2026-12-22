@@ -18,6 +18,7 @@ function paramPlan(ctx: CompileContext, p: ParamSymbol): ParamPlan {
 		byRef: p.passing === 'ByRef',
 		optional: p.optional,
 		paramArray: p.paramArray,
+		check: p.type.kind === 'object' && p.type.className ? ctx.cells.cast(p.type) : null,
 		cell: ctx.cells.make(p.type, { bounds: null, isNew: false, base: ctx.module.options.base }),
 		omitted,
 	};

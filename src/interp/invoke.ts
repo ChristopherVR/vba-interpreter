@@ -125,8 +125,12 @@ export class ProcedureInvoker {
 				if (!plan.optional) throw new VbaRuntimeError(449);
 				cell = plan.cell();
 				if (plan.omitted) cell.set(plan.omitted);
-			} else if (plan.byRef && !(arg instanceof TempCell)) cell = arg;
-			else {
+			} else if (plan.byRef && !(arg instanceof TempCell)) {
+				// The variable stays the caller's, but its object has to be of the declared class. An
+				// As New variable is not created by looking at it.
+				plan.check?.(arg instanceof AutoNewCell ? arg.peek() : arg.get());
+				cell = arg;
+			} else {
 				cell = plan.cell();
 				cell.set(arg.get());
 			}

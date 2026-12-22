@@ -20,6 +20,7 @@ export class ModuleParser extends ParserPart {
 
 	/** Parses the members of a module up to the end of the tokens. */
 	parseMembers(basic = false): ModuleMember[] {
+		this.parser.basic = basic;
 		let inOptions = true;
 		const p = this.p;
 		p.basic = basic;

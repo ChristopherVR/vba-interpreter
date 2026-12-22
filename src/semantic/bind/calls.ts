@@ -8,12 +8,15 @@ import type { LibraryFunction } from '../library/index';
 import type { BoundProcedure, PropertyGroup } from '../procedure';
 import type { ParamSymbol } from '../symbols';
 import { VARIANT, type StaticType } from '../types';
+import { checkSubscripts } from './array-checks';
 import { checkVariantValue } from './checks';
 import type { BindContext } from './context';
 import type { ExpressionBinder } from './expressions';
 import { bindArgument, isReference, referenceTarget } from './references';
 import { checkGivenOnce, checkIndexNames, namedRequired } from './named-arguments';
+import { checkMemberArguments } from './name-checks';
 import { bindName, bindingType } from './names';
+import { checkLibraryCall } from './value-checks';
 
 /**
  * Binds `target(args)` (a `CallOrIndex` node, a call statement, or a bare name or member that
@@ -39,6 +42,8 @@ export function bindInvocation(
 		ctx.type(target, targetType);
 	}
 	b ??= ctx.table.bindings.get(target);
+	checkSubscripts(ctx, target, targetType, args.length, isStatement);
+	checkMemberArguments(ctx, b, args.length, target);
 	const invocation = decide(
 		binder,
 		b,
@@ -57,6 +62,7 @@ export function bindInvocation(
 	if (invocation.kind === 'call' || invocation.kind === 'library') {
 		bindSite(binder, invocation.site, args);
 		if (invocation.kind === 'call') return invocation.group.reader?.returnType ?? VARIANT;
+		checkLibraryCall(ctx, invocation.entry, invocation.site);
 		const facts = libraryFacts(ctx, invocation);
 		if (facts) ctx.invoke(node, { ...invocation, ...facts });
 		return invocation.entry.returns;
@@ -90,12 +96,13 @@ function decide(
 			const proc = b.group.reader ?? b.group.any;
 			if (indexable && b.group.reader && proc.params.length === 0 && args.length > 0)
 				return { kind: 'call', group: b.group, site: { params: [], rest: [] }, indexResult: true };
-			const writeOnly = isTarget && !b.group.reader;
-			return {
-				kind: 'call',
-				group: b.group,
-				site: matchArgs(binder, proc.params, args, target, writeOnly),
-			};
+			if (!b.group.reader && !isTarget && !ctx.module.basic) {
+				ctx.report('write-only-property', target.span, b.group.name);
+				return { kind: 'dynamic' };
+			}
+			// `P(1) = x` where P has no Property Get: the value is the accessor's last argument.
+			const site = matchArgs(binder, proc.params, args, target, isTarget && !b.group.reader);
+			return { kind: 'call', group: b.group, site };
 		}
 		case 'declare':
 			return { kind: 'declare', symbol: b.symbol };
@@ -249,9 +256,11 @@ function matchLibrary(
 		position++;
 	}
 	const given = slots.filter((s) => s !== null).length + rest.length;
-	const required = Math.min(entry.required, fixed);
-	for (let i = shift; i < required; i++)
-		if (slots[i] === null && given < entry.required) {
+	// The required parameters follow an optional first one (InStr's Start).
+	const first = entry.leadingOptional ? 1 : 0;
+	const required = Math.min(entry.required + first, fixed);
+	for (let i = first; i < required; i++)
+		if (slots[i] === null && (given < entry.required || !ctx.module.basic)) {
 			ctx.report('argument-not-optional', at.span, entry.params[i]);
 			break;
 		}
@@ -259,7 +268,7 @@ function matchLibrary(
 }
 
 /** The library functions that take a record's storage rather than its value. */
-const TAKES_RECORD = new Set(['Len', 'LenB', 'VarPtr']);
+const TAKES_RECORD = new Set(['Len', 'LenB', 'VarPtr', 'LBound', 'UBound']);
 
 function argument(binder: ExpressionBinder, entry: LibraryFunction, e: Expression): void {
 	const type = binder.value(e);
