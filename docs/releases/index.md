@@ -2,7 +2,8 @@
 
 | Version              | Date       | Highlights                                                                               |
 | -------------------- | ---------- | ---------------------------------------------------------------------------------------- |
-| [0.2.107](./0.2.107) | 2026-12-22 | East Asian day names in Format; awaited default members; ReDim As; Turkish compare.      |
+| [0.2.115](./0.2.115) | 2026-12-22 | English and localized day names in East Asian Format; Turkish comparison.                |
+| [0.2.114](./0.2.114) | 2026-12-22 | Named default arguments, async default members, forms as objects, paused debugging.      |
 | [0.2.106](./0.2.106) | 2026-12-22 | Form modules, debugger watches, host Declare and Shell, more library and compile errors. |
 | [0.2.2](./0.2.2)     | 2026-12-06 | Let of objects reads a default member once; As New Let; one shared path.                 |
 | [0.2.1](./0.2.1)     | 2026-12-06 | Statement spans, Collections release their items, RegExp bitmap cap.                     |

@@ -208,11 +208,12 @@ export class StatementBinder {
 	/** `target = value` / `Set target = value`, including Property Let/Set targets. */
 	assignment(statement: StatementOf<'Assignment'>): void {
 		const { target, value, assignment } = statement;
-		const type = assignment === 'Set' ? this.expr.objectValue(value) : this.expr.value(value);
+		const valueType = assignment === 'Set' ? this.expr.objectValue(value) : this.expr.value(value);
 		const ctx = this.expr.ctx;
 		const args = target.kind === 'CallOrIndex' ? target.args : [];
 		const head = target.kind === 'CallOrIndex' ? target.target : target;
-		checkAssignment(ctx, statement, this.expr.target(target, statement), type);
+		const targetType = this.expr.target(target, statement);
+		checkAssignment(ctx, statement, targetType, valueType);
 		const b = ctx.table.bindings.get(head);
 		if (b?.kind === 'procedure' && (head.kind === 'Name' || head.kind === 'MemberAccess')) {
 			const site = propertySite(this.expr, b.group, assignment, args, target);
