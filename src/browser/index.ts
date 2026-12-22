@@ -1,7 +1,13 @@
 // `vba-interpreter/browser`: a platform for a page or a Web Worker. Files live in memory (seeded
 // by the page and read back after the run) or in the origin private file system; environment
 // variables are the ones the page lists. There is no network capability, no Shell and no COM.
-import type { VbaFileSystem, VbaObjectFactory, VbaPlatform, VbaSettings } from '../runtime/index';
+import type {
+	VbaDeclare,
+	VbaFileSystem,
+	VbaObjectFactory,
+	VbaPlatform,
+	VbaSettings,
+} from '../runtime/index';
 import { MemoryFileSystem, type MemoryFileSystemOptions } from './memory';
 
 export { MemoryFileSystem, type MemoryFileSystemOptions } from './memory';
@@ -26,6 +32,8 @@ export interface BrowserPlatformOptions {
 	readonly clock?: () => Date;
 	/** Extra `CreateObject` classes by ProgID. */
 	readonly objects?: Readonly<Record<string, VbaObjectFactory>>;
+	/** Your own functions for `Declare`d DLL procedures (`'kernel32!GetTickCount'`). */
+	readonly declares?: Readonly<Record<string, VbaDeclare>>;
 }
 
 const isFileSystem = (x: VbaFileSystem | MemoryFileSystemOptions): x is VbaFileSystem =>
@@ -59,5 +67,6 @@ export function browserPlatform(options: BrowserPlatformOptions = {}): VbaPlatfo
 		...(options.settings ? { settings: options.settings } : {}),
 		...(options.clock ? { clock: options.clock } : {}),
 		...(options.objects ? { objects: options.objects } : {}),
+		...(options.declares ? { declares: options.declares } : {}),
 	});
 }

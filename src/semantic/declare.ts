@@ -30,6 +30,8 @@ export class ModuleDeclarer {
 		private readonly index: TypeIndex,
 		private readonly types: TypeResolver,
 		private readonly diagnostics: DiagnosticSink,
+		/** Whether the host stands in for a `Declare`d procedure. */
+		private readonly provided: (lib: string, entry: string) => boolean = () => false,
 	) {
 		this.procedures = new ProcedureDeclarer(ids, types, diagnostics);
 	}
@@ -204,11 +206,23 @@ export class ModuleDeclarer {
 						name: member.name.name,
 						module: m.name,
 						isPublic: isPublicScope(member.scope, true),
+						params: member.parameters.map((p) => ({
+							name: p.name.name,
+							byVal: p.passing === 'ByVal',
+							optional: p.optional,
+							paramArray: p.paramArray,
+							type: this.types.declared(p.name, p.asClause, p.isArray ? [] : null, m),
+						})),
+						returns:
+							member.procedureKind === 'Function'
+								? this.types.declared(member.name, member.returnType, null, m)
+								: null,
 						declaration: member,
 					};
 					m.declares.push(symbol);
 					this.addMember(m, member.name, symbol);
-					this.diagnostics.add(m.name, 'declare-not-supported', member.span, member.name.name);
+					if (!this.provided(member.lib, member.alias ?? member.name.name))
+						this.diagnostics.add(m.name, 'declare-not-supported', member.span, member.name.name);
 					break;
 				}
 				case 'ProcedureDeclaration':

@@ -50,6 +50,8 @@ export interface BindOptions {
 	readonly userForms?: boolean;
 	/** Instances of form modules have a host object (undeclared names in a form may be its). */
 	readonly formObjects?: boolean;
+	/** Whether the host provides the procedure `entry` of a `Declare`d library. */
+	readonly declares?: (lib: string, entry: string) => boolean;
 	/** Parser limits and the current year for date literals without one. */
 	readonly parse?: Pick<ParseOptions, 'limits' | 'currentYear'>;
 }
@@ -65,7 +67,7 @@ export function bindProgram(
 	const types = new TypeResolver(index, options.dataStructs);
 	types.scripting = inputs.some((input) => usesScripting(input.source));
 	const table = new BindingTable();
-	const declarer = new ModuleDeclarer(ids, index, types, sink);
+	const declarer = new ModuleDeclarer(ids, index, types, sink, options.declares);
 	const modules = inputs.map((input) => {
 		const { module: ast, diagnostics } = parseModule(input.source, {
 			...options.parse,

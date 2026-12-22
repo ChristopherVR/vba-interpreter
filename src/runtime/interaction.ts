@@ -1,7 +1,7 @@
 // VBA.Interaction ([MS-VBAL] 6.1.2.8): IIf, Choose, Switch, Partition, Environ, CallByName,
-// MsgBox, InputBox, DoEvents, and honest errors for what a sandboxed runtime cannot do (Shell,
-// SendKeys, AppActivate, CreateObject/GetObject of external servers).
-import { scalar, toLLng, toLng, toSng, toStr } from './coerce';
+// MsgBox, InputBox, DoEvents, and what only the platform can do (Shell, SendKeys,
+// AppActivate, CreateObject/GetObject of external servers): an honest error without it.
+import { scalar, toBool, toLLng, toLng, toSng, toStr } from './coerce';
 import { VbaRuntimeError, notSupported } from './errors';
 import { pow10, roundEven } from './fixed';
 import type { MaybePromise } from './host';
@@ -9,7 +9,19 @@ import { cond } from './logical';
 import { DEFAULT_ENV, type VbaEnv } from './env';
 import { checkStringLength } from './limits';
 import type { DialogHelp, InputBoxOptions, VbaSession } from './session';
-import { EMPTY, EMPTY_STR, NULL, NULL_STR, VT, vInt, vObj, vStr, type Value, given } from './value';
+import {
+	EMPTY,
+	EMPTY_STR,
+	NULL,
+	NULL_STR,
+	VT,
+	vDbl,
+	vInt,
+	vObj,
+	vStr,
+	type Value,
+	given,
+} from './value';
 import { BUILTIN_OBJECTS } from './objects/index';
 
 /** `IIf(expr, truePart, falsePart)`: both parts are already evaluated, as in VBA. */
@@ -236,12 +248,34 @@ export const beep = (s: VbaSession): void => s.ui?.beep?.();
 /** `IMEStatus`: 0 (`vbIMENoOp`), as on a system without an input method editor. */
 export const imeStatus = (): Value => vInt(0);
 
-/** VBA's `Shell` function. Always raises error 445: this environment cannot run it. */
-export const shell = (): never => notSupported('Shell');
-/** VBA's `SendKeys` statement. Always raises error 445: this environment cannot run it. */
-export const sendKeys = (): never => notSupported('SendKeys');
-/** VBA's `AppActivate` statement. Always raises error 445: this environment cannot run it. */
-export const appActivate = (): never => notSupported('AppActivate');
+const flagOf = (v: Value | undefined, s: VbaSession): boolean =>
+	v !== undefined && given(v) && toBool(v, s);
+
+/**
+ * `Shell(pathname, [windowstyle])`: the platform starts the program and answers its task ID, a
+ * Double. Without one, error 445: nothing here can run a program.
+ */
+export function shell(s: VbaSession, path: Value, style?: Value): MaybePromise<Value> {
+	const run = s.platform.shell ?? notSupported('Shell');
+	const window = style !== undefined && given(style) ? toLng(style, s) : 2;
+	const id = run(toStr(path, s), window);
+	return id instanceof Promise ? id.then(vDbl) : vDbl(id);
+}
+
+const finished = (r: MaybePromise<void>): MaybePromise<Value> =>
+	r instanceof Promise ? r.then(() => EMPTY) : EMPTY;
+
+/** `SendKeys string, [wait]`, through the platform (error 445 without one). */
+export function sendKeys(s: VbaSession, keys: Value, wait?: Value): MaybePromise<Value> {
+	const send = s.platform.sendKeys ?? notSupported('SendKeys');
+	return finished(send(toStr(keys, s), flagOf(wait, s)));
+}
+
+/** `AppActivate title, [wait]`, through the platform (error 445 without one). */
+export function appActivate(s: VbaSession, title: Value, wait?: Value): MaybePromise<Value> {
+	const activate = s.platform.appActivate ?? notSupported('AppActivate');
+	return finished(activate(toStr(title, s), flagOf(wait, s)));
+}
 /**
  * `CreateObject(class, [server])`: a class the platform registered, else a built-in one
  * (`Scripting.Dictionary`, `VBScript.RegExp`, `Scripting.FileSystemObject`). There is no COM:

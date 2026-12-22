@@ -197,9 +197,17 @@ export const INTERACTION: readonly LibraryFunction[] = [
 		mayReturnObject: true,
 	}),
 	...twin('Command', 'command', 'command', 'session', ''),
-	fn('Shell', 'shell', 'pure', 'PathName WindowStyle', { required: 1 }),
-	fn('SendKeys', 'sendKeys', 'pure', 'String Wait', { required: 1, statement: true }),
-	fn('AppActivate', 'appActivate', 'pure', 'Title Wait', { required: 1, statement: true }),
+	fn('Shell', 'shell', 'session', 'PathName WindowStyle', { required: 1, async: true }),
+	fn('SendKeys', 'sendKeys', 'session', 'String Wait', {
+		required: 1,
+		async: true,
+		statement: true,
+	}),
+	fn('AppActivate', 'appActivate', 'session', 'Title Wait', {
+		required: 1,
+		async: true,
+		statement: true,
+	}),
 	fn('CreateObject', 'createObject', 'session', 'Class ServerName', {
 		required: 1,
 		mayReturnObject: true,

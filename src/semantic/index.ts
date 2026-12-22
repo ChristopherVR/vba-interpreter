@@ -39,6 +39,7 @@ export {
 export {
 	UsageFacts,
 	type ConstSymbol,
+	type DeclareParam,
 	type DeclareSymbol,
 	type EnumMemberSymbol,
 	type EnumSymbol,

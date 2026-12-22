@@ -17,6 +17,7 @@ import { createSession, type Ref, type Value, type VbaObject } from '../runtime/
 import { bindProgram, type BoundProcedure, type BoundProgram } from '../semantic/index';
 import { CompileGate } from '../exec/compile-gate';
 import { DebugSettings, type InterpreterDebugger } from './debugger';
+import { findDeclare } from './compile/declares';
 import { DataStructs } from './objects/data-structs';
 import { InterpreterCore } from './core';
 import type { RunContext } from './run-context';
@@ -77,6 +78,8 @@ class Interpreter implements VbaProgram {
 			),
 			formObjects: options.createUserForm !== undefined,
 			dataStructs: dataStructs.names(),
+			declares: (lib, entry) =>
+				findDeclare(options.session?.platform?.declares, lib, entry) !== undefined,
 			...(options.constants ? { constants: options.constants } : {}),
 			globals: Object.keys(options.globals ?? {}),
 			globalObject: options.globalObject !== undefined,

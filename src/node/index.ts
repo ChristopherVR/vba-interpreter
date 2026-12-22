@@ -3,7 +3,13 @@
 // is refused, and no link or junction is ever followed. Writing is off unless asked for and
 // bounded when on, and only the environment variables the host lists are visible. No network, no
 // Shell, no COM.
-import type { VbaFileLimits, VbaObjectFactory, VbaPlatform, VbaSettings } from '../runtime/index';
+import type {
+	VbaDeclare,
+	VbaFileLimits,
+	VbaObjectFactory,
+	VbaPlatform,
+	VbaSettings,
+} from '../runtime/index';
 import { NodeFileSystem } from './file-system';
 
 export { NodeFileSystem, type NodeFileSystemOptions } from './file-system';
@@ -30,6 +36,8 @@ export interface NodePlatformOptions {
 	readonly clock?: () => Date;
 	/** Extra `CreateObject` classes by ProgID. */
 	readonly objects?: Readonly<Record<string, VbaObjectFactory>>;
+	/** Your own functions for `Declare`d DLL procedures (`'kernel32!GetTickCount'`). */
+	readonly declares?: Readonly<Record<string, VbaDeclare>>;
 }
 
 /** Reads only the listed variables (names without case on Windows), or all of them. */
@@ -79,5 +87,6 @@ export function nodePlatform(options: NodePlatformOptions = {}): VbaPlatform {
 		...(options.settings ? { settings: options.settings } : {}),
 		...(options.clock ? { clock: options.clock } : {}),
 		...(options.objects ? { objects: options.objects } : {}),
+		...(options.declares ? { declares: options.declares } : {}),
 	});
 }

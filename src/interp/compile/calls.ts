@@ -2,14 +2,8 @@
 // a procedure of the project, a library function, an array element, a member of a run-time
 // object, or the default member / element decided at run time.
 import type { Argument, Expression, Statement } from '../../lang/index';
-import {
-	VbaRuntimeError,
-	lenOfType,
-	letAs,
-	notSupported,
-	type Ref,
-	type Value,
-} from '../../runtime/index';
+import { VbaRuntimeError, lenOfType, letAs, type Ref, type Value } from '../../runtime/index';
+import { declareCall } from './declares';
 import { andThen, type MaybeValue } from '../async';
 import type { Binding, Invocation, PropertyGroup, CallSite } from '../../semantic/index';
 import type { Frame } from '../frame';
@@ -42,7 +36,7 @@ export function invocationValue(
 			return indexed(x, base, args, access, value);
 		}
 		case 'declare':
-			return () => notSupported(`Calling the DLL procedure ${inv.symbol.name} (Declare)`);
+			return declareCall(x, inv.symbol, args);
 		case 'library': {
 			if (inv.typedLength !== undefined) {
 				const size = lenOfType(inv.typedLength);
