@@ -3,7 +3,7 @@
 import { VbaAbort, VbaRuntimeError, scalar, toInt, type Value } from '../../runtime/index';
 import { nextOf } from '../error-handler';
 import { VbaStop } from '../../exec/index';
-import { closeCursor, type Frame } from '../frame';
+import { closeCursor, jumpedTo, type Frame } from '../frame';
 import type { StatementHandlers } from './statement-types';
 
 /**
@@ -41,7 +41,8 @@ export const FLOW: Pick<
 				pushReturn(f, back);
 				return t.pc;
 			});
-		} else c.b.jump(t);
+		} else if (c.b.loops.some((l) => l.cursor !== undefined)) c.b.emit((f) => jumpedTo(f, t.pc));
+		else c.b.jump(t);
 	},
 	GoSub: (c, s) => FLOW.GoTo(c, s),
 	Return: (c) => {
@@ -62,7 +63,8 @@ export const FLOW: Pick<
 				if (n < 0 || n > 255) throw new VbaRuntimeError(5);
 				const t = targets[n - 1];
 				if (n === 0 || !t) return undefined;
-				if (gosub) pushReturn(f, back);
+				if (!gosub) return jumpedTo(f, t.pc);
+				pushReturn(f, back);
 				return t.pc;
 			};
 			const v = selector(f);
