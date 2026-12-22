@@ -43,6 +43,19 @@ export interface VbaDirEntry extends VbaFileStat {
 	readonly name: string;
 }
 
+/** The properties of a `Drive` object only the platform can know. */
+export interface VbaDriveInfo {
+	/** 0 unknown, 1 removable, 2 fixed (the default), 3 network, 4 CD-ROM, 5 RAM disk. */
+	readonly driveType?: number;
+	/** `NTFS`, `FAT32`, ... */
+	readonly fileSystem?: string;
+	readonly volumeName?: string;
+	readonly serialNumber?: number;
+	/** Bytes. */
+	readonly totalSize?: number;
+	readonly freeSpace?: number;
+}
+
 /** Limits a file system puts on what a program may hold or write. */
 export interface VbaFileLimits {
 	/** Largest file a program may open or write, in bytes (default 16 MiB). */
@@ -93,6 +106,14 @@ export interface VbaFileSystem {
 	removeDirectory(path: VbaFilePath): MaybePromise<void>;
 	/** Moves a file or folder; the target must not exist (error 58). */
 	rename(from: VbaFilePath, to: VbaFilePath): MaybePromise<void>;
+	/** What `FileSystemObject.GetDrive` tells about the drive; a value left out raises 445. */
+	driveInfo?(): MaybePromise<VbaDriveInfo>;
+	/** What `GetSpecialFolder` returns, as paths on this drive; one left out raises 445. */
+	readonly specialFolders?: {
+		readonly windows?: string;
+		readonly system?: string;
+		readonly temporary?: string;
+	};
 	/** `SetAttr`: sets the flags exactly as given (a flag it cannot keep is ignored); absent means error 75. */
 	setAttributes?(path: VbaFilePath, attributes: VbaFileAttributes): MaybePromise<void>;
 }

@@ -3,7 +3,9 @@ import { makeEnv, type WorkMeter } from '../env';
 import { VbaAbort, VbaRuntimeError } from '../errors';
 import { makeLimits } from '../limits';
 import { findMatches, testPattern, type MatchData } from './regexp-match';
+import { agreesWithEcmaScript } from './__fixtures__/regexp-ecma';
 import { compilePattern } from './regexp-program';
+import { parsePattern } from './regexp-syntax';
 import { MAX_BITMAPS } from './regexp-sets';
 
 const plain = { ignoreCase: false, multiLine: false };
@@ -78,13 +80,8 @@ describe('the RegExp engine', () => {
 		let compared = 0;
 		for (let i = 0; i < 3000; i++) {
 			const p = pattern(rand);
-			let c;
-			try {
-				c = compilePattern(p, plain);
-			} catch (e) {
-				if (e instanceof VbaRuntimeError && e.number === 445) continue;
-				throw e;
-			}
+			if (!agreesWithEcmaScript(parsePattern(p).root)) continue;
+			const c = compilePattern(p, plain);
 			for (let k = 0; k < 4; k++) {
 				let subject = '';
 				for (let n = Math.floor(rand() * 9); n > 0; n--)
@@ -117,12 +114,16 @@ describe('the RegExp engine', () => {
 			expect([p, e instanceof VbaAbort && e.reason]).toEqual([p, 'limit']);
 			expect(Date.now() - t).toBeLessThan(2000);
 		}
-		// Patterns VBScript may match differently are refused before they run.
-		for (const p of ['(a*)*', '(a|)*b', '(?:a?)*b'])
-			expect([p, (abort(() => compilePattern(p, plain)) as VbaRuntimeError).number]).toEqual([
-				p,
-				445,
-			]);
+	});
+
+	it('ends every random pattern, whatever repeats nothing', () => {
+		const rand = random(7);
+		const env = makeEnv({ limits: makeLimits({ maxIterations: 1_000_000 }) });
+		for (let i = 0; i < 3000; i++) {
+			const p = pattern(rand);
+			const e = abort(() => findMatches(compilePattern(p, plain), 'aabab ba', true, env));
+			expect([p, e instanceof VbaRuntimeError ? e.number : e]).toEqual([p, e ? 445 : undefined]);
+		}
 	});
 
 	it('asks the meter whether the run may go on', () => {

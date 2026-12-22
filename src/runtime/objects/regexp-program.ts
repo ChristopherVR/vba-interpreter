@@ -7,7 +7,7 @@
 // before matching, so indexes stay those of the original text. MultiLine changes what ^ and $
 // see as line ends (\n, \r, U+2028, U+2029).
 import { VbaRuntimeError, notSupported } from '../errors';
-import { refuseDifferences } from './regexp-check';
+import { refuseUnknown } from './regexp-check';
 import { foldUnit } from './regexp-fold';
 import { SetTable, type UnitSet } from './regexp-sets';
 import { parsePattern, type ReNode } from './regexp-syntax';
@@ -42,7 +42,7 @@ export const OP = {
 	look: 13,
 	succeed: 14,
 	/** Repetition `a` (a counter): starts it, decides on another round (exit `b`), starts a round
-	 * (clearing the capture slots in `clear`) and ends one (back to `b`). */
+	 * and ends one (back to `b`). */
 	repeatInit: 15,
 	repeatLoop: 16,
 	repeatRound: 17,
@@ -62,7 +62,6 @@ export interface Inst {
 	readonly greedy: boolean;
 	readonly negated: boolean;
 	readonly set: UnitSet | null;
-	readonly clear: readonly number[] | null;
 }
 
 /** A compiled pattern. */
@@ -89,15 +88,6 @@ const MAX_DEPTH = 200;
  */
 export const MAX_PATTERN = 262_144;
 
-/** The capture groups inside a node. */
-function groupsIn(n: ReNode, out: number[] = []): number[] {
-	if (n.kind === 'group') out.push(n.index);
-	if ('body' in n) groupsIn(n.body, out);
-	else if (n.kind === 'seq') for (const i of n.items) groupsIn(i, out);
-	else if (n.kind === 'alt') for (const o of n.options) groupsIn(o, out);
-	return out;
-}
-
 class Builder {
 	readonly code: Inst[] = [];
 	counters = 0;
@@ -120,7 +110,6 @@ class Builder {
 			greedy: true,
 			negated: false,
 			set: null,
-			clear: null,
 			...f,
 		});
 		return this.code.length - 1;
@@ -215,10 +204,9 @@ class Builder {
 			return;
 		}
 		const a = this.counters++;
-		const clear = groupsIn(n.body).flatMap((g) => [2 * g, 2 * g + 1]);
 		this.emit(OP.repeatInit, { a });
 		const loop = this.emit(OP.repeatLoop, { a, min, max, greedy });
-		this.emit(OP.repeatRound, { a, clear });
+		this.emit(OP.repeatRound, { a });
 		this.node(n.body, depth + 1);
 		this.emit(OP.repeatEnd, { a, b: loop, min });
 		this.at(loop).b = this.code.length;
@@ -227,7 +215,7 @@ class Builder {
 
 /**
  * Compiles a VBScript pattern: VBScript's errors 5017 to 5021 for a bad pattern, error 445 for
- * one whose matching may differ from VBScript's (regexp-check.ts).
+ * the one construct whose matching is not known (regexp-check.ts).
  */
 export function compilePattern(
 	pattern: string,
@@ -235,7 +223,7 @@ export function compilePattern(
 ): CompiledPattern {
 	if (pattern.length > MAX_PATTERN) throw new VbaRuntimeError(7);
 	const parsed = parsePattern(pattern);
-	refuseDifferences(parsed.root);
+	refuseUnknown(parsed.root);
 	const b = new Builder(options.ignoreCase, options.multiLine);
 	b.node(parsed.root, 0);
 	b.emit(OP.match);

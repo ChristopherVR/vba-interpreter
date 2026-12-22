@@ -1,7 +1,6 @@
 // Scripting.FileSystemObject and its File, Folder, Files and Folders objects, over the session's
 // platform. The path functions work everywhere (they only read text); everything that touches
-// files raises 445 without a platform file system. Drives, special folders, standard streams and
-// file versions are refused honestly (445). Behaviour captured from Excel (file_fso_* cases).
+// files raises 445 without a platform file system, as do the standard streams of a console. Behaviour captured from Excel (file_fso_* cases).
 import { notSupported, raise } from '../errors';
 import { displayPath, resolvePath } from '../files/paths';
 import { andThen, type FileWork } from '../files/work';
@@ -21,6 +20,7 @@ import {
 } from './fso-paths';
 import { copyFile, copyTree, deleteFile, deleteTree, matches, move, targetOf } from './fso-ops';
 import { createTextFile, done, flag, num, stat, text, textStream, work } from './fso-common';
+import { drivesObject, fileVersion, getDrive, specialFolder } from './fso-drives';
 import { createFolder, makeFile, makeFolder } from './fso-items';
 
 /** Runs `f` on every file (or folder) a name or pattern matches; `none` when there is none. */
@@ -204,11 +204,24 @@ const makeFso = hostClass<FsoState>({
 					),
 				),
 		},
-		Drives: { get: () => notSupported('FileSystemObject.Drives') },
-		GetDrive: { get: () => notSupported('FileSystemObject.GetDrive') },
-		GetSpecialFolder: { get: () => notSupported('FileSystemObject.GetSpecialFolder') },
+		Drives: { params: [], get: (st) => drivesObject(st.session) },
+		GetDrive: {
+			params: ['DriveSpec'],
+			required: 1,
+			get: (st, [d]) => getDrive(st.session, text(st.session, d)),
+		},
+		GetSpecialFolder: {
+			params: ['SpecialFolder'],
+			required: 1,
+			get: (st, [which]) => specialFolder(st.session, which),
+		},
+		// A console's streams: Office has none.
 		GetStandardStream: { get: () => notSupported('FileSystemObject.GetStandardStream') },
-		GetFileVersion: { get: () => notSupported('FileSystemObject.GetFileVersion') },
+		GetFileVersion: {
+			params: ['FileName'],
+			required: 1,
+			get: (st, [p]) => fileVersion(st.session, st.session.files.resolve(text(st.session, p))),
+		},
 	},
 });
 

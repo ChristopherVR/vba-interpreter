@@ -1,7 +1,9 @@
-// The backtracking engine VBScript.RegExp runs on: ECMAScript's matching (alternatives in order,
-// greedy and lazy repetitions, an empty round of a repetition past its minimum fails, captures of
-// a repeated body cleared each round, atomic lookaheads, a back reference to a group that took no
-// part matches nothing) over the instructions of regexp-program.ts.
+// The backtracking engine VBScript.RegExp runs on: alternatives in order, greedy and lazy
+// repetitions, atomic lookaheads, a back reference to a group that took no part matches nothing,
+// over the instructions of regexp-program.ts. Two rules, seen in Excel, are not ECMAScript's: a
+// group keeps its capture when a later round of a repetition does not set it ("(?:(a)|b)+" on
+// "ab" gives "a"), and a round that matches nothing is accepted and ends the repetition ("(a*)*"
+// captures "", "(?:|a)*" matches "").
 //
 // Every instruction and every step back is counted. One search may take `maxIterations` steps
 // plus 16 per code unit of the subject before it ends the run (a `VbaAbort`, as Like does), and
@@ -198,23 +200,16 @@ export class Matcher extends Trail {
 				case OP.repeatRound: {
 					this.push(COUNTER, i.a, counts[i.a] as number, starts[i.a] as number);
 					starts[i.a] = pos;
-					for (const slot of i.clear as readonly number[]) {
-						if (caps[slot] === -1) continue;
-						this.push(CAPTURE, slot, caps[slot] as number, 0);
-						caps[slot] = -1;
-					}
 					break;
 				}
 				case OP.repeatEnd: {
 					const n = counts[i.a] as number;
-					ok = !(n >= i.min && pos === starts[i.a]);
-					if (ok) {
-						this.push(COUNTER, i.a, n, starts[i.a] as number);
-						counts[i.a] = n + 1;
-						pc = i.b;
-						continue;
-					}
-					break;
+					// A round past the minimum that matched nothing is the last one.
+					if (n >= i.min && pos === starts[i.a]) break;
+					this.push(COUNTER, i.a, n, starts[i.a] as number);
+					counts[i.a] = n + 1;
+					pc = i.b;
+					continue;
 				}
 				case OP.star: {
 					const set = i.set as Uint32Array;

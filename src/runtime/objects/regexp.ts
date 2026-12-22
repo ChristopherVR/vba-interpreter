@@ -4,8 +4,8 @@
 // cases regexp_*): a bad pattern raises 5017 to 5021 when it is used, not when it is set; Null
 // arguments and property values raise 13; an index out of range raises 5; assigning a read-only
 // member raises 450. Patterns run on the runtime's own backtracking engine (regexp-engine.ts),
-// whose every step counts against the run's time and work limits; error 445 refuses a pattern
-// whose matching may differ from VBScript's (regexp-check.ts).
+// whose every step counts against the run's time and work limits; error 445 refuses the
+// one construct whose matching is not known (regexp-check.ts).
 import { scalar, toBool, toLng, toStr } from '../coerce';
 import { chargeWork, type VbaEnv } from '../env';
 import { VbaRuntimeError } from '../errors';
