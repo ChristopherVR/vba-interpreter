@@ -102,6 +102,9 @@ export interface LateArgs {
 	readonly named: NamedRefs | undefined;
 }
 
+export const allRefs = ({ refs, named }: LateArgs): readonly (Ref | null)[] =>
+	named ? [...refs, ...named.values()] : refs;
+
 /** A host sees the current named value, even if another argument later changes it. */
 function snapshot(part: Part<Ref | null>): Part<Ref | null> {
 	return (f) =>

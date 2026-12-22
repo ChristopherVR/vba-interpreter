@@ -3,19 +3,23 @@
 // the object on its way to Take. An argument list, and a call on an object, therefore hold what
 // they have so far while code of the program or of a host may run.
 import { forEachChild, type Expression } from '../../lang/index';
-import { vArr, vUdt, type Ref, type Value } from '../../runtime/index';
-import type { MaybePromise, MaybeValue } from '../async';
+import type { Ref, Value } from '../../runtime/index';
+import type { MaybePromise } from '../async';
 import type { Frame } from '../frame';
-import { isHeld, release, retain } from '../objects/lifetime';
-import { ElementRef, FieldRef, TempCell } from '../storage';
+import { hold, letGo } from '../holding';
 import { collect, type Part } from './collect';
 import type { CompileContext } from './context';
 import type { Eval } from './types';
 
-const known = new WeakMap<object, WeakMap<object, boolean>>();
+/** Whether an evaluation runs code: only when a Variant it indexes holds an object, or surely. */
+type Runs = 0 | 1 | 2;
+const NOTHING: Runs = 0;
+const DEFAULT: Runs = 1;
+const CODE: Runs = 2;
 
-/** Whether evaluating `e` may run a procedure, a Class_Initialize or a host's code. */
-export function runsCode(ctx: CompileContext, e: Expression): boolean {
+const known = new WeakMap<object, WeakMap<object, Runs>>();
+
+function runs(ctx: CompileContext, e: Expression): Runs {
 	let answers = known.get(ctx.program);
 	if (!answers) known.set(ctx.program, (answers = new WeakMap()));
 	let answer = answers.get(e);
@@ -23,32 +27,46 @@ export function runsCode(ctx: CompileContext, e: Expression): boolean {
 		answer = calls(ctx, e);
 		// Depth is bounded by the parser's nesting limit.
 		forEachChild(e, (child) => {
-			answer = runsCode(ctx, child as Expression) || answer;
+			answer = Math.max(runs(ctx, child as Expression), answer as Runs) as Runs;
 		});
 		answers.set(e, answer);
 	}
 	return answer;
 }
 
-function calls(ctx: CompileContext, e: Expression): boolean {
-	if (e.kind === 'New') return true;
+/** Whether evaluating `e` may run a procedure, a Class_Initialize or a host's code. */
+export const runsCode = (ctx: CompileContext, e: Expression): boolean => runs(ctx, e) !== NOTHING;
+
+function calls(ctx: CompileContext, e: Expression): Runs {
+	if (e.kind === 'New') return CODE;
 	if (e.kind === 'CallOrIndex') {
 		const inv = ctx.invocation(e);
-		if (inv?.kind === 'library') return inv.entry.async === true;
-		return inv !== undefined && inv.kind !== 'index';
+		switch (inv?.kind) {
+			case undefined:
+			case 'index':
+				return NOTHING;
+			case 'library':
+				return inv.entry.async === true ? CODE : NOTHING;
+			case 'dynamic':
+				return DEFAULT;
+			default:
+				return CODE;
+		}
 	}
-	if (e.kind !== 'Name' && e.kind !== 'MemberAccess' && e.kind !== 'DictionaryAccess') return false;
-	const b = ctx.binding(e)?.kind;
-	return b === 'procedure' || b === 'member' || b === 'dynamic';
-}
-
-/** What of an evaluated operand has to be held: nothing for a scalar or a plain variable. */
-function toHold(x: Value | Ref | null | undefined): Value | undefined {
-	if (!x) return undefined;
-	if (x instanceof TempCell) return isHeld(x.value) ? x.value : undefined;
-	if (x instanceof ElementRef) return vArr(x.array);
-	if (x instanceof FieldRef) return vUdt(x.udt);
-	return 'get' in x || !isHeld(x) ? undefined : x;
+	if (e.kind !== 'Name' && e.kind !== 'MemberAccess' && e.kind !== 'DictionaryAccess')
+		return NOTHING;
+	const b = ctx.binding(e);
+	switch (b?.kind) {
+		case 'procedure':
+		case 'member':
+		case 'dynamic':
+		case 'class':
+			return CODE;
+		case 'variable':
+			return b.symbol.isNew ? CODE : NOTHING;
+		default:
+			return NOTHING;
+	}
 }
 
 /** The place of the last argument that may run code, or 0 when none before it needs holding. */
@@ -97,47 +115,26 @@ function gather<T>(
 	return out;
 }
 
-function hold(x: Value | Ref | null | undefined, held: Value[]): void {
-	const v = toHold(x);
-	if (!v) return;
-	retain(v);
-	held.push(v);
-}
-
-const quiet = new WeakSet<Eval>();
+const evaluations = new WeakMap<Eval, Runs>();
 
 /** Notes about `value`, compiled from `e`, whether evaluating it may run code. */
 export function noted(ctx: CompileContext, e: Expression, value: Eval): Eval {
-	if (!runsCode(ctx, e)) quiet.add(value);
+	evaluations.set(value, runs(ctx, e));
 	return value;
 }
 
-/** Whether what a call evaluates after its object, its arguments or a value, may run code. */
-export const mayDrop = (
+function most(
 	ctx: CompileContext,
 	args: readonly (Expression | null | undefined)[],
 	value: Eval | undefined,
-): boolean => (value !== undefined && !quiet.has(value)) || args.some((e) => e && runsCode(ctx, e));
-
-/** Runs a call on `v`, an object already evaluated, while its arguments may still drop it. */
-export function whileHeld(v: Value, work: () => MaybeValue): MaybeValue {
-	if (!isHeld(v)) return work();
-	retain(v);
-	return letGo([v], work);
+): Runs {
+	let answer = value ? (evaluations.get(value) ?? CODE) : NOTHING;
+	for (const e of args) if (e) answer = Math.max(answer, runs(ctx, e)) as Runs;
+	return answer;
 }
 
-function letGo<T>(held: readonly Value[], work: () => MaybePromise<T>): MaybePromise<T> {
-	const end = (): void => {
-		for (const v of held) release(v);
-	};
-	let r: MaybePromise<T>;
-	try {
-		r = work();
-	} catch (e) {
-		end();
-		throw e;
-	}
-	if (r instanceof Promise) return r.finally(end);
-	end();
-	return r;
-}
+/** Whether what a call evaluates after its object, its arguments or a value, may run code. */
+export const mayDrop = (...given: Parameters<typeof most>): boolean => most(...given) !== NOTHING;
+
+/** `mayDrop` by more than the default member of an object where a Variant usually has an array. */
+export const callsCode = (...given: Parameters<typeof most>): boolean => most(...given) === CODE;

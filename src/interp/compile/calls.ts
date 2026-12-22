@@ -12,10 +12,11 @@ import { InterfaceView } from '../objects/interface-view';
 import { indexOf, indexValue, member, objectOf } from '../objects/members';
 import { scalarOf } from '../ops';
 import { TempCell } from '../storage';
+import { whileAllHeld, whileHeld } from '../holding';
 import { libraryCall } from './library-call';
-import { lateArgs, memberArguments, siteArgs } from './args';
+import { allRefs, lateArgs, memberArguments, siteArgs, type LateArgs } from './args';
 import type { Part } from './collect';
-import { mayDrop, whileHeld } from './held';
+import { callsCode, mayDrop } from './held';
 import { indexParts, indexed } from './indexing';
 import { fail, type Access, type Compiler, type Eval } from './types';
 
@@ -36,7 +37,9 @@ export function invocationValue(
 		case 'call': {
 			if (inv.throughResult && value) {
 				const result = procedureCall(x, target, inv.group, inv.site, 'get', undefined);
-				return (f) => andThen(result(f), (r) => letThrough(r, value, f));
+				if (!mayDrop(x.ctx, [], value))
+					return (f) => andThen(result(f), (r) => letThrough(r, value, f));
+				return (f) => andThen(result(f), (r) => whileHeld(r, () => letThrough(r, value, f)));
 			}
 			if (!inv.indexResult) return procedureCall(x, target, inv.group, inv.site, access, value);
 			const base = procedureCall(x, target, inv.group, inv.site, 'get', undefined);
@@ -79,7 +82,8 @@ export function procedureCall(
 	const argsOf = siteArgs(x, site, proc.params);
 	const me = receiverOf(x, target);
 	const given = [...site.params.map((a) => a?.expression), ...site.rest];
-	const drops = mayDrop(x.ctx, given, value);
+	const argsDrop = mayDrop(x.ctx, given, undefined);
+	const drops = argsDrop || mayDrop(x.ctx, [], value);
 	// The object of an early-bound member is evaluated first, then the right-hand side, then the
 	// arguments.
 	return (f) => {
@@ -93,7 +97,10 @@ export function procedureCall(
 					f.run,
 				);
 			if (!value) return andThen(argsOf(f), (r) => withArgs(r));
-			return andThen(value(f), (rhs) => andThen(argsOf(f), (r) => withArgs(r, rhs)));
+			return andThen(value(f), (rhs) => {
+				const rest = () => andThen(argsOf(f), (r) => withArgs(r, rhs));
+				return argsDrop ? whileHeld(rhs, rest) : rest();
+			});
 		};
 		const instance = me(f);
 		if (!drops) return instance instanceof Promise ? instance.then(call) : call(instance);
@@ -129,7 +136,13 @@ function indexCall(
 ): Eval {
 	const base = x.value(target);
 	const parts = indexParts(x, args);
-	if (parts.length === 1 && !value && access !== 'let' && access !== 'set') {
+	if (
+		parts.length === 1 &&
+		!value &&
+		access !== 'let' &&
+		access !== 'set' &&
+		!callsCode(x.ctx, [args[0]?.value], undefined)
+	) {
 		const only = parts[0] as Part<Value>;
 		return (f) => {
 			const a = base(f);
@@ -185,22 +198,26 @@ function memberCall(
 ): Eval {
 	const b = x.ctx.binding(target);
 	const argsOf = lateArgs(x, memberArguments(x, b, access, args));
-	const rhsOf = value ?? (() => undefined as unknown as Value);
-	const drops = mayDrop(
-		x.ctx,
-		args.map((a) => a.value),
-		value,
-	);
+	const valueDrops = mayDrop(x.ctx, [], value);
+	const drops =
+		valueDrops ||
+		mayDrop(
+			x.ctx,
+			args.map((a) => a.value),
+			undefined,
+		);
+	/** Evaluates the right-hand side, if any, then goes on with the member. */
+	const withValue = (f: Frame, r: LateArgs, go: (v?: Value) => MaybeValue): MaybeValue => {
+		if (!value) return go();
+		const rest = () => andThen(value(f), go);
+		return valueDrops ? whileAllHeld(allRefs(r), rest) : rest();
+	};
 	if (target.kind === 'Name' && b?.kind === 'dynamic') {
 		const n = x.dynamics.of(b.name, b.document, b.fallback);
 		return (f) => {
 			const a = argsOf(f);
-			const go = (r: Awaited<typeof a>) => {
-				const rhs = value ? rhsOf(f) : undefined;
-				if (rhs instanceof Promise)
-					return rhs.then((v) => x.dynamics.access(n, f, access, r.refs, r.named, v));
-				return x.dynamics.access(n, f, access, r.refs, r.named, rhs);
-			};
+			const go = (r: LateArgs) =>
+				withValue(f, r, (v) => x.dynamics.access(n, f, access, r.refs, r.named, v));
 			return a instanceof Promise ? a.then(go) : go(a);
 		};
 	}
@@ -212,12 +229,8 @@ function memberCall(
 		const go = (ov: Value) => {
 			const obj = objectOf(ov);
 			const a = argsOf(f, obj instanceof ClassInstance || obj instanceof InterfaceView);
-			const call = (r: Awaited<typeof a>) => {
-				const rhs = value ? rhsOf(f) : undefined;
-				if (rhs instanceof Promise)
-					return rhs.then((v) => member(obj, name, access, r.refs, r.named, f.run, v));
-				return member(obj, name, access, r.refs, r.named, f.run, rhs);
-			};
+			const call = (r: LateArgs) =>
+				withValue(f, r, (v) => member(obj, name, access, r.refs, r.named, f.run, v));
 			return a instanceof Promise ? a.then(call) : call(a);
 		};
 		if (!drops) return o instanceof Promise ? o.then(go) : go(o);

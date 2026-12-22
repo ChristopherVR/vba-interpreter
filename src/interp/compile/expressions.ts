@@ -34,11 +34,13 @@ import {
 	isVariant,
 	type StaticType,
 } from '../../semantic/index';
-import type { MaybeValue } from '../async';
+import { andThen, type MaybeValue } from '../async';
+import { whileHeld } from '../holding';
 import { binaryOperator, scalarOf, unaryOperator } from '../ops';
 import { typeOfTest } from '../objects/type-of';
 import { invocationValue } from './calls';
 import type { CompileContext } from './context';
+import { mayDrop } from './held';
 import { memberValue, nameValue } from './names';
 import { referenceOf, type RefCompiler } from './refs';
 import { notArray } from './addresses';
@@ -133,6 +135,9 @@ const HANDLERS: Table = {
 		const r = raw
 			? x.value(e.right)
 			: ((add ? asCurrency(x, e.right, lt) : undefined) ?? operand(x.value(e.right)));
+		// Only `Is` has an object as its operand: any other has read its default member by then.
+		if (raw && mayDrop(x.ctx, [e.right], undefined))
+			return (f) => andThen(l(f), (a) => whileHeld(a, () => binaryRest(a, r, op, f)));
 		return (f) => {
 			const a = l(f);
 			if (a instanceof Promise) return a.then((av) => binaryRest(av, r, op, f));

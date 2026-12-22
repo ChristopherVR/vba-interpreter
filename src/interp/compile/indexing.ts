@@ -4,13 +4,14 @@ import { VbaRuntimeError, isHeld, type Value } from '../../runtime/index';
 import type { Argument } from '../../lang/index';
 import { andThen, type MaybeValue } from '../async';
 import type { Frame } from '../frame';
+import { whileAllHeld, whileHeld } from '../holding';
 import { ClassInstance } from '../objects/class-instance';
 import { InterfaceView } from '../objects/interface-view';
 import { indexValue, member, objectOf } from '../objects/members';
 import { TempCell } from '../storage';
-import { lateArgs } from './args';
+import { allRefs, lateArgs } from './args';
 import { collect, type Part } from './collect';
-import { collector, heldUntil, mayDrop, whileHeld } from './held';
+import { callsCode, collector, heldUntil, mayDrop } from './held';
 import { fail, type Access, type Compiler, type Eval } from './types';
 
 /** Values of index arguments, Let-coerced to Long when used on an array. */
@@ -36,8 +37,10 @@ export function indexed(
 	const sources = args.map((a) => a.value);
 	const plain = indexing(base, parts, named, access, value, rhsFirst, basic);
 	if (!mayDrop(x.ctx, sources, value)) return plain;
-	const noneHeld = heldUntil(x.ctx, sources) === 0;
+	const noneHeld = heldUntil(x.ctx, sources) === 0 && !callsCode(x.ctx, sources, undefined);
 	const listOf = collector(x.ctx, parts, sources);
+	const valueDrops = mayDrop(x.ctx, [], value);
+	const valueRuns = callsCode(x.ctx, [], value);
 	const on = (a: Value, vals: readonly Value[], store: Eval | undefined) =>
 		indexing(
 			() => a,
@@ -53,7 +56,9 @@ export function indexed(
 			const go = (r: Value): MaybeValue => {
 				if (noneHeld) return isHeld(r) ? whileHeld(r, () => plain(f, r)) : plain(f, r);
 				return whileHeld(r, () =>
-					andThen(base(f), (a) => andThen(listOf(f), (vals) => on(a, vals, () => r)(f))),
+					andThen(base(f), (a) =>
+						whileHeld(a, () => andThen(listOf(f), (vals) => on(a, vals, () => r)(f))),
+					),
 				);
 			};
 			const r = value(f);
@@ -62,11 +67,14 @@ export function indexed(
 	return (f) => {
 		const go = (a: Value): MaybeValue => {
 			// The common `v(i) = w(j)`, where only a default member of an object could run code.
-			if (a.vt !== 9 && noneHeld) return plain(f, a);
+			if (a.vt !== 9 && noneHeld && !valueRuns) return plain(f, a);
 			return whileHeld(a, () =>
 				named && a.vt === 9
-					? namedDefault(a, named, access, value, f)
-					: andThen(listOf(f), (vals) => on(a, vals, value)(f)),
+					? namedDefault(a, named, access, value, f, valueDrops)
+					: andThen(listOf(f), (vals) => {
+							const rest = on(a, vals, value);
+							return valueDrops ? whileAllHeld(vals, () => rest(f)) : rest(f);
+						}),
 			);
 		};
 		const a = base(f);
@@ -136,13 +144,14 @@ function namedDefault(
 	access: Access,
 	value: Eval | undefined,
 	f: Frame,
+	valueDrops = false,
 ): ReturnType<Eval> {
 	const o = objectOf(v);
 	const how = !value && access === 'call' ? 'get' : access;
 	const a = argsOf(f, o instanceof ClassInstance || o instanceof InterfaceView);
-	return andThen(a, (r) =>
-		value
-			? andThen(value(f), (rhs) => member(o, '', how, r.refs, r.named, f.run, rhs))
-			: member(o, '', how, r.refs, r.named, f.run),
-	);
+	return andThen(a, (r) => {
+		if (!value) return member(o, '', how, r.refs, r.named, f.run);
+		const rest = () => andThen(value(f), (rhs) => member(o, '', how, r.refs, r.named, f.run, rhs));
+		return valueDrops ? whileAllHeld(allRefs(r), rest) : rest();
+	});
 }

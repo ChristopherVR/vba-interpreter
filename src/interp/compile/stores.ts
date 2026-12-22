@@ -26,14 +26,15 @@ import {
 } from '../../semantic/index';
 import { andThen, type MaybeValue } from '../async';
 import type { Frame } from '../frame';
+import { whileHeld } from '../holding';
 import { letRef, member, objectOf } from '../objects/members';
 import { scalarOf } from '../ops';
 import { TempCell } from '../storage';
 import { asDate } from './date-store';
 import { asCurrency } from './double-expression';
 import { dynamicCall, invocationValue } from './calls';
-import { mayDrop, noted, whileHeld } from './held';
-import type { Compiler, Eval, RefEval } from './types';
+import { mayDrop, noted, runsCode } from './held';
+import type { Compiler, Eval } from './types';
 import { variableRef } from './variables';
 
 /**
@@ -56,7 +57,9 @@ function requireObject(v: Value): Value {
 }
 
 /** Stores into a reference once the value is known: Let by the place's rules, Set as it is. */
-function storeRef(ref: RefEval, kind: 'let' | 'set', value: Eval): Eval {
+function storeRef(x: Compiler, target: Expression, kind: 'let' | 'set', value: Eval): Eval {
+	const ref = x.ref(target);
+	const drops = runsCode(x.ctx, target);
 	return (f) => {
 		const v = value(f);
 		const put = (val: Value): MaybeValue => {
@@ -68,7 +71,9 @@ function storeRef(ref: RefEval, kind: 'let' | 'set', value: Eval): Eval {
 			const r = ref(f);
 			return r instanceof Promise ? r.then(at) : at(r);
 		};
-		return v instanceof Promise ? v.then(put) : put(v);
+		// Finding the place may drop what held the value.
+		const on = drops ? (val: Value) => whileHeld(val, () => put(val)) : put;
+		return v instanceof Promise ? v.then(on) : on(v);
 	};
 }
 
@@ -201,7 +206,7 @@ export function assignTo(x: Compiler, target: Expression, kind: 'let' | 'set', v
 					return member(f.me, '', 'let', [], undefined, f.run, v);
 				});
 		default:
-			return storeRef(x.ref(target), kind, value);
+			return storeRef(x, target, kind, value);
 	}
 }
 
@@ -229,7 +234,7 @@ function memberStore(
 		case 'libraryFunction':
 			return libraryStore(x, b.entry, kind, value);
 		case 'udtField':
-			return storeRef(x.ref(target), kind, value);
+			return storeRef(x, target, kind, value);
 		case 'procedure':
 			return invocationValue(x, target, target, [], kind, value);
 		case 'member':

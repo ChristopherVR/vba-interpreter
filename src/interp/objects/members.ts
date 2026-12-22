@@ -23,6 +23,7 @@ import {
 import { andThen, type MaybePromise, type MaybeValue } from '../async';
 import { scalarOf } from '../ops';
 import type { RunContext } from '../run-context';
+import { whileAllHeld } from '../holding';
 import { ClassInstance, type Access, type NamedRefs } from './class-instance';
 import { InterfaceView } from './interface-view';
 import { escape, isHeld } from './lifetime';
@@ -236,6 +237,12 @@ export function indexValue(
 /** Resolve every subscript once. Restarting a list after an asynchronous
  * default member read would ask the host for that same subscript forever. */
 export function arrayIndices(args: readonly Value[], run: RunContext): MaybePromise<number[]> {
+	for (const v of args) if (v.vt === 9) return objectIndices(args, run);
+	return args.map((v) => indexOf(v, run.session));
+}
+
+/** Each object index is held until its default member is read: the one before may drop it. */
+function objectIndices(args: readonly Value[], run: RunContext): MaybePromise<number[]> {
 	const { session } = run;
 	const idx: number[] = [];
 	const resume = (from: number): MaybePromise<number[]> => {
@@ -250,5 +257,5 @@ export function arrayIndices(args: readonly Value[], run: RunContext): MaybeProm
 		}
 		return idx;
 	};
-	return resume(0);
+	return whileAllHeld(args, () => resume(0));
 }
