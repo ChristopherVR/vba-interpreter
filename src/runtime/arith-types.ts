@@ -73,7 +73,9 @@ export function widen(r: number, strict: boolean): Value {
 	return overflow();
 }
 
+/** A whole result in its type; there is no negative zero among integers (`-5 * 0` is 0). */
 export function small(t: number, r: number, strict: boolean): Value {
+	if (r === 0) r = 0;
 	const [lo, hi] = RANGE[t] as readonly [number, number];
 	if (r < lo || r > hi) return widen(r, strict);
 	return t === 17 ? vByte(r) : t === 2 ? vInt(r) : vLng(r);

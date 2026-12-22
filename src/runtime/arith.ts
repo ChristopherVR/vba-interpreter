@@ -161,7 +161,7 @@ function intDivide(a: Value, b: Value, strict: boolean, env: VbaEnv, modulo: boo
 	const y = (letAs(target, b, env) as { v: number }).v;
 	if (y === 0) throw new VbaRuntimeError(11);
 	const r = modulo ? x % y : Math.trunc(x / y);
-	return small(target, r === 0 ? 0 : r, strict);
+	return small(target, r, strict);
 }
 
 /** `a \ b`: integer division, truncating toward zero. */
@@ -218,7 +218,7 @@ export function neg(a: Value, strict = false, env: VbaEnv = DEFAULT_ENV): Value 
 			return float(5, -toDbl(a, env), strict);
 		default: {
 			const x = toLng(a, env);
-			return small(t === 17 ? 2 : t, x === 0 ? 0 : -x, strict);
+			return small(t === 17 ? 2 : t, -x, strict);
 		}
 	}
 }
