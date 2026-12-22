@@ -29,17 +29,17 @@ the macro's behalf.
 
 ## The protocol
 
-| Member                     | Called for                                                                                       |
-| -------------------------- | ------------------------------------------------------------------------------------------------ |
-| `typeName()`               | `TypeName(obj)`, and the prefix of document-module handlers (`Workbook` in `Workbook_Open`).     |
-| `get(name, args, named?)`  | Reading a property or calling a function for its value: `obj.Name`, `obj.Item(1)`, `obj(1)`.     |
-| `let(name, args, value)`   | `obj.Name(args) = value`.                                                                        |
-| `set(name, args, value)`   | `Set obj.Name(args) = otherObject`.                                                              |
-| `call(name, args, named?)` | A method called as a statement (`obj.Save`), or a function whose result is discarded.            |
-| `enumerate?()`             | `For Each x In obj`; absent means error 438.                                                     |
-| `connect?(sink)`           | Subscribes a `WithEvents` variable to the object's events; returns the unsubscribe function.     |
-| `identity?()`              | What `Is` compares, when several wrappers stand for one underlying object.                       |
-| `async?`                   | True when members may answer with a Promise (see [Asynchronous members](#asynchronous-members)). |
+| Member                           | Called for                                                                                       |
+| -------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `typeName()`                     | `TypeName(obj)`, and the prefix of document-module handlers (`Workbook` in `Workbook_Open`).     |
+| `get(name, args, named?)`        | Reading a property or calling a function for its value: `obj.Name`, `obj.Item(1)`, `obj(1)`.     |
+| `let(name, args, value, named?)` | `obj.Name(args) = value`.                                                                        |
+| `set(name, args, value, named?)` | `Set obj.Name(args) = otherObject`.                                                              |
+| `call(name, args, named?)`       | A method called as a statement (`obj.Save`), or a function whose result is discarded.            |
+| `enumerate?()`                   | `For Each x In obj`; absent means error 438.                                                     |
+| `connect?(sink)`                 | Subscribes a `WithEvents` variable to the object's events; returns the unsubscribe function.     |
+| `identity?()`                    | What `Is` compares, when several wrappers stand for one underlying object.                       |
+| `async?`                         | True when members may answer with a Promise (see [Asynchronous members](#asynchronous-members)). |
 
 Names arrive as the macro wrote them: compare them case-insensitively. `name` is `""` for the
 default member. Arguments are runtime `Value`s ([Values](./values)); named arguments

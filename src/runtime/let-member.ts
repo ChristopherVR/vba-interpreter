@@ -13,7 +13,7 @@
 //   what a variable would store (`hostLet`), so a Dictionary item keeps the object a default
 //   member returns, as in Office.
 import { VbaRuntimeError } from './errors';
-import type { MaybePromise, VbaObject } from './host';
+import type { MaybePromise, NamedArgs, VbaObject } from './host';
 import type { Ref } from './ref';
 import { MAX_DEFAULT_DEPTH, resolveDefaultMaybe } from './scalar';
 import { VT, type Value } from './value';
@@ -50,10 +50,11 @@ export function hostLet(
 	value: Value,
 	/** Sees the value the host receives first (an executor marks the objects a host keeps). */
 	keep?: (v: Value) => void,
+	named?: NamedArgs,
 ): MaybePromise<void> {
 	const put = (v: Value): MaybePromise<void> => {
 		keep?.(v);
-		return o.let(name, args, v);
+		return named ? o.let(name, args, v, named) : o.let(name, args, v);
 	};
 	const v = letValue(value);
 	return v instanceof Promise ? v.then(put) : put(v);

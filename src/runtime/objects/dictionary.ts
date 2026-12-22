@@ -75,6 +75,7 @@ const makeDictionary = hostClass<DictionaryStore>({
 		},
 		Items: property((self) => list(self, 'item')),
 		Key: {
+			params: ['Key'],
 			// Write-only: reading it is error 438 in Office.
 			get: () => {
 				throw new VbaRuntimeError(438);

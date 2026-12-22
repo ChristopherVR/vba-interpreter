@@ -92,6 +92,11 @@ function decide(
 					: {}),
 			};
 		case 'member':
+			// `obj!key(args)` indexes what the default member returned for the key.
+			if (b.dictionary) {
+				ctx.dynamic();
+				return { kind: 'dynamic' };
+			}
 			return { kind: 'member', name: b.name };
 		case 'dynamic':
 			return { kind: 'member', name: b.name };

@@ -69,12 +69,12 @@ export class ClassInstance implements VbaObject, Counted {
 		return this.external(name, 'get', args, named, undefined, false);
 	}
 
-	let(name: string, args: readonly Value[], value: Value): MaybePromise<void> {
-		return andThen(this.external(name, 'let', args, undefined, value, false), () => undefined);
+	let(name: string, args: readonly Value[], value: Value, named?: NamedArgs): MaybePromise<void> {
+		return andThen(this.external(name, 'let', args, named, value, false), () => undefined);
 	}
 
-	set(name: string, args: readonly Value[], value: VObj): MaybePromise<void> {
-		return andThen(this.external(name, 'set', args, undefined, value, false), () => undefined);
+	set(name: string, args: readonly Value[], value: VObj, named?: NamedArgs): MaybePromise<void> {
+		return andThen(this.external(name, 'set', args, named, value, false), () => undefined);
 	}
 
 	call(name: string, args: readonly Value[], named?: NamedArgs): MaybeValue {

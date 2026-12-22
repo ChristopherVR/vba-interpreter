@@ -46,9 +46,9 @@ export interface VbaObject {
 	 */
 	get(name: string, args: readonly Value[], named?: NamedArgs): MaybePromise<Value>;
 	/** Property Let: `obj.Name(args) = value`. */
-	let(name: string, args: readonly Value[], value: Value): MaybePromise<void>;
+	let(name: string, args: readonly Value[], value: Value, named?: NamedArgs): MaybePromise<void>;
 	/** Property Set: `Set obj.Name(args) = object`. */
-	set(name: string, args: readonly Value[], value: VObj): MaybePromise<void>;
+	set(name: string, args: readonly Value[], value: VObj, named?: NamedArgs): MaybePromise<void>;
 	/** A Sub call, or a Function whose result is discarded. Returns the result if any. */
 	call(name: string, args: readonly Value[], named?: NamedArgs): MaybePromise<Value>;
 	/** `For Each x In obj`; absent means error 438. */

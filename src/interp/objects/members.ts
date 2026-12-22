@@ -67,7 +67,8 @@ export function member(
 ): MaybeValue {
 	// A member without a Let whose result is an object takes the value through that object's
 	// default member (`ActiveCell = 5`).
-	if (access === 'let') return done(letMember(o, name, args, value as Value, letPort(run, named)));
+	if (access === 'let')
+		return done(letMember(o, name, args, value as Value, letPort(run, named, o, name)));
 	if (o instanceof ClassInstance) return o.dispatch(name, access, args, named, value, run);
 	if (o instanceof InterfaceView)
 		return o.instance.dispatch(
@@ -92,7 +93,7 @@ export function member(
 		case 'set':
 			// A store that counts its references (a Dictionary) holds the object counted.
 			if (!counting) escape(value as Value);
-			return done(o.set(name, list, value as VObj));
+			return done(o.set(name, list, value as VObj, namedValues(named, counting)));
 	}
 }
 
@@ -101,19 +102,26 @@ const done = (r: MaybePromise<void>): MaybeValue => andThen(r, () => EMPTY_RESUL
 
 /**
  * Members as `letMember` reaches them: class instances take argument references (ByRef works),
- * host objects values. Named arguments go to the member named, never to a default member.
+ * host objects values. Named arguments go to the member assigned (`assigned` of `target`), never to
+ * the default member of an object it returned.
  */
-function letPort(run: RunContext, named: NamedRefs | undefined): LetPort<Ref | null> {
-	const nm = (name: string) => (name === '' ? undefined : named);
+function letPort(
+	run: RunContext,
+	named?: NamedRefs,
+	target?: VbaObject,
+	assigned = '',
+): LetPort<Ref | null> {
+	const nm = (o: VbaObject, name: string) =>
+		o === target && name === assigned ? named : undefined;
 	return {
 		let(o, name, args, value) {
-			if (o instanceof ClassInstance) return o.dispatch(name, 'let', args, nm(name), value, run);
+			if (o instanceof ClassInstance) return o.dispatch(name, 'let', args, nm(o, name), value, run);
 			if (o instanceof InterfaceView)
 				return o.instance.dispatch(
 					o.member(name),
 					'let',
 					args,
-					nm(name),
+					nm(o, name),
 					value,
 					run,
 					true,
@@ -121,9 +129,16 @@ function letPort(run: RunContext, named: NamedRefs | undefined): LetPort<Ref | n
 				);
 			// A host keeps what it is given, unless it counts its references (a Dictionary).
 			const counting = isCountingStore(o);
-			return hostLet(o, name, values(args, counting), value, counting ? undefined : escape);
+			return hostLet(
+				o,
+				name,
+				values(args, counting),
+				value,
+				counting ? undefined : escape,
+				namedValues(nm(o, name), counting),
+			);
 		},
-		get: (o, name, args) => member(o, name, 'get', args, nm(name), run),
+		get: (o, name, args) => member(o, name, 'get', args, nm(o, name), run),
 	};
 }
 
@@ -141,7 +156,7 @@ export function letRef(
 		place.set(value);
 		return EMPTY_RESULT;
 	}
-	return done(letInto(place, kind, value, letPort(run, undefined)));
+	return done(letInto(place, kind, value, letPort(run)));
 }
 
 /** `obj.[_NewEnum]`: an object that enumerates what `obj` enumerates. */
