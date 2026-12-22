@@ -43,6 +43,8 @@ export class LimitGuard implements WorkMeter {
 	 */
 	private abortPromise: Promise<never> | undefined;
 	private release: (() => void) | undefined;
+	/** What ended the run: thrown again by whatever goes on in it. */
+	private ended: VbaAbort | undefined;
 
 	constructor(
 		readonly limits: VbaExecLimits,
@@ -73,18 +75,21 @@ export class LimitGuard implements WorkMeter {
 
 	/** Inside one long runtime operation: ends the run when it is out of time or cancelled. */
 	poll(): void {
-		if (this.now() > this.deadline) throw limitHit(this.limits);
+		if (this.now() > this.deadline) throw this.end(limitHit(this.limits));
 		this.checkCancel();
 	}
 
 	private check(): boolean {
+		this.checkEnded();
 		// Until scheduleCheck resets the interval, executed already includes its steps.
 		// Commit them only after every abort check, so a throwing check counts them once.
 		const executed = this.executed;
 		if (executed > this.limits.maxSteps)
-			throw new VbaAbort('limit', `Step limit exceeded (${this.limits.maxSteps} statements)`);
+			throw this.end(
+				new VbaAbort('limit', `Step limit exceeded (${this.limits.maxSteps} statements)`),
+			);
 		const t = this.now();
-		if (t > this.deadline) throw limitHit(this.limits);
+		if (t > this.deadline) throw this.end(limitHit(this.limits));
 		this.checkCancel();
 		this.steps = executed;
 		const elapsed = t - this.lastCheck;
@@ -106,7 +111,7 @@ export class LimitGuard implements WorkMeter {
 
 	/** Raises the cancel abort when the signal or the host's callback says so. */
 	checkCancel(): void {
-		if (this.cancel.signal?.aborted || this.cancel.isCancelled?.()) throw cancelled();
+		if (this.cancel.signal?.aborted || this.cancel.isCancelled?.()) throw this.end(cancelled());
 	}
 
 	/**
@@ -117,7 +122,7 @@ export class LimitGuard implements WorkMeter {
 	wait<T>(pending: Promise<T>): Promise<T> {
 		pending.catch(() => undefined);
 		this.checkCancel();
-		if (this.now() > this.deadline) throw limitHit(this.limits);
+		if (this.now() > this.deadline) throw this.end(limitHit(this.limits));
 		return Promise.race([pending, this.aborted()]);
 	}
 
@@ -135,12 +140,12 @@ export class LimitGuard implements WorkMeter {
 		});
 		p.catch(() => undefined);
 		const timer = setTimeout(
-			() => reject(limitHit(this.limits)),
+			() => reject(this.end(limitHit(this.limits))),
 			Math.max(0, this.deadline - this.now()),
 		);
 		(timer as { unref?: () => void }).unref?.();
 		const signal = this.cancel.signal;
-		const onAbort = () => reject(cancelled());
+		const onAbort = () => reject(this.end(cancelled()));
 		signal?.addEventListener('abort', onAbort, { once: true });
 		this.release = () => {
 			clearTimeout(timer);
@@ -150,8 +155,23 @@ export class LimitGuard implements WorkMeter {
 		return p;
 	}
 
-	/** Ends the run: stops the abort timer and listener. */
+	/**
+	 * Ends what is left of a run that is over: an instruction that still waited for its host when
+	 * the run was cancelled or out of time goes no further once the host answers.
+	 */
+	checkEnded(): void {
+		if (this.ended) throw this.ended;
+		if (this.cancel.signal?.aborted) throw this.end(cancelled());
+	}
+
+	private end(why: VbaAbort): VbaAbort {
+		return (this.ended ??= why);
+	}
+
+	/** Ends the run: stops the abort timer and listener, and whatever still runs in it. */
 	close(): void {
+		this.end(new VbaAbort('cancel', 'The run is over'));
+		this.charge(0);
 		this.release?.();
 		this.release = undefined;
 	}
@@ -166,7 +186,7 @@ export class LimitGuard implements WorkMeter {
 	 * aborted signal is seen here too (reading it is cheap); `isCancelled` waits for the next check.
 	 */
 	enter(): void {
-		if (this.cancel.signal?.aborted) throw cancelled();
+		this.checkEnded();
 		if (++this.depth > this.limits.maxCallDepth) {
 			this.depth--;
 			throw new VbaRuntimeError(28);
