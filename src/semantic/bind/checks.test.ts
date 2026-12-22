@@ -95,7 +95,7 @@ Private r As T`),
 	});
 
 	it('wants every member of an interface', () => {
-		const face = 'Public Sub Foo(): End Sub\nPublic Name As String\nPrivate Sub Hidden(): End Sub';
+		const face = 'Public Name As String\nPublic Sub Foo(): End Sub\nPrivate Sub Hidden(): End Sub';
 		const foo = 'Implements IFace\nPrivate Sub IFace_Foo(): End Sub\n';
 		const get = 'Private Property Get IFace_Name() As String: End Property\n';
 		const put = 'Private Property Let IFace_Name(ByVal v As String): End Property\n';

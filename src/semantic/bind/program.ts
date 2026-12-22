@@ -18,6 +18,7 @@ import { usesScripting } from '../library/index';
 import { TypeIndex, TypeResolver } from '../types-resolve';
 import { checkInterfaces, checkPublicMembers } from './checks';
 import { BindContext } from './context';
+import { checkModuleRules } from './module-rules';
 import { ExpressionBinder } from './expressions';
 import { collectLocals } from './locals';
 import { StatementBinder } from './statements';
@@ -38,6 +39,8 @@ export interface SourceModuleInput {
 export interface BindOptions {
 	/** `#Const` values for conditional compilation. */
 	readonly constants?: ParseOptions['constants'];
+	/** The project's own name, which may qualify its members (`VBAProject.Module1.Foo`). */
+	readonly projectName?: string;
 	/** Names of the host's global objects (`Application`, `ThisWorkbook`). */
 	readonly globals?: Iterable<string>;
 	/** Type names available for New in explicitly selected plain Basic modules. */
@@ -84,6 +87,8 @@ export function bindProgram(
 	});
 	for (const m of modules) declarer.collectTypes(m);
 	for (const m of modules) declarer.declareMembers(m);
+	// A module that did not parse may have lost where its procedures end.
+	for (const m of modules) if (!m.hasErrors) checkModuleRules(m, sink);
 	const lower = (names: Iterable<string> | undefined) =>
 		new Set([...(names ?? [])].map((n) => n.toLowerCase()));
 	const host: HostNames = {
@@ -93,6 +98,7 @@ export function bindProgram(
 		userForms: options.userForms === true,
 		formObjects: options.formObjects === true,
 		scripting: types.scripting,
+		...(options.projectName ? { projectName: options.projectName } : {}),
 	};
 	const project = new ProjectScope(modules, host);
 	const make = (m: BoundModule, p: BoundProcedure | null, scope: ProcedureScope | null) =>

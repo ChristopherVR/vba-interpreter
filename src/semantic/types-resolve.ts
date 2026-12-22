@@ -1,6 +1,7 @@
 // Resolves declared types ([MS-VBAL] 5.2.3.1, 5.6.16.7): `As` clauses, type suffixes and DefType
 // letters to `StaticType`s, against the project's classes, user-defined types and enums.
 import type { ArrayBound, AsClause, NameRef, TypeRef } from '../lang/index';
+import { defaultType } from './def-types';
 import type { BoundModule } from './module';
 import { libraryEnum, scriptingEnum } from './library/index';
 import type { EnumSymbol, UdtSymbol } from './symbols';
@@ -174,8 +175,7 @@ export class TypeResolver {
 		if (asClause) element = this.named(asClause.type, from, asClause.fixedLength);
 		else if (name.suffix) element = scalarType(SUFFIX_TYPES[name.suffix] ?? 'Double');
 		else {
-			const def = from.defTypes.get(name.name.charAt(0).toLowerCase());
-			element = def ? scalarType(def) : VARIANT;
+			element = defaultType(from, name.name);
 		}
 		if (bounds === null && !forceArray && !asClause?.isArray) return element;
 		const rank = bounds && bounds.length > 0 ? bounds.length : null;

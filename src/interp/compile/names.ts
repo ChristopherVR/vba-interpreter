@@ -119,6 +119,7 @@ export function bindingValue(
 				b.number === 35 ? `Sub, Function or variable not defined: ${b.name}` : undefined,
 			);
 		case 'module':
+		case 'project':
 		case 'enum':
 			return fail(424);
 		default:

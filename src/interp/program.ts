@@ -69,6 +69,7 @@ class Interpreter implements VbaProgram {
 		const lazyUserForms = options.lazyUserForms ?? [];
 		const selected = new Set(lazyUserForms.map((name) => name.toLowerCase()));
 		this.bound = bindProgram(options.modules, {
+			projectName: options.session?.projectName ?? 'VBAProject',
 			userForms: options.modules.some(
 				(m) =>
 					m.kind === 'form' ||

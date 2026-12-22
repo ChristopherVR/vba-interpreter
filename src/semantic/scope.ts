@@ -55,6 +55,8 @@ export interface HostNames {
 	readonly formObjects?: boolean;
 	/** The project uses the Scripting library early bound: its constants and qualifier resolve. */
 	readonly scripting?: boolean;
+	/** The project's own name, a qualifier of its members. */
+	readonly projectName?: string;
 }
 
 /** The project: module names, classes and the Public members of standard modules. */
@@ -106,6 +108,18 @@ export class ProjectScope {
 	 */
 	lookup(name: string, from: BoundModule): Binding | 'ambiguous' | undefined {
 		const key = name.toLowerCase();
+		const named = this.moduleName(key);
+		if (named) return named;
+		return this.exported(this.publics.get(key)?.filter((e) => e.module !== from));
+	}
+
+	/** What `Project.name` refers to: a module, or a Public member of any standard module. */
+	qualified(name: string): Binding | 'ambiguous' | undefined {
+		const key = name.toLowerCase();
+		return this.moduleName(key) ?? this.exported(this.publics.get(key));
+	}
+
+	private moduleName(key: string): Binding | undefined {
 		const m = this.modules.get(key);
 		if (m) {
 			if (m.kind === 'class' || m.kind === 'form') return { kind: 'class', module: m };
@@ -113,7 +127,12 @@ export class ProjectScope {
 				return { kind: 'documentObject', module: m };
 			return { kind: 'module', module: m };
 		}
-		const found = this.publics.get(key)?.filter((e) => e.module !== from);
+		return undefined;
+	}
+
+	private exported(
+		found: { module: BoundModule; symbol: ModuleMemberSymbol }[] | undefined,
+	): Binding | 'ambiguous' | undefined {
 		if (!found || found.length === 0) return undefined;
 		if (found.length > 1) return 'ambiguous';
 		const only = found[0] as { module: BoundModule; symbol: ModuleMemberSymbol };

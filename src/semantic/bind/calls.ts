@@ -12,6 +12,7 @@ import { checkVariantValue } from './checks';
 import type { BindContext } from './context';
 import type { ExpressionBinder } from './expressions';
 import { bindArgument, isReference, referenceTarget } from './references';
+import { checkGivenOnce, checkIndexNames, namedRequired } from './named-arguments';
 import { bindName, bindingType } from './names';
 
 /**
@@ -38,6 +39,7 @@ export function bindInvocation(
 	b ??= ctx.table.bindings.get(target);
 	const invocation = decide(binder, b, target, targetType, args, node.kind === 'CallOrIndex');
 	ctx.invoke(node, invocation);
+	checkIndexNames(ctx, invocation, args);
 	if (invocation.kind === 'call' && invocation.indexResult) {
 		for (const a of args) if (a.value) binder.value(a.value);
 		return VARIANT;
@@ -130,6 +132,11 @@ export function matchArgs(
 	const rest: (Expression | null)[] = [];
 	const restPassing: ArgumentPassing[] = [];
 	let position = 0;
+	const named = paramArray >= 0 && !ctx.module.basic ? args.find((a) => a.name)?.name : undefined;
+	if (named) {
+		ctx.report('param-array-named-arguments', named.span);
+		return { params: slots, rest };
+	}
 	for (const a of args) {
 		if (a.name) {
 			const i = list.findIndex((p) => p.name.toLowerCase() === a.name?.name.toLowerCase());
@@ -137,6 +144,7 @@ export function matchArgs(
 				ctx.report('named-argument-not-found', a.name.span, a.name.name);
 				continue;
 			}
+			checkGivenOnce(ctx, slots[i], a.name);
 			slots[i] = bindArgument(binder, list[i] as ParamSymbol, a.value);
 			continue;
 		}
@@ -191,13 +199,19 @@ function matchLibrary(
 	const slots: (BoundArgument | null)[] = entry.params.slice(0, fixed).map(() => null);
 	const rest: (Expression | null)[] = [];
 	const positional = args.filter((a) => !a.name);
-	const shift = entry.leadingOptional && positional.length <= entry.required ? 1 : 0;
+	const shift =
+		entry.leadingOptional && positional.length + namedRequired(ctx, entry, args) <= entry.required
+			? 1
+			: 0;
 	let position = shift;
 	for (const a of args) {
 		if (a.name) {
 			const i = entry.params.findIndex((p) => p.toLowerCase() === a.name?.name.toLowerCase());
 			if (i < 0 || i >= fixed) ctx.report('named-argument-not-found', a.name.span, a.name.name);
-			else slots[i] = arg(binder, entry, a.value);
+			else {
+				checkGivenOnce(ctx, slots[i], a.name);
+				slots[i] = arg(binder, entry, a.value);
+			}
 			continue;
 		}
 		if (position >= fixed) {
