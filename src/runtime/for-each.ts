@@ -9,6 +9,12 @@ import { EMPTY, type Value } from './value';
 /** The source of a broken cursor (identity-checked). */
 const BROKEN: Value = { vt: 0 };
 
+/** Where the code of a loop lies, in the instruction numbers of its executor. */
+export interface LoopRange {
+	readonly from: { readonly pc: number };
+	readonly to: { readonly pc: number };
+}
+
 export class ForEachCursor {
 	/** The element `next` moved to. */
 	current: Value = EMPTY;
@@ -24,9 +30,13 @@ export class ForEachCursor {
 
 	/**
 	 * Starts the loop over a value: an array (92 when unallocated), or an object that enumerates
-	 * (438 otherwise). Empty and other non-objects raise 424, anything else 13.
+	 * (438 otherwise). Empty and other non-objects raise 424, anything else 13. With `range` the
+	 * Variant that holds the array takes no other value inside the loop either (error 10).
 	 */
-	constructor(source: Value | VbaArray) {
+	constructor(
+		source: Value | VbaArray,
+		private range?: LoopRange,
+	) {
 		if (source === BROKEN) {
 			this.broken = true;
 			return;
@@ -36,6 +46,7 @@ export class ForEachCursor {
 			if (group.v.rank === 0) throw new VbaRuntimeError(92);
 			this.array = group.v;
 			this.array.locked++;
+			if (range) this.array.held++;
 			return;
 		}
 		if (group.vt !== 9) throw new VbaRuntimeError(group.vt === 0 || group.vt === 1 ? 424 : 13);
@@ -77,11 +88,23 @@ export class ForEachCursor {
 		return r instanceof Promise ? r.then(step) : step(r);
 	};
 
+	/** Execution goes on at `pc`: outside the loop the Variant may be assigned again. */
+	jumped(pc: number): void {
+		if (this.range && (pc < this.range.from.pc || pc >= this.range.to.pc)) this.release();
+	}
+
+	private release(): void {
+		if (this.range && this.array) this.array.held--;
+		this.range = undefined;
+	}
+
 	/** Ends the loop early (Exit For, an error, the procedure ends): unlocks, returns the iterator. */
 	close = (): void => {
 		if (this.closed) return;
 		this.closed = true;
-		if (this.array) this.array.locked--;
-		else void this.items?.return?.();
+		if (this.array) {
+			this.array.locked--;
+			this.release();
+		} else void this.items?.return?.();
 	};
 }

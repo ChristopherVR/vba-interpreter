@@ -16,7 +16,11 @@ import type { VbaLocale } from './locale';
 import { parseNum, parsedToNumber } from './numparse';
 import type { Value } from './value';
 
-/** The exact decimal digits Format works from, or undefined for a non-numeric value. */
+/** An infinite or NaN value (read from a file) has no digits: Format shows it as CStr does. */
+const finite = (x: number, digits: number): Exact | undefined =>
+	Number.isFinite(x) ? exactOfFloat(x, digits) : undefined;
+
+/** The exact decimal digits Format works from, or undefined for a value that is not a finite number. */
 export function exactOf(v: Value, env: VbaEnv): Exact | undefined {
 	v = v.vt === 9 ? scalar(v) : v;
 	switch (v.vt) {
@@ -33,13 +37,13 @@ export function exactOf(v: Value, env: VbaEnv): Exact | undefined {
 		case 14:
 			return { neg: v.v < 0n, m: v.v < 0n ? -v.v : v.v, s: v.s };
 		case 4:
-			return exactOfFloat(v.v, 7);
+			return finite(v.v, 7);
 		case 5:
 		case 7:
-			return exactOfFloat(v.v, 15);
+			return finite(v.v, 15);
 		case 8: {
 			const p = parseNum(v.v, env.locale);
-			return p ? exactOfFloat(parsedToNumber(p), 15) : undefined;
+			return p ? finite(parsedToNumber(p), 15) : undefined;
 		}
 		default:
 			return undefined;

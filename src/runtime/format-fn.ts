@@ -57,7 +57,8 @@ function readArgs(
 	const v = expr.vt === VT.Object ? scalar(expr) : expr;
 	if (v.vt === VT.Empty || v.vt === VT.Null) return undefined;
 	const e = exactOf(v, env);
-	if (!e) throw new VbaRuntimeError(13);
+	// An infinite or NaN number overflows; any other value is not a number.
+	if (!e) throw new VbaRuntimeError(v.vt === VT.Single || v.vt === VT.Double ? 6 : 13);
 	if (d === -1) d = defaultDigits;
 	checkStringLength(d % 256, env.limits);
 	return {
