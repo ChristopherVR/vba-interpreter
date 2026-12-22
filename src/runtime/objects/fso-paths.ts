@@ -56,7 +56,9 @@ export function parentOf(path: string): string {
 /** `BuildPath(path, name)`: joined with one backslash. */
 export function buildPath(path: string, name: string): string {
 	if (path === '') return name;
-	const head = path.replace(/[\\/]+$/, '');
+	let end = path.length;
+	while (end > 0 && SEP.test(path[end - 1] as string)) end--;
+	const head = path.slice(0, end);
 	const tail = name.replace(/^[\\/]+/, '');
 	return `${head}\\${tail}`;
 }

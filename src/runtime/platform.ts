@@ -23,6 +23,8 @@ export interface VbaFileStat {
 	readonly modified: Date;
 	readonly readOnly?: boolean;
 	readonly hidden?: boolean;
+	/** The system flag (`GetAttr` 4); absent means clear. */
+	readonly system?: boolean;
 	/** The archive flag of a file (`GetAttr` 32); absent means set, as on a new file. */
 	readonly archive?: boolean;
 	/**
@@ -37,6 +39,8 @@ export interface VbaFileAttributes {
 	readonly readOnly: boolean;
 	readonly hidden: boolean;
 	readonly archive: boolean;
+	/** True only on a file system that says it keeps the flag ({@link VbaFileSystem.keepsSystemFlag}). */
+	readonly system?: boolean;
 }
 
 /** One entry of a folder listing. */
@@ -110,14 +114,22 @@ export interface VbaFileSystem {
 	rename(from: VbaFilePath, to: VbaFilePath): MaybePromise<void>;
 	/** What `FileSystemObject.GetDrive` tells about the drive; a value left out raises 445. */
 	driveInfo?(): MaybePromise<VbaDriveInfo>;
+	/** Assigning `Drive.VolumeName`; absent: error 445. */
+	setVolumeName?(name: string): MaybePromise<void>;
 	/** What `GetSpecialFolder` returns, as paths on this drive; one left out raises 445. */
 	readonly specialFolders?: {
 		readonly windows?: string;
 		readonly system?: string;
 		readonly temporary?: string;
 	};
-	/** `SetAttr`: sets the flags exactly as given (a flag it cannot keep is ignored); absent means error 75. */
+	/** `SetAttr`: sets the flags exactly as given (a flag it cannot keep is ignored,
+	 * save the system flag, see {@link keepsSystemFlag}); absent means error 75. */
 	setAttributes?(path: VbaFilePath, attributes: VbaFileAttributes): MaybePromise<void>;
+	/**
+	 * True when `setAttributes` keeps the system flag and `stat` and `list` report it. Without it
+	 * a program that sets the flag gets error 445, and nothing is changed.
+	 */
+	readonly keepsSystemFlag?: boolean;
 }
 
 /**

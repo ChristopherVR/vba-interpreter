@@ -5,14 +5,17 @@ import { isStaticallyTyped, typedLengthVt, type BoundLookup } from '../operands'
 import type { Argument, Expression, Statement } from '../../lang/index';
 import type { ArgumentPassing, Binding, BoundArgument, CallSite, Invocation } from '../bindings';
 import type { LibraryFunction } from '../library/index';
-import type { BoundProcedure, PropertyGroup } from '../procedure';
 import type { ParamSymbol } from '../symbols';
 import { VARIANT, type StaticType } from '../types';
+import { checkSubscripts } from './array-checks';
 import { checkVariantValue } from './checks';
 import type { BindContext } from './context';
 import type { ExpressionBinder } from './expressions';
 import { bindArgument, isReference, referenceTarget } from './references';
+import { checkGivenOnce, checkIndexNames, namedRequired } from './named-arguments';
+import { checkMemberArguments } from './name-checks';
 import { bindName, bindingType } from './names';
+import { checkLibraryCall } from './value-checks';
 
 /**
  * Binds `target(args)` (a `CallOrIndex` node, a call statement, or a bare name or member that
@@ -24,6 +27,8 @@ export function bindInvocation(
 	target: Expression,
 	args: readonly Argument[],
 	isStatement: boolean,
+	/** `target(args) = value`: a property without a Get is matched by its other parameters. */
+	isTarget = false,
 ): StaticType {
 	const ctx = binder.ctx;
 	let b: Binding | undefined;
@@ -36,8 +41,19 @@ export function bindInvocation(
 		ctx.type(target, targetType);
 	}
 	b ??= ctx.table.bindings.get(target);
-	const invocation = decide(binder, b, target, targetType, args, node.kind === 'CallOrIndex');
+	checkSubscripts(ctx, target, targetType, args.length, isStatement);
+	checkMemberArguments(ctx, b, args.length, target);
+	const invocation = decide(
+		binder,
+		b,
+		target,
+		targetType,
+		args,
+		node.kind === 'CallOrIndex',
+		isTarget,
+	);
 	ctx.invoke(node, invocation);
+	checkIndexNames(ctx, invocation, args);
 	if (invocation.kind === 'call' && invocation.indexResult) {
 		for (const a of args) if (a.value) binder.value(a.value);
 		return VARIANT;
@@ -45,6 +61,7 @@ export function bindInvocation(
 	if (invocation.kind === 'call' || invocation.kind === 'library') {
 		bindSite(binder, invocation.site, args);
 		if (invocation.kind === 'call') return invocation.group.reader?.returnType ?? VARIANT;
+		checkLibraryCall(ctx, invocation.entry, invocation.site);
 		const facts = libraryFacts(ctx, invocation);
 		if (facts) ctx.invoke(node, { ...invocation, ...facts });
 		return invocation.entry.returns;
@@ -55,6 +72,7 @@ export function bindInvocation(
 			else checkVariantValue(ctx, a.value, binder.objectValue(a.value));
 		}
 	if (invocation.kind === 'index') return invocation.elementType;
+	if (invocation.kind === 'dynamic' && invocation.whole) return targetType;
 	// A late-bound member receives its arguments by reference: it may write a variable passed.
 	for (const a of args)
 		if (a.value && isReference(binder, a.value))
@@ -69,6 +87,7 @@ function decide(
 	targetType: StaticType,
 	args: readonly Argument[],
 	indexable: boolean,
+	isTarget: boolean,
 ): Invocation {
 	const ctx = binder.ctx;
 	switch (b?.kind) {
@@ -76,7 +95,13 @@ function decide(
 			const proc = b.group.reader ?? b.group.any;
 			if (indexable && b.group.reader && proc.params.length === 0 && args.length > 0)
 				return { kind: 'call', group: b.group, site: { params: [], rest: [] }, indexResult: true };
-			return { kind: 'call', group: b.group, site: matchArgs(binder, proc.params, args, target) };
+			if (!b.group.reader && !isTarget && !ctx.module.basic) {
+				ctx.report('write-only-property', target.span, b.group.name);
+				return { kind: 'dynamic' };
+			}
+			// `P(1) = x` where P has no Property Get: the value is the accessor's last argument.
+			const site = matchArgs(binder, proc.params, args, target, isTarget && !b.group.reader);
+			return { kind: 'call', group: b.group, site };
 		}
 		case 'declare':
 			return { kind: 'declare', symbol: b.symbol };
@@ -104,6 +129,8 @@ function decide(
 		case 'debugMember':
 			return { kind: 'member', name: b.name };
 		default:
+			if (targetType.kind === 'array' && args.length === 0 && indexable)
+				return { kind: 'dynamic', whole: true };
 			if (targetType.kind === 'array' && args.length > 0)
 				return { kind: 'index', elementType: targetType.element };
 			if (targetType.kind === 'object' || targetType.kind === 'variant') ctx.dynamic();
@@ -130,6 +157,11 @@ export function matchArgs(
 	const rest: (Expression | null)[] = [];
 	const restPassing: ArgumentPassing[] = [];
 	let position = 0;
+	const named = paramArray >= 0 && !ctx.module.basic ? args.find((a) => a.name)?.name : undefined;
+	if (named) {
+		ctx.report('param-array-named-arguments', named.span);
+		return { params: slots, rest };
+	}
 	for (const a of args) {
 		if (a.name) {
 			const i = list.findIndex((p) => p.name.toLowerCase() === a.name?.name.toLowerCase());
@@ -137,6 +169,7 @@ export function matchArgs(
 				ctx.report('named-argument-not-found', a.name.span, a.name.name);
 				continue;
 			}
+			checkGivenOnce(ctx, slots[i], a.name);
 			slots[i] = bindArgument(binder, list[i] as ParamSymbol, a.value);
 			continue;
 		}
@@ -191,17 +224,27 @@ function matchLibrary(
 	const slots: (BoundArgument | null)[] = entry.params.slice(0, fixed).map(() => null);
 	const rest: (Expression | null)[] = [];
 	const positional = args.filter((a) => !a.name);
-	const shift = entry.leadingOptional && positional.length <= entry.required ? 1 : 0;
+	const shift =
+		entry.leadingOptional && positional.length + namedRequired(ctx, entry, args) <= entry.required
+			? 1
+			: 0;
 	let position = shift;
 	for (const a of args) {
 		if (a.name) {
-			const i = entry.params.findIndex((p) => p.toLowerCase() === a.name?.name.toLowerCase());
+			const name = a.name.name.toLowerCase();
+			// The reference calls the `Due` argument of the financial functions `type`.
+			const alias = name === 'type' ? 'due' : name;
+			const i = entry.params.findIndex((p) => p.toLowerCase() === alias);
 			if (i < 0 || i >= fixed) ctx.report('named-argument-not-found', a.name.span, a.name.name);
-			else slots[i] = arg(binder, entry, a.value);
+			else {
+				checkGivenOnce(ctx, slots[i], a.name);
+				slots[i] = arg(binder, entry, a.value);
+			}
 			continue;
 		}
 		if (position >= fixed) {
-			if (entry.paramArray && a.value) rest.push(a.value);
+			// An omitted argument keeps its place, as in a ParamArray of the project's own.
+			if (entry.paramArray && (a.value || entry.name !== 'DimArray')) rest.push(a.value);
 			else if (entry.name === 'DimArray') ctx.report('argument-not-optional', a.span, entry.name);
 			else if (!entry.paramArray) ctx.report('wrong-number-of-arguments', a.span, entry.name);
 			if (a.value) argument(binder, entry, a.value);
@@ -212,9 +255,11 @@ function matchLibrary(
 		position++;
 	}
 	const given = slots.filter((s) => s !== null).length + rest.length;
-	const required = Math.min(entry.required, fixed);
-	for (let i = shift; i < required; i++)
-		if (slots[i] === null && given < entry.required) {
+	// The required parameters follow an optional first one (InStr's Start).
+	const first = entry.leadingOptional ? 1 : 0;
+	const required = Math.min(entry.required + first, fixed);
+	for (let i = first; i < required; i++)
+		if (slots[i] === null && (given < entry.required || !ctx.module.basic)) {
 			ctx.report('argument-not-optional', at.span, entry.params[i]);
 			break;
 		}
@@ -222,7 +267,7 @@ function matchLibrary(
 }
 
 /** The library functions that take a record's storage rather than its value. */
-const TAKES_RECORD = new Set(['Len', 'LenB', 'VarPtr']);
+const TAKES_RECORD = new Set(['Len', 'LenB', 'VarPtr', 'LBound', 'UBound']);
 
 function argument(binder: ExpressionBinder, entry: LibraryFunction, e: Expression): void {
 	const type = binder.value(e);
@@ -243,19 +288,6 @@ const arg = (
 function bindSite(binder: ExpressionBinder, site: CallSite, args: readonly Argument[]): void {
 	for (const e of site.rest) if (e && !binder.ctx.table.types.has(e)) binder.objectValue(e);
 	void args;
-}
-
-/** Binds an assignment to a Property Let/Set with arguments (`Foo(1) = x`, `Module2.P(i) = x`). */
-export function propertySite(
-	binder: ExpressionBinder,
-	group: PropertyGroup,
-	assignment: 'Let' | 'Set',
-	args: readonly Argument[],
-	at: Expression,
-): CallSite | null {
-	const proc: BoundProcedure | null = assignment === 'Set' ? group.set : group.let;
-	if (!proc) return null;
-	return matchArgs(binder, proc.params, args, at, true);
 }
 
 /** Facts of a library call that depend on its first argument's type (typed Len, conversions). */

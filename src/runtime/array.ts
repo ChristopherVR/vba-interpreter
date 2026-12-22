@@ -3,11 +3,11 @@
 // which is the order `For Each` visits them in.
 import { fixedInit, fixLen, letAs } from './coerce';
 import { copyValue, type CopySlots } from './copy';
-import { DEFAULT_ENV, chargeWork, type VbaEnv } from './env';
+import { DEFAULT_ENV, chargeWork, pollWork, type VbaEnv } from './env';
 import { VbaRuntimeError } from './errors';
 import { roundEven } from './fixed';
 import { escape, release, retain } from './lifetime';
-import { checkArraySize, checkStringLength } from './limits';
+import { checkArraySize, checkFixedLength, checkNestedSize } from './limits';
 import { defaultFor } from './default-value';
 import { VT, vStr, type Value } from './value';
 
@@ -25,6 +25,8 @@ export interface ArrayOptions {
 	readonly fixed?: boolean;
 	/** Builds a fresh element (UDT element types). Defaults to `defaultFor(elemVt)`. */
 	readonly init?: () => Value;
+	/** The elements one `init` element holds itself (`UdtType.size`): bounds what is created. */
+	readonly elementSize?: number;
 	/** Width of each element declared as String * n. */
 	readonly fixedStringLength?: number;
 	/** Regional settings for element coercion and the size limits. */
@@ -61,11 +63,17 @@ export class VbaArray implements CopySlots {
 	data: Value[];
 	/** Raised while `For Each` walks the array or a ByRef element is borrowed (error 10). */
 	locked = 0;
+	/**
+	 * Raised as well while a VBA `For Each` walks the array: the Variant holding it then takes no
+	 * other value and no new array (error 10).
+	 */
+	held = 0;
 	/** True for an array declared with bounds, which ReDim cannot resize. */
 	readonly fixed: boolean;
 	readonly counting: boolean;
 	private readonly init: () => Value;
-	private readonly env: VbaEnv;
+	readonly env: VbaEnv;
+	private readonly elementSize: number;
 	private readonly cast: ((v: Value) => Value) | undefined;
 	readonly fixedStringLength: number | undefined;
 
@@ -79,12 +87,12 @@ export class VbaArray implements CopySlots {
 		this.counting = options.counting ?? false;
 		this.env = options.env ?? DEFAULT_ENV;
 		this.cast = options.cast;
+		this.elementSize = options.elementSize ?? 1;
 		this.fixedStringLength = options.fixedStringLength;
 		if (this.fixedStringLength !== undefined) {
 			const width = this.fixedStringLength;
-			if (elemVt !== VT.String || !Number.isInteger(width) || width < 1 || width > 65_526)
-				throw new VbaRuntimeError(5);
-			checkStringLength(width, this.env.limits);
+			if (elemVt !== VT.String) throw new VbaRuntimeError(5);
+			checkFixedLength(width, this.env.limits);
 			let initial: string | undefined;
 			this.init = () => vStr((initial ??= fixedInit(width)));
 		} else this.init = options.init ?? (() => defaultFor(elemVt));
@@ -113,8 +121,20 @@ export class VbaArray implements CopySlots {
 		}
 		checkArraySize(count, bounds.length, this.env.limits);
 		chargeWork(this.env, count);
+		const data = this.fill([], count);
 		this.bounds = bounds.map((b) => ({ lo: b.lo, hi: b.hi }));
-		this.data = Array.from({ length: count }, () => this.init());
+		this.data = data;
+	}
+
+	/** Appends new elements up to `count`, looking at the clock while large ones are built. */
+	private fill(data: Value[], count: number): Value[] {
+		checkNestedSize(count * this.elementSize, this.env.limits);
+		const every = Math.max(1, Math.floor(65_536 / this.elementSize));
+		for (let i = data.length; i < count; i++) {
+			if (i % every === every - 1) pollWork(this.env);
+			data.push(this.init());
+		}
+		return data;
 	}
 
 	/** The storage offset of an index tuple; error 9 when out of range or of the wrong rank. */
@@ -146,10 +166,13 @@ export class VbaArray implements CopySlots {
 	}
 
 	private store(offset: number, value: Value): void {
+		const old = this.data[offset] as Value;
+		// An array held in a Variant element is locked there while a For Each walks it.
+		if (old.vt === 8192 && old.v.held > 0) throw new VbaRuntimeError(10);
 		const next = this.coerce(value);
 		if (this.counting) {
 			retain(next);
-			release(this.data[offset] as Value);
+			release(old);
 		}
 		this.data[offset] = next;
 	}
@@ -241,9 +264,9 @@ export class VbaArray implements CopySlots {
 		const count = sliceSize * (last.hi - last.lo + 1);
 		checkArraySize(count, rank, this.env.limits);
 		chargeWork(this.env, count);
-		const kept = this.data.slice(0, Math.min(count, this.data.length));
-		if (this.counting) for (const v of this.data.slice(kept.length)) release(v);
-		while (kept.length < count) kept.push(this.init());
+		const keep = Math.min(count, this.data.length);
+		const kept = this.fill(this.data.slice(0, keep), count);
+		if (this.counting) for (const v of this.data.slice(keep)) release(v);
 		this.data = kept;
 		this.bounds = [...this.bounds.slice(0, -1), { lo: last.lo, hi: last.hi }];
 	}
@@ -276,6 +299,7 @@ export class VbaArray implements CopySlots {
 		const out = new VbaArray(this.elemVt, [], {
 			init: this.init,
 			env: this.env,
+			elementSize: this.elementSize,
 			fixed,
 			...(this.fixedStringLength !== undefined
 				? { fixedStringLength: this.fixedStringLength }

@@ -7,7 +7,7 @@ import type { BindContext } from './bind/context';
 import type { BoundDiagnostic } from './diagnostics';
 import type { BoundModule } from './module';
 import type { BoundProcedure, PropertyGroup } from './procedure';
-import { isTypedOperand } from './operands';
+import { comparisonTyping, isTypedOperand } from './operands';
 import { VARIANT, type StaticType } from './types';
 
 /** The side tables the binder fills; one per program. */
@@ -108,6 +108,11 @@ export class BoundProgram {
 	/** Whether a comparison operand counts as declared (typed); see `isTypedOperand`. */
 	isTypedOperand(node: Expression): boolean {
 		return isTypedOperand(this, node);
+	}
+
+	/** How two operands compare when one holds a number and the other text; see `comparisonTyping`. */
+	comparisonTyping(left: Expression, right: Expression): boolean | 'string' | 'literal' {
+		return comparisonTyping(this, left, right);
 	}
 
 	/**

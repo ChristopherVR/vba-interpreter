@@ -1,8 +1,15 @@
 // Conditional compilation expressions ([MS-VBAL] 3.4.1). Literals are typed values; constants
 // are Variants (an undefined one holds 0), which changes how they compare with strings, as the
-// VBA editor shows (`__fixtures__/office-conditional.json`).
+// VBA editor shows (`__fixtures__/office-conditional.json`). Strings compare without regard to case.
 import type { Expression } from '../ast/expressions';
 import type { ConditionalValue } from '../ast/module';
+import {
+	foldText,
+	likeText,
+	MAX_CONDITIONAL_TEXT,
+	MAX_LIKE_WORK,
+	type LikeBudget,
+} from './cc-text';
 
 /** A conditional compilation expression that cannot be evaluated. */
 export class ConditionalEvalError extends Error {
@@ -87,6 +94,7 @@ function compare(left: Value, right: Value): number {
 	const order = (a: number | string, b: number | string) => (a < b ? -1 : a > b ? 1 : 0);
 	const l = left.value;
 	const r = right.value;
+	if (typeof l === 'string' && typeof r === 'string') return order(foldText(l), foldText(r));
 	if (typeof l === typeof r) return order(l, r);
 	const textual = typeof l === 'string' ? left : right;
 	const numeric = textual === left ? right : left;
@@ -96,12 +104,18 @@ function compare(left: Value, right: Value): number {
 	return order(toNumber(left), toNumber(right));
 }
 
+function joined(left: string, right: string): string {
+	if (left.length + right.length > MAX_CONDITIONAL_TEXT)
+		throw new ConditionalEvalError('Out of string space');
+	return left + right;
+}
+
 type BinaryRule = (left: Value, right: Value) => ConditionalValue;
 
 const BINARY: Readonly<Record<string, BinaryRule>> = {
 	'+': (l, r) =>
 		typeof l.value === 'string' && typeof r.value === 'string'
-			? l.value + r.value
+			? joined(l.value, r.value)
 			: toNumber(l) + toNumber(r),
 	'-': (l, r) => toNumber(l) - toNumber(r),
 	'*': (l, r) => toNumber(l) * toNumber(r),
@@ -113,7 +127,7 @@ const BINARY: Readonly<Record<string, BinaryRule>> = {
 	'\\': (l, r) => Math.trunc(toLong(l) / nonZero(toLong(r))),
 	Mod: (l, r) => toLong(l) % nonZero(toLong(r)),
 	'^': (l, r) => toNumber(l) ** toNumber(r),
-	'&': (l, r) => toText(l) + toText(r),
+	'&': (l, r) => joined(toText(l), toText(r)),
 	'=': (l, r) => truth(compare(l, r) === 0).value,
 	'<>': (l, r) => truth(compare(l, r) !== 0).value,
 	'<': (l, r) => truth(compare(l, r) < 0).value,
@@ -134,11 +148,33 @@ function nonZero(divisor: number): number {
 
 /** Evaluates `#If` and `#Const` expressions against a table of constants. */
 export class ConditionalEvaluator {
+	readonly #likeBudget: LikeBudget = { left: MAX_LIKE_WORK };
+	#definedOnly = false;
+
 	constructor(private readonly constants: ReadonlyMap<string, ConditionalValue>) {}
 
-	/** The value of `expression`; throws {@link ConditionalEvalError} for what VBA rejects. */
-	evaluate(expression: Expression): ConditionalValue {
+	/**
+	 * The value of `expression`; throws {@link ConditionalEvalError} for what VBA rejects. With
+	 * `definedOnly` (a `#Const`) an undefined name is an error; in `#If` it is a Variant holding 0.
+	 */
+	evaluate(expression: Expression, definedOnly = false): ConditionalValue {
+		this.#definedOnly = definedOnly;
 		return this.#value(expression).value;
+	}
+
+	#like(left: Expression, right: Expression): Value {
+		const text = toText(this.#value(left));
+		const matched = likeText(text, toText(this.#value(right)), this.#likeBudget);
+		if (matched === null) throw new ConditionalEvalError('Invalid pattern string');
+		if (matched === undefined) throw new ConditionalEvalError('Expression too complex');
+		return truth(matched);
+	}
+
+	#constant(name: string): ConditionalValue {
+		const value = this.constants.get(name.toLowerCase());
+		if (value === undefined && this.#definedOnly)
+			throw new ConditionalEvalError('Constant expression required');
+		return value ?? 0;
 	}
 
 	#value(node: Expression): Value {
@@ -153,8 +189,7 @@ export class ConditionalEvaluator {
 			case 'NullLiteral':
 				return typed(0);
 			case 'Name':
-				// An undefined constant is a Variant holding 0.
-				return { value: this.constants.get(node.name.name.toLowerCase()) ?? 0, variant: true };
+				return { value: this.#constant(node.name.name), variant: true };
 			case 'Paren':
 				return this.#value(node.expression);
 			case 'Unary': {
@@ -170,6 +205,7 @@ export class ConditionalEvaluator {
 				break;
 			}
 			case 'Binary': {
+				if (node.operator === 'Like') return this.#like(node.left, node.right);
 				const rule = BINARY[node.operator];
 				if (rule) return typed(rule(this.#value(node.left), this.#value(node.right)));
 				break;

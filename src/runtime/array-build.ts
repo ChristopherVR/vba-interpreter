@@ -4,7 +4,7 @@
 import { VbaArray } from './array';
 import { byteLength } from './binary-string';
 import { toLng } from './coerce-num';
-import { copyValue } from './copy';
+import { CopyBudget, copyValue } from './copy';
 import { chargeWork, pollWork, DEFAULT_ENV, type VbaEnv } from './env';
 import { VbaRuntimeError } from './errors';
 import { checkArraySize } from './limits';
@@ -19,7 +19,8 @@ export function arrayOf(values: readonly Value[], lo = 0, env: VbaEnv = DEFAULT_
 	}
 	checkArraySize(values.length, 1, env.limits);
 	a.bounds = [{ lo, hi: lo + values.length - 1 }];
-	a.data = values.map(copyValue);
+	const budget = new CopyBudget(env);
+	a.data = values.map((v) => copyValue(v, budget));
 	return a;
 }
 

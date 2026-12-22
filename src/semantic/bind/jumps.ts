@@ -22,7 +22,6 @@ function checkLabel(
 ): void {
 	const p = b.expr.ctx.procedure;
 	if (!p) return;
-	if (l.isLineNumber && (l.name === '0' || l.name === '-1')) return;
 	if (!p.labels.has(l.name.toLowerCase())) b.expr.ctx.report('label-not-defined', l.span, l.name);
 }
 

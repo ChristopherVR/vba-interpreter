@@ -206,6 +206,8 @@ export function indexValue(
 	newValue?: Value,
 ): MaybeValue {
 	if (value.vt === 8192) {
+		// `v()` of a Variant holding an array is the whole array.
+		if (args.length === 0 && (access === 'get' || access === 'call')) return value;
 		const apply = (idx: number[]) => {
 			if (access === 'let') return letRef(new ElementRef(value.v, idx), newValue as Value, f.run);
 			if (access === 'set') {

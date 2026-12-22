@@ -29,6 +29,7 @@ import type { Frame } from '../frame';
 import { letRef, member, objectOf } from '../objects/members';
 import { scalarOf } from '../ops';
 import { TempCell } from '../storage';
+import { asDate } from './date-store';
 import { asCurrency } from './double-expression';
 import { dynamicCall, invocationValue } from './calls';
 import type { Compiler, Eval, RefEval } from './types';
@@ -128,7 +129,8 @@ export function assignment(x: Compiler, s: AssignmentStatement): Eval {
 	const kind = s.assignment === 'Set' || basic === 'object' ? 'set' : 'let';
 	// Direct Variant storage preserves an object reference without reading its
 	// default property. For scalar values this is the same store that Let uses.
-	const cur = kind === 'let' ? asCurrency(x, s.value, x.ctx.typeOf(s.target)) : undefined;
+	const to = kind === 'let' ? x.ctx.typeOf(s.target) : undefined;
+	const cur = to && (asCurrency(x, s.value, to) ?? asDate(x, s.value, to));
 	return assignTo(x, s.target, basic === 'variant' ? 'set' : kind, cur ?? rhs(x, s.value, kind));
 }
 
@@ -179,6 +181,7 @@ export function assignTo(x: Compiler, target: Expression, kind: 'let' | 'set', v
 			}
 		case 'CallOrIndex': {
 			const inv = x.ctx.invocation(target);
+			if (inv?.kind === 'dynamic' && inv.whole) return assignTo(x, target.target, kind, value);
 			if (inv?.kind === 'library' || inv?.kind === 'declare')
 				return () => {
 					throw new VbaRuntimeError(5, 'Function call on left-hand side of assignment');
@@ -188,6 +191,13 @@ export function assignTo(x: Compiler, target: Expression, kind: 'let' | 'set', v
 		case 'MemberAccess':
 		case 'DictionaryAccess':
 			return memberStore(x, target, kind, value);
+		// `Me = x` assigns the default member of the instance.
+		case 'Me':
+			return (f) =>
+				andThen(value(f), (v) => {
+					if (!f.me) throw new VbaRuntimeError(91);
+					return member(f.me, '', 'let', [], undefined, f.run, v);
+				});
 		default:
 			return storeRef(x.ref(target), kind, value);
 	}

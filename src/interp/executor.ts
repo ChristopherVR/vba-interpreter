@@ -7,7 +7,7 @@ import { TempCell } from './storage';
 import type { HostEvent } from './services';
 import type { MaybePromise } from './async';
 import { nextOf } from './error-handler';
-import type { Frame } from './frame';
+import { jumpedTo, type Frame } from './frame';
 import type { RunContext } from './run-context';
 import { MAX_STACK_FRAMES, isTrappable } from '../exec/outcome';
 
@@ -41,12 +41,13 @@ function recover(f: Frame, e: unknown, pc: number): number {
 			if (only === null || only === f) throw e;
 		}
 		f.erl = f.line;
-		return f.handler.trap(
+		const next = f.handler.trap(
 			e instanceof RangeError ? toVbaError(e) : e,
 			pc,
 			f.session.err,
 			nextOf(f.code.code, pc),
 		);
+		return jumpedTo(f, next);
 	} catch (thrown) {
 		note(f, thrown, pc);
 		throw thrown;

@@ -18,6 +18,12 @@ export class FileStatementParser extends ParserPart {
 		return this.#expression();
 	}
 
+	/** A file number whose `#` the syntax requires (a marked file number, [MS-VBAL] 5.4.5.1). */
+	#markedFileNumber(): Expression {
+		if (!this.p.isPunct('#') && !this.parser.basic) this.p.expected('#');
+		return this.#fileNumber();
+	}
+
 	#expression(): Expression {
 		return this.parser.expressions.parse();
 	}
@@ -121,13 +127,13 @@ export class FileStatementParser extends ParserPart {
 			}
 			case 'write': {
 				p.advance();
-				const fileNumber = this.#fileNumber();
+				const fileNumber = this.#markedFileNumber();
 				const items = p.eatPunct(',') ? this.#outputList() : [];
 				return { kind: 'Write', span: p.spanFrom(start), fileNumber, items };
 			}
 			case 'input': {
 				p.advance();
-				const fileNumber = this.#fileNumber();
+				const fileNumber = this.#markedFileNumber();
 				p.expectPunct(',');
 				const targets: Expression[] = [];
 				do targets.push(this.parser.expressions.postfix());
@@ -137,7 +143,7 @@ export class FileStatementParser extends ParserPart {
 			case 'line': {
 				p.advance();
 				p.expectWord('input', 'Input');
-				const fileNumber = this.#fileNumber();
+				const fileNumber = this.#markedFileNumber();
 				p.expectPunct(',');
 				const target = this.parser.expressions.postfix();
 				return { kind: 'LineInput', span: p.spanFrom(start), fileNumber, target };
@@ -185,7 +191,7 @@ export class FileStatementParser extends ParserPart {
 			}
 			case 'width': {
 				p.advance();
-				const fileNumber = this.#fileNumber();
+				const fileNumber = this.#markedFileNumber();
 				p.expectPunct(',');
 				const width = this.#expression();
 				return { kind: 'Width', span: p.spanFrom(start), fileNumber, width };

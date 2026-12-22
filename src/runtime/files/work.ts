@@ -3,7 +3,7 @@
 // first checks that the run has not ended (a run stopped by its time limit, a cancelled run, a
 // disposed program) and asks the run's meter whether it may go on. Folder listings are sorted as
 // Windows lists them and never show a name a platform must not receive.
-import { VbaAbort, raise } from '../errors';
+import { VbaAbort, notSupported, raise } from '../errors';
 import type { MaybePromise } from '../host';
 import type {
 	VbaDirEntry,
@@ -102,7 +102,10 @@ export class FileWork {
 		return this.fs.rename(from, to);
 	}
 
-	/** Sets the flags; `missing` (VBA 75) when the platform cannot. */
+	/**
+	 * Sets the flags; `missing` (VBA 75) when the platform cannot, 445 before anything changes for
+	 * the system flag on a platform that does not say it keeps it.
+	 */
 	setAttributes(
 		path: VbaFilePath,
 		attributes: VbaFileAttributes,
@@ -110,6 +113,8 @@ export class FileWork {
 	): MaybePromise<void> {
 		this.check();
 		if (!this.fs.setAttributes) return raise(missing);
+		if (attributes.system && !this.fs.keepsSystemFlag)
+			return notSupported('The system file attribute');
 		return this.fs.setAttributes(path, attributes);
 	}
 

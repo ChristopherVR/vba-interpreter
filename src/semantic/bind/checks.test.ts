@@ -33,6 +33,7 @@ describe('assignments the editor refuses', () => {
 		['Const K = 1: For K = 1 To 2: Next', 'Assignment to constant not permitted'],
 		['Dim s As String: For s = 1 To 2: Next', 'Type mismatch'],
 		['Dim s As Object: For s = 1 To 2: Next', 'Type mismatch'],
+		['Dim b As Boolean: For b = False To True: Next', 'Type mismatch'],
 		[
 			'Dim n As Long, c As New Collection: For Each n In c: Next',
 			'For Each control variable must be Variant or Object',
@@ -52,7 +53,7 @@ describe('assignments the editor refuses', () => {
 	])('%s', (code, message) => expect(body(code, TYPE)).toContain(message));
 
 	it.each([
-		'Dim d As Date, b As Boolean: For d = 1 To 2: Next: For b = 0 To 0: Next',
+		'Dim d As Date: For d = 1 To 2: Next',
 		'Dim o As Object, v, c As New Collection: For Each o In c: Next: For Each v In c: Next',
 		'Dim r As T, q As T: r = q: Debug.Print Len(r) & LenB(r) & VarPtr(r)',
 		'Dim v, o As Object: Debug.Print v Is Nothing, o Is Nothing',
@@ -95,7 +96,7 @@ Private r As T`),
 	});
 
 	it('wants every member of an interface', () => {
-		const face = 'Public Sub Foo(): End Sub\nPublic Name As String\nPrivate Sub Hidden(): End Sub';
+		const face = 'Public Name As String\nPublic Sub Foo(): End Sub\nPrivate Sub Hidden(): End Sub';
 		const foo = 'Implements IFace\nPrivate Sub IFace_Foo(): End Sub\n';
 		const get = 'Private Property Get IFace_Name() As String: End Property\n';
 		const put = 'Private Property Let IFace_Name(ByVal v As String): End Property\n';

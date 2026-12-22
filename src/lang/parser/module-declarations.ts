@@ -11,7 +11,9 @@ import type {
 	TypeDeclaration,
 	TypeMember,
 } from '../ast/declarations';
-import type { Token } from '../tokens';
+import type { NameRef } from '../ast/expressions';
+import type { Token, WordToken } from '../tokens';
+import { nameRefOf } from './names';
 import { ParserPart } from './part';
 import { terminatorAt } from './terminators';
 
@@ -47,7 +49,7 @@ export class ModuleDeclarationParser extends ParserPart {
 		for (const loop = p.loop(); loop.continues();) {
 			if (this.#atEnd('endtype', start, 'Expected: End Type')) break;
 			const begin = p.token;
-			const memberName = declarations.nameRef();
+			const memberName = this.#reservedMemberName() ?? declarations.nameRef();
 			let dimensions = null;
 			if (p.isPunct('(')) {
 				const open = p.advance();
@@ -61,6 +63,20 @@ export class ModuleDeclarationParser extends ParserPart {
 			this.#endMemberLine();
 		}
 		return { kind: 'TypeDeclaration', span: p.spanFrom(start), scope, name, members };
+	}
+
+	/** Whether a record's element named with a keyword starts here (`Type As Long`, `Next(2) As Long`). */
+	#reservedMemberStarts(): boolean {
+		const p = this.p;
+		const token = p.token;
+		if (p.basic || token.kind !== 'word' || token.keyword === null) return false;
+		return p.isWord('as', 1) || p.isPunct('(', 1);
+	}
+
+	/** The name of an element that is a keyword ([MS-VBAL] 5.2.3.3), else null. */
+	#reservedMemberName(): NameRef | null {
+		if (!this.#reservedMemberStarts()) return null;
+		return nameRefOf(this.p.advance() as WordToken);
 	}
 
 	enumDeclaration(start: Token, scope: Scope | null): EnumDeclaration {
@@ -89,6 +105,7 @@ export class ModuleDeclarationParser extends ParserPart {
 	/** Consumes the `End Type`/`End Enum`, or reports a block that runs into a procedure or the end. */
 	#atEnd(terminator: 'endtype' | 'endenum', start: Token, message: string): boolean {
 		const p = this.p;
+		if (terminator === 'endtype' && this.#reservedMemberStarts()) return false;
 		if (this.parser.blocks.eatEnd(terminator)) return true;
 		if (p.token.kind !== 'eof' && terminatorAt(p) !== 'procedure') return false;
 		p.error('block-mismatch', message, start.span);

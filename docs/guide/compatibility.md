@@ -76,6 +76,11 @@ Also not covered:
   `\c` escape, raises 445: how VBScript matches it is not known.
 - `LSet` between user-defined types that hold references (a variable-length String, a Variant, an
   object, a dynamic array) raises 445, as it would copy pointers.
+- Some mistakes the editor reports are left to run time, because the public reference does not
+  settle them: a type name nothing declares (a host may supply it), `Declare` without `PtrSafe`,
+  redefining a built-in `#Const` such as `Mac`, and using a variable above its `Dim`.
+- `Format` uses format strings longer than the documented 257 characters in full, as Excel does.
+- `Err.HelpFile` and `Err.HelpContext` stay empty for Visual Basic's own errors.
 - `FileSystemObject.GetStandardStream` raises 445: there is no console.
 - Visio's Macros dialog rules have not been observed; `listProcedures` uses the generic rules for
   it.

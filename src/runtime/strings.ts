@@ -213,13 +213,16 @@ export const strReverse = (v: Value, env: VbaEnv = DEFAULT_ENV): Value =>
 	wrapS(v, env, (s) => s.split('').reverse().join(''));
 
 function trimBoth(s: string): string {
-	return s.replace(/^ +| +$/g, '');
+	return trimStart(trimEnd(s));
 }
 function trimStart(s: string): string {
 	return s.replace(/^ +/, '');
 }
 function trimEnd(s: string): string {
-	return s.replace(/ +$/, '');
+	// Walked from the end: a regular expression would retry every inner run of spaces.
+	let end = s.length;
+	while (end > 0 && s.charCodeAt(end - 1) === 0x20) end--;
+	return end === s.length ? s : s.slice(0, end);
 }
 
 /** `Space(n)` / `Space$`. */

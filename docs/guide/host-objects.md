@@ -198,6 +198,8 @@ Promise.
   `UserForm_Terminate` when its last reference goes.
 - `Unload` runs `UserForm_QueryClose`, then the `unloadUserForm` callback above. The next use of the
   default instance creates a new one.
+- `UserForms` holds the loaded instances, counted from 0, with `Count`, `Item`, `Add` and `For Each`.
+  Give `globals.UserForms` to use your own.
 - A modal `Show` returns a Promise that settles when the form closes. Events you raise meanwhile
   (a button's `Click`) run inside the waiting procedure, as they do in Office.
 

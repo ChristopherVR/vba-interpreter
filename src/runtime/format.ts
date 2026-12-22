@@ -25,8 +25,15 @@ import { renderString } from './format-string';
 import { hasEras, hasLocalNames } from './eras';
 import { formatKind, lexSection, splitSections } from './format-tokens';
 import { checkStringLength } from './limits';
-import { DEFAULT_ENV, type VbaEnv } from './env';
+import { chargeWork, DEFAULT_ENV, type VbaEnv } from './env';
 import { vStr, type Value, given } from './value';
+
+/**
+ * Longest format string read: each character costs several objects while the format is worked out,
+ * so a longer one raises Out of memory (7), as an over-long RegExp pattern does. The reference
+ * says Format cuts its format at 257 characters, but Excel applies one of 302 in full.
+ */
+export const MAX_FORMAT_LENGTH = 1_048_576;
 
 /**
  * Formats a value with a format string: the pure core of Format, for executors that hold JS
@@ -39,6 +46,8 @@ export function formatValue(
 	firstWeek: number,
 	env: VbaEnv = DEFAULT_ENV,
 ): string {
+	if (fmt.length > MAX_FORMAT_LENGTH) throw new VbaRuntimeError(7);
+	chargeWork(env, fmt.length);
 	const v = value.vt === 9 ? scalar(value) : value;
 	if (v.vt === 8192 || v.vt === 36) throw new VbaRuntimeError(13);
 	const out = formatScalar(v, fmt, firstDay, firstWeek, env);
@@ -80,6 +89,7 @@ function formatScalar(
 	switch (formatKind(lexed, { eras: hasEras(loc), names: hasLocalNames(loc) })) {
 		case 'string': {
 			const text = nothing ? '' : toStr(v, env);
+			chargeWork(env, text.length);
 			const chars = text === '' && lexed.length > 1 ? lexed[1] : lexed[0];
 			return renderString(text, chars ?? [], env.limits);
 		}

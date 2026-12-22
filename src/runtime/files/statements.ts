@@ -21,6 +21,7 @@ export function fileOpen(
 		recordLength !== undefined && given(recordLength) ? toLng(scalar(recordLength), s) : null;
 	if (len !== null && (len < 1 || len > 32767)) throw new VbaRuntimeError(5);
 	if (m === 'Input' && access !== null && access !== 'Read') throw new VbaRuntimeError(54);
+	if ((m === 'Output' || m === 'Append') && access === 'Read') throw new VbaRuntimeError(54);
 	return s.files.open({
 		path: toStr(scalar(path), s),
 		mode: m,
@@ -37,9 +38,18 @@ export function fileClose(s: VbaSession, numbers: readonly Value[]): MaybePromis
 	return s.files.close(numbers.map((n) => toLng(scalar(n), s)));
 }
 
-/** `Lock` and `Unlock`: one program owns its files, so only the file number is checked. */
-export function fileLock(s: VbaSession, number: Value): void {
-	s.files.file(toLng(scalar(number), s));
+/**
+ * `Lock #n, [from] [To to]` and `Unlock`: one program owns its files, so nothing is locked, but the
+ * number and the range are checked. Records and bytes count from 1: error 63 for a position below
+ * it or an end before the start. A sequential file is locked whole, whatever its range.
+ */
+export function fileLock(s: VbaSession, number: Value, from?: Value, to?: Value): void {
+	const n = toLng(scalar(number), s);
+	const start = from === undefined ? 1 : toLng(scalar(from), s);
+	const end = to === undefined ? start : toLng(scalar(to), s);
+	const f = s.files.file(n);
+	if (f.mode !== 'Binary' && f.mode !== 'Random') return;
+	if (start < 1 || end < start) throw new VbaRuntimeError(63);
 }
 
 /** `Width #n, width`: output lines wrap at `width` characters (0 is unlimited). */

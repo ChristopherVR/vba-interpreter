@@ -53,6 +53,8 @@ export interface ParamPlan {
 	readonly paramArray: boolean;
 	/** A cell of the declared type holding `value`. */
 	readonly cell: CellFactory;
+	/** Refuses (error 13) an object that a ByRef parameter of a class type cannot hold. */
+	readonly check: ((v: Value) => unknown) | null;
 	/** The value of an omitted Optional parameter (its default, Missing or the type's default). */
 	readonly omitted: Value | null;
 }

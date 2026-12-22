@@ -1,7 +1,7 @@
 // Custom date and time formats: c d dd ddd dddd ddddd dddddd w ww m mm mmm mmmm q y yy yyyy
 // h hh n nn s ss ttttt AM/PM am/pm A/P a/p AMPM, with "/" and ":" taken from the regional
 // settings, and in Japanese g gg ggg e ee (eras.ts). "m" and "mm" right after an hour are minutes.
-import { dateParts, serialDay, splitSerial } from './date-serial';
+import { checkDate, dateParts, serialDay, splitSerial } from './date-serial';
 import { eraOf, hasEras, hasLocalNames } from './eras';
 import { ampmAt, isTtttt, lexSection, type FmtChar } from './format-tokens';
 import { EN_US, type VbaLocale } from './locale';
@@ -103,7 +103,7 @@ export function renderDate(
 ): string {
 	const toks = tokenize(lexSection(section), loc);
 	const twelve = toks.some((t) => t.k === 'ampm');
-	const p = dateParts(serial, loc);
+	const p = dateParts(checkDate(serial), loc);
 	// A regional pattern (rawSep) always uses the regional names.
 	const names = !opts.rawSep && hasLocalNames(loc) ? EN_US : loc;
 	let out = '';

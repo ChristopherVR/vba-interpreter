@@ -49,8 +49,17 @@ export class JumpParser extends ParserPart {
 			case 'raiseevent':
 				return this.#keywordAnd((start) => {
 					const name = this.parser.declarations.nameRef();
-					const args = this.p.eatPunct('(') ? this.parser.arguments.list(true) : [];
-					return { kind: 'RaiseEvent', span: start.span, name, args };
+					const parenthesised = this.p.eatPunct('(');
+					const args = parenthesised ? this.parser.arguments.list(true) : [];
+					const named = args.find((a) => a.name)?.name;
+					if (named && !this.p.basic) this.p.error('unexpected', 'Syntax error', named.span);
+					return {
+						kind: 'RaiseEvent',
+						span: start.span,
+						name,
+						args,
+						...(parenthesised && args.length === 0 ? { emptyParentheses: true } : {}),
+					};
 				});
 			case 'lset':
 			case 'rset':
@@ -203,7 +212,11 @@ export class JumpParser extends ParserPart {
 		const clauses = this.#list((): ReDimClause => {
 			const begin = p.token;
 			const target = this.#reDimTarget();
+			const opened = p.token;
 			const bounds = p.expectPunct('(') ? declarations.bounds() : [];
+			// `ReDim a()` names no size: the subscripts are required.
+			if (bounds.length === 0 && opened.kind === 'punct' && !this.parser.basic)
+				p.error('unexpected', 'Syntax error', p.spanFrom(opened));
 			const asClause = declarations.asClause();
 			return { kind: 'ReDimClause', span: p.spanFrom(begin), target, bounds, asClause };
 		});

@@ -16,6 +16,7 @@ import type { Frame } from '../frame';
 import { scalarOf } from '../ops';
 import { TempCell } from '../storage';
 import { lateArgs, type LateArgs } from './args';
+import { checkedResult } from './declare-result';
 import type { Compiler, Eval } from './types';
 
 const EMPTY: Value = { vt: 0 };
@@ -51,7 +52,7 @@ export function declareCall(x: Compiler, symbol: DeclareSymbol, args: readonly A
 				andThen(host(refs, f.session), (r): MaybeValue => {
 					if (procedureKind === 'Sub') return EMPTY;
 					const v = r ?? EMPTY;
-					return symbol.returns ? convert(symbol.returns, v, f) : v;
+					return symbol.returns ? convert(symbol.returns, checkedResult(v), f) : checkedResult(v);
 				}),
 			),
 		);

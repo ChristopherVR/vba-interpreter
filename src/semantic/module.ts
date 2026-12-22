@@ -57,10 +57,16 @@ export class BoundModule {
 	readonly procedures: BoundProcedure[] = [];
 	/** Procedures by lower-case name. */
 	readonly groups = new Map<string, PropertyGroup>();
+	/** Enum member names (lower case) that two Enums of the module share: a use needs its Enum. */
+	readonly sharedEnumMembers = new Set<string>();
 	/** Every module-level name (lower case). */
 	readonly members = new Map<string, ModuleMemberSymbol>();
 	/** `DefInt A-Z` and friends: the type of each letter (lower case). */
 	readonly defTypes = new Map<string, ScalarTypeName>();
+	/** The letters (lower case) of `DefObj`, whose type is not a scalar. */
+	readonly defObjects = new Set<string>();
+	/** The type `DefInt A-Z` and friends also give names that start with an international letter. */
+	defInternational: ScalarTypeName | 'Object' | null = null;
 	/** Class modules named by `Implements`. */
 	readonly implements: BoundModule[] = [];
 	/** The member with `VB_UserMemId = 0` (class modules). */

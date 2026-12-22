@@ -10,6 +10,9 @@ const END_OF: Readonly<Record<'Sub' | 'Function' | 'Property', Terminator>> = {
 	Property: 'endproperty',
 };
 
+/** The most parameters a procedure can declare. */
+const MAX_PARAMETERS = 60;
+
 /** `Sub`, `Function` and `Property` procedures ([MS-VBAL] 5.3.1). */
 export class ProcedureParser extends ParserPart {
 	/** Parses a procedure whose `Sub`, `Function` or `Property` keyword is current. */
@@ -37,6 +40,8 @@ export class ProcedureParser extends ParserPart {
 		}
 		const name = declarations.nameRef('identifier');
 		const parameters = declarations.parameters();
+		const extra = parameters[MAX_PARAMETERS];
+		if (extra && !p.basic) p.error('too-many-arguments', 'Too many arguments', extra.span);
 		const returnType = declarations.asClause();
 		if (
 			returnType &&

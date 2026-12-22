@@ -2,7 +2,8 @@
 // platform. The path functions work everywhere (they only read text); everything that touches
 // files raises 445 without a platform file system, as do the standard streams of a console. Behaviour captured from Excel (file_fso_* cases).
 import { notSupported, raise } from '../errors';
-import { displayPath, resolvePath } from '../files/paths';
+import { absolutePath } from '../files/absolute';
+import { hasWildcard } from '../files/paths';
 import { andThen, type FileWork } from '../files/work';
 import { hostClass } from '../host-class';
 import type { MaybePromise } from '../host';
@@ -20,7 +21,7 @@ import {
 } from './fso-paths';
 import { copyFile, copyTree, deleteFile, deleteTree, matches, move, targetOf } from './fso-ops';
 import { createTextFile, done, flag, num, stat, text, textStream, work } from './fso-common';
-import { drivesObject, fileVersion, getDrive, specialFolder } from './fso-drives';
+import { driveExists, drivesObject, fileVersion, getDrive, specialFolder } from './fso-drives';
 import { createFolder, makeFile, makeFolder } from './fso-items';
 
 /** Runs `f` on every file (or folder) a name or pattern matches; `none` when there is none. */
@@ -67,6 +68,16 @@ const exists = (
 	return andThen(work(st.session, 'FileExists').stat(path), (s) => vBool(s?.kind === kind));
 };
 
+/** Where CopyFile and the like put `from`, one match of the source `p`, given the destination `d`. */
+const targetFor = (
+	st: FsoState,
+	w: FileWork,
+	from: VbaFilePath,
+	p: Value | undefined,
+	d: Value | undefined,
+): MaybePromise<VbaFilePath> =>
+	targetOf(st.session, w, from, text(st.session, d), hasWildcard(text(st.session, p)));
+
 const makeFso = hostClass<FsoState>({
 	name: 'FileSystemObject',
 	members: {
@@ -86,8 +97,7 @@ const makeFso = hostClass<FsoState>({
 			required: 1,
 			get: (st, [p]) => {
 				const { drive, cwd } = st.session.files;
-				const path = resolvePath(text(st.session, p), { drive, cwd, clamp: true });
-				return vStr(displayPath(path, drive));
+				return vStr(absolutePath(text(st.session, p), drive, cwd));
 			},
 		},
 		FileExists: { params: ['FileSpec'], required: 1, get: (st, [p]) => exists(st, p, 'file') },
@@ -99,10 +109,7 @@ const makeFso = hostClass<FsoState>({
 		DriveExists: {
 			params: ['DriveSpec'],
 			required: 1,
-			get: (st, [d]) =>
-				vBool(
-					text(st.session, d).slice(0, 1).toUpperCase() === st.session.files.drive.toUpperCase(),
-				),
+			get: (st, [d]) => vBool(driveExists(st.session, text(st.session, d))),
 		},
 		GetFile: {
 			params: ['FilePath'],
@@ -169,7 +176,7 @@ const makeFso = hostClass<FsoState>({
 			required: 2,
 			call: (st, [p, d, o]) =>
 				each1(st.session, 'CopyFile', text(st.session, p), 'file', 53, (w, from) =>
-					andThen(targetOf(st.session, w, from, text(st.session, d)), (to) =>
+					andThen(targetFor(st, w, from, p, d), (to) =>
 						copyFile(st.session, w, from, to, flag(st.session, o, true)),
 					),
 				),
@@ -179,9 +186,7 @@ const makeFso = hostClass<FsoState>({
 			required: 2,
 			call: (st, [p, d]) =>
 				each1(st.session, 'MoveFile', text(st.session, p), 'file', 53, (w, from) =>
-					andThen(targetOf(st.session, w, from, text(st.session, d)), (to) =>
-						move(st.session, w, from, to),
-					),
+					andThen(targetFor(st, w, from, p, d), (to) => move(st.session, w, from, to)),
 				),
 		},
 		CopyFolder: {
@@ -189,7 +194,7 @@ const makeFso = hostClass<FsoState>({
 			required: 2,
 			call: (st, [p, d, o]) =>
 				each1(st.session, 'CopyFolder', text(st.session, p), 'directory', 76, (w, from) =>
-					andThen(targetOf(st.session, w, from, text(st.session, d)), (to) =>
+					andThen(targetFor(st, w, from, p, d), (to) =>
 						copyTree(st.session, w, from, to, flag(st.session, o, true)),
 					),
 				),
@@ -199,9 +204,7 @@ const makeFso = hostClass<FsoState>({
 			required: 2,
 			call: (st, [p, d]) =>
 				each1(st.session, 'MoveFolder', text(st.session, p), 'directory', 76, (w, from) =>
-					andThen(targetOf(st.session, w, from, text(st.session, d)), (to) =>
-						move(st.session, w, from, to),
-					),
+					andThen(targetFor(st, w, from, p, d), (to) => move(st.session, w, from, to)),
 				),
 		},
 		Drives: { params: [], get: (st) => drivesObject(st.session, makeFolder) },

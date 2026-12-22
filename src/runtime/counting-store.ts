@@ -8,6 +8,34 @@
 import { counted, countsReferences, release, retain, type Counted } from './lifetime';
 import type { Value } from './value';
 
+/** What is left to do of a release or retain that reached a store: its values and the operation. */
+interface Pending {
+	readonly values: Iterator<Value>;
+	readonly apply: (v: Value) => void;
+}
+
+/**
+ * The stores being released or taken back, innermost last. A Collection in a Collection in a
+ * Collection... may be nested deeper than the JavaScript stack goes, so a store reached while
+ * another is walked is pushed here and walked next, in the order recursive calls would take.
+ * Empty between operations.
+ */
+const pending: Pending[] = [];
+
+function walk(values: Iterable<Value>, apply: (v: Value) => void): void {
+	pending.push({ values: values[Symbol.iterator](), apply });
+	if (pending.length > 1) return;
+	try {
+		for (let top = pending[0]; top; top = pending.at(-1)) {
+			const r = top.values.next();
+			if (r.done) pending.pop();
+			else top.apply(r.value);
+		}
+	} finally {
+		pending.length = 0;
+	}
+}
+
 export abstract class CountingStore implements Counted {
 	private refs = 0;
 	private escaped = false;
@@ -36,7 +64,7 @@ export abstract class CountingStore implements Counted {
 		if (this.refs > 0) this.refs--;
 		if (this.refs > 0 || this.escaped || this.dropped) return;
 		this.dropped = true;
-		for (const v of this.held()) release(v);
+		walk(this.held(), release);
 	}
 
 	/** The store is now held where references are not counted: it keeps its references. */
@@ -47,7 +75,7 @@ export abstract class CountingStore implements Counted {
 
 	private takeBack(): void {
 		this.dropped = false;
-		for (const v of this.held()) retain(v);
+		walk(this.held(), retain);
 	}
 }
 

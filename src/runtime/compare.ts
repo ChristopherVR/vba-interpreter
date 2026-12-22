@@ -1,9 +1,8 @@
 // Relational operators ([MS-VBAL] 5.6.9.5). `compare` is the module's Option Compare
-// (BINARY_COMPARE or TEXT_COMPARE). `typed` is true when at least one operand has a declared type
-// other than Variant: without it (both operands Variants) a number is always less than a string,
-// as VBA specifies; with it the string is converted to the other operand's type.
+// (BINARY_COMPARE or TEXT_COMPARE). `typed` tells how the declared types of the operands settle a
+// number against a string (see ComparisonTyping).
 import { byteAt, byteLength } from './binary-string';
-import { scalar, toBool, toCur, toDate, toDbl, toDec, toLLng, toSng } from './coerce';
+import { scalar, toBool, toCur, toDate, toDbl, toDec, toLLng, toSng, toStr } from './coerce';
 import { foldTurkic, type CompareMode, type SearchMode } from './compare-mode';
 import { DEFAULT_ENV, type VbaEnv } from './env';
 import { VbaRuntimeError } from './errors';
@@ -38,6 +37,16 @@ export function compareStrings(a: VStr, b: VStr, mode: SearchMode): -1 | 0 | 1 {
 	}
 	return sign(byteLength(a) - byteLength(b));
 }
+
+/**
+ * How the declared types of two compared expressions decide between numbers and text:
+ * - `false`: both are Variants, so a number is always less than a string.
+ * - `'string'`: one is a String and the other a Variant, so the two compare as text.
+ * - `'literal'`: one is a numeric literal or constant and the other a Variant, so numeric text
+ *   compares as a number and any other text is greater than the number.
+ * - `true`: a string is converted to the type of the other operand (error 13 when it cannot be).
+ */
+export type ComparisonTyping = boolean | 'string' | 'literal';
 
 const RANK: Readonly<Record<number, number>> = {
 	17: 1,
@@ -95,6 +104,18 @@ function compareAs(t: number, a: Value, b: Value, env: VbaEnv): -1 | 0 | 1 {
 	}
 }
 
+const asText = (v: Value, env: VbaEnv): VStr => (v.vt === 8 ? v : { vt: 8, v: toStr(v, env) });
+
+/** Text in a Variant against a numeric literal: as numbers, or the text greater when it is none. */
+function withLiteral(a: Value, b: Value, env: VbaEnv): -1 | 0 | 1 {
+	try {
+		return cmp(a, b, 0, true, env) as -1 | 0 | 1;
+	} catch (e) {
+		if (!(e instanceof VbaRuntimeError) || (e.number !== 13 && e.number !== 6)) throw e;
+		return a.vt === 8 ? 1 : -1;
+	}
+}
+
 /**
  * Compares two values: -1, 0 or 1, or `null` when either is Null. Arrays, UDTs and an Error
  * against a non-Error raise error 13. When the comparison type cannot hold a number operand
@@ -105,7 +126,7 @@ export function cmp(
 	a: Value,
 	b: Value,
 	compare: CompareMode = 0,
-	typed = false,
+	typed: ComparisonTyping = false,
 	env: VbaEnv = DEFAULT_ENV,
 ): -1 | 0 | 1 | null {
 	a = scalar(a);
@@ -123,6 +144,10 @@ export function cmp(
 	if (!typed) {
 		if (a.vt === 8 && OTHER.has(b.vt)) return 1;
 		if (b.vt === 8 && OTHER.has(a.vt)) return -1;
+	}
+	if ((a.vt === 8) !== (b.vt === 8)) {
+		if (typed === 'string') return compareStrings(asText(a, env), asText(b, env), compare);
+		if (typed === 'literal') return withLiteral(a, b, env);
 	}
 	if ((a.vt === 11 && (b.vt === 11 || b.vt === 8)) || (b.vt === 11 && a.vt === 8))
 		return sign(Number(toBool(b, env)) - Number(toBool(a, env)));
@@ -145,7 +170,7 @@ const rel =
 		a: Value,
 		b: Value,
 		compare: CompareMode = 0,
-		typed = false,
+		typed: ComparisonTyping = false,
 		env: VbaEnv = DEFAULT_ENV,
 	): Value => {
 		const c = cmp(a, b, compare, typed, env);
@@ -154,8 +179,8 @@ const rel =
 
 /**
  * `a = b`: a Boolean, or Null when either operand is Null. `compare` is the module's Option
- * Compare and `typed` is true when an operand has a declared type other than Variant (see
- * {@link cmp}).
+ * Compare and `typed` says what the declared types of the operands ask for (see
+ * {@link ComparisonTyping}).
  */
 export const eq = rel((c) => c === 0);
 /** `a <> b`, with the arguments of {@link eq}. */

@@ -1,23 +1,21 @@
 // The binder's entry point: parses every module, declares the project's symbols in two passes and
 // binds each module's constant expressions and procedure bodies into one `BoundProgram`.
-import {
-	forEachChild,
-	parseModule,
-	type Expression,
-	type ModuleKind,
-	type ParseOptions,
-} from '../../lang/index';
+import { parseModule, type ModuleKind, type ParseOptions } from '../../lang/index';
 import { ModuleDeclarer } from '../declare';
 import { DiagnosticSink } from '../diagnostics';
 import { BoundModule } from '../module';
 import { BindingTable, BoundProgram, readMayCall } from '../program';
 import type { BoundProcedure } from '../procedure';
 import { ProcedureScope, ProjectScope, ScopeChain, type HostNames } from '../scope';
-import { IdSource, type ConstSymbol } from '../symbols';
+import { IdSource } from '../symbols';
 import { usesScripting } from '../library/index';
 import { TypeIndex, TypeResolver } from '../types-resolve';
 import { checkInterfaces, checkPublicMembers } from './checks';
+import { orderConsts } from './const-order';
 import { BindContext } from './context';
+import { checkModuleRules } from './module-rules';
+import { checkDeclarations } from './declaration-checks';
+import { checkDeclarators } from './declarator-checks';
 import { ExpressionBinder } from './expressions';
 import { collectLocals } from './locals';
 import { StatementBinder } from './statements';
@@ -38,6 +36,8 @@ export interface SourceModuleInput {
 export interface BindOptions {
 	/** `#Const` values for conditional compilation. */
 	readonly constants?: ParseOptions['constants'];
+	/** The project's own name, which may qualify its members (`VBAProject.Module1.Foo`). */
+	readonly projectName?: string;
 	/** Names of the host's global objects (`Application`, `ThisWorkbook`). */
 	readonly globals?: Iterable<string>;
 	/** Type names available for New in explicitly selected plain Basic modules. */
@@ -66,6 +66,9 @@ export function bindProgram(
 	const index = new TypeIndex();
 	const types = new TypeResolver(index, options.dataStructs);
 	types.scripting = inputs.some((input) => usesScripting(input.source));
+	types.pointers64 = !Object.entries(options.constants ?? {}).some(
+		([name, value]) => name.toLowerCase() === 'win64' && !value,
+	);
 	const table = new BindingTable();
 	const declarer = new ModuleDeclarer(ids, index, types, sink, options.declares);
 	const modules = inputs.map((input) => {
@@ -84,6 +87,8 @@ export function bindProgram(
 	});
 	for (const m of modules) declarer.collectTypes(m);
 	for (const m of modules) declarer.declareMembers(m);
+	// A module that did not parse may have lost where its procedures end.
+	for (const m of modules) if (!m.hasErrors) checkModuleRules(m, sink);
 	const lower = (names: Iterable<string> | undefined) =>
 		new Set([...(names ?? [])].map((n) => n.toLowerCase()));
 	const host: HostNames = {
@@ -93,6 +98,7 @@ export function bindProgram(
 		userForms: options.userForms === true,
 		formObjects: options.formObjects === true,
 		scripting: types.scripting,
+		...(options.projectName ? { projectName: options.projectName } : {}),
 	};
 	const project = new ProjectScope(modules, host);
 	const make = (m: BoundModule, p: BoundProcedure | null, scope: ProcedureScope | null) =>
@@ -114,7 +120,9 @@ export function bindProgram(
 		connectHandlers(m, sink);
 		checkInterfaces(m, sink);
 		checkPublicMembers(m, sink);
+		checkDeclarators(m, sink);
 	}
+	checkDeclarations(modules, { project, types, table, sink });
 	for (const d of sink.items) {
 		if (d.severity !== 'error') continue;
 		const m = modules.find((x) => x.name === d.module);
@@ -148,31 +156,6 @@ function bindModuleLevel(binder: ExpressionBinder, m: BoundModule): void {
 	}
 	for (const p of m.procedures)
 		for (const param of p.params) if (param.defaultValue) binder.value(param.defaultValue);
-}
-
-/** Sorts the module's constants so each follows the constants of its own module it uses. */
-function orderConsts(m: BoundModule, table: BindingTable): void {
-	const done = new Set<ConstSymbol>();
-	const sorted: ConstSymbol[] = [];
-	const visiting = new Set<ConstSymbol>();
-	const uses = (e: Expression, out: ConstSymbol[]): void => {
-		const b = table.bindings.get(e);
-		if (b?.kind === 'const' && b.symbol.module === m.name && b.symbol.procedure === null)
-			out.push(b.symbol);
-		forEachChild(e, (child) => uses(child as Expression, out));
-	};
-	const visit = (c: ConstSymbol): void => {
-		if (done.has(c) || visiting.has(c)) return;
-		visiting.add(c);
-		const deps: ConstSymbol[] = [];
-		uses(c.value, deps);
-		for (const d of deps) visit(d);
-		visiting.delete(c);
-		done.add(c);
-		sorted.push(c);
-	};
-	for (const c of m.consts) visit(c);
-	m.consts.splice(0, m.consts.length, ...sorted);
 }
 
 /** Finds the `<variable>_<event>` handlers of the module's `WithEvents` variables. */

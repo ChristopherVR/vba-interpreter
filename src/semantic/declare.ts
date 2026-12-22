@@ -5,6 +5,7 @@
 // Procedures are declared by `ProcedureDeclarer` (declare-procedure.ts).
 import type { AttributeStatement, ModuleMember, NameRef, Span } from '../lang/index';
 import { ProcedureDeclarer } from './declare-procedure';
+import { declareDefType } from './def-types';
 import type { DiagnosticSink } from './diagnostics';
 import type { BoundModule, ModuleMemberSymbol } from './module';
 import {
@@ -17,13 +18,15 @@ import {
 	type VariableSymbol,
 } from './symbols';
 import type { TypeIndex, TypeResolver } from './types-resolve';
-import { scalarType, type ScalarTypeName } from './types';
+import { scalarType } from './types';
 
 const isPublicScope = (scope: string | null, standardDefault: boolean): boolean =>
 	scope === null ? standardDefault : scope === 'Public' || scope === 'Global';
 
 export class ModuleDeclarer {
 	private readonly procedures: ProcedureDeclarer;
+	/** The symbol of each Type declaration, for the pass that adds its fields. */
+	private readonly udts = new Map<ModuleMember, UdtSymbol>();
 
 	constructor(
 		private readonly ids: IdSource,
@@ -59,7 +62,7 @@ export class ModuleDeclarer {
 					privateModule = true;
 					break;
 				case 'DefTypeStatement':
-					for (const r of member.ranges) this.defType(m, member.type, r.from, r.to);
+					declareDefType(m, member);
 					break;
 				case 'TypeDeclaration': {
 					const udt: UdtSymbol = {
@@ -72,6 +75,7 @@ export class ModuleDeclarer {
 						declaration: member,
 					};
 					m.udts.push(udt);
+					this.udts.set(member, udt);
 					this.index.addUdt(udt);
 					break;
 				}
@@ -85,15 +89,6 @@ export class ModuleDeclarer {
 			}
 		}
 		m.options = { base, compareText, explicit, privateModule };
-	}
-
-	private defType(m: BoundModule, type: string, from: string, to: string): void {
-		if (type === 'Variant' || type === 'Object') return;
-		const t = (type === 'LongPtr' ? 'LongLong' : type) as ScalarTypeName;
-		const a = from.toLowerCase().charCodeAt(0);
-		const b = to.toLowerCase().charCodeAt(0);
-		for (let c = Math.min(a, b); c <= Math.max(a, b) && c - a < 26; c++)
-			m.defTypes.set(String.fromCharCode(c), t);
 	}
 
 	private moduleAttribute(m: BoundModule, a: AttributeStatement): void {
@@ -135,7 +130,13 @@ export class ModuleDeclarer {
 		m.enums.push(symbol);
 		this.index.addEnum(symbol);
 		this.addMember(m, decl.name, symbol);
-		for (const member of members) m.members.set(member.name.toLowerCase(), member);
+		const own = new Set<ModuleMemberSymbol>(members);
+		for (const member of members) {
+			const key = member.name.toLowerCase();
+			const known = m.members.get(key);
+			if (known && 'enumName' in known && !own.has(known)) m.sharedEnumMembers.add(key);
+			m.members.set(key, member);
+		}
 	}
 
 	/** Pass 2: UDT fields, variables, constants, events, Declares, procedures, Implements. */
@@ -245,7 +246,7 @@ export class ModuleDeclarer {
 		m: BoundModule,
 		decl: Extract<ModuleMember, { kind: 'TypeDeclaration' }>,
 	): void {
-		const udt = m.udts.find((u) => u.declaration === decl);
+		const udt = this.udts.get(decl);
 		if (!udt) return;
 		for (const f of decl.members) {
 			const bounds = f.dimensions?.bounds ?? null;
@@ -253,6 +254,7 @@ export class ModuleDeclarer {
 				name: f.name.name,
 				type: this.types.declared(f.name, f.asClause, bounds, m),
 				bounds,
+				...(f.asClause?.isNew && !m.basic ? { isNew: true } : {}),
 			});
 		}
 	}

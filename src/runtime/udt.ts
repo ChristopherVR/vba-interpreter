@@ -3,9 +3,10 @@
 import type { VbaArray } from './array';
 import { defaultFor } from './default-value';
 import { fixedInit, fixLen, letAs } from './coerce';
-import { copyValue, type CopySlots } from './copy';
+import { ARRAY_WEIGHT, copyValue, RECORD_WEIGHT, type CopySlots } from './copy';
 import { DEFAULT_ENV, type VbaEnv } from './env';
 import { VbaRuntimeError } from './errors';
+import { checkFixedLength, checkNestedSize } from './limits';
 import { VT, vStr, vUdt, type Value } from './value';
 
 /** One field of a user-defined type, as a {@link UdtType} declares it. */
@@ -16,12 +17,16 @@ export interface UdtField {
 	readonly vt: number;
 	/** `String * n`. */
 	readonly fixedLength?: number;
-	/** The nested type of a UDT field. */
+	/** The nested type of a UDT field, or of the elements of an array field. */
 	readonly type?: UdtType;
 	/** Builds the initial array of an array field (`a(1 To 3) As Long`). */
 	readonly array?: () => VbaArray;
+	/** The elements that array starts with, for the size of the record (default 0). */
+	readonly count?: number;
 	/** Checks an object stored in an `As Class` field, or gives the interface it is held by. */
 	readonly cast?: (v: Value) => Value;
+	/** `As New Class`: makes the object a read finds missing. */
+	readonly create?: () => Value;
 }
 
 /**
@@ -30,6 +35,16 @@ export interface UdtField {
  */
 export class UdtType {
 	private readonly index = new Map<string, number>();
+	/**
+	 * The elements a value of the type holds, nested records and arrays included: known from the
+	 * declarations, so a record too large to create is refused before any of it is built.
+	 */
+	readonly size: number;
+	/**
+	 * The first value of each `String * n` field, shared by every record: NUL characters (Asc 0),
+	 * as in Office; assignment pads with spaces (fixLen).
+	 */
+	private readonly blanks: (Value | undefined)[];
 
 	/** @param env the regional settings field assignments coerce with. */
 	constructor(
@@ -39,7 +54,18 @@ export class UdtType {
 		readonly fields: readonly UdtField[],
 		readonly env: VbaEnv = DEFAULT_ENV,
 	) {
-		fields.forEach((f, i) => this.index.set(f.name.toLowerCase(), i));
+		let size = RECORD_WEIGHT;
+		fields.forEach((f, i) => {
+			this.index.set(f.name.toLowerCase(), i);
+			if (f.fixedLength !== undefined) checkFixedLength(f.fixedLength, env.limits);
+			size += fieldSize(f);
+		});
+		this.size = size;
+		this.blanks = fields.map((f) =>
+			f.vt === VT.String && f.fixedLength !== undefined
+				? vStr(fixedInit(f.fixedLength))
+				: undefined,
+		);
 	}
 
 	/** The position of a field (case-insensitive); error 438 when there is none. */
@@ -49,21 +75,26 @@ export class UdtType {
 		return i;
 	}
 
-	/** A new value with every field at its default. */
+	/** A new value with every field at its default; error 7 when the type is too large. */
 	create(): Udt {
+		checkNestedSize(this.size, this.env.limits);
 		return new Udt(
 			this,
-			this.fields.map((f) => initial(f)),
+			this.fields.map((f, i) => this.blanks[i] ?? initial(f)),
 		);
 	}
+}
+
+/** The elements a field adds to its record. */
+function fieldSize(f: UdtField): number {
+	if (f.vt === VT.UserDefinedType && f.type) return f.type.size;
+	if (f.vt === VT.Array) return ARRAY_WEIGHT + (f.count ?? 0) * (f.type?.size ?? 1);
+	return 1;
 }
 
 function initial(f: UdtField): Value {
 	if (f.vt === VT.UserDefinedType && f.type) return vUdt(f.type.create());
 	if (f.vt === VT.Array && f.array) return { vt: 8192, v: f.array() };
-	// A fixed-length String starts as NUL characters (Asc 0), as Office's do; assignment pads with
-	// spaces (fixLen).
-	if (f.vt === VT.String && f.fixedLength !== undefined) return vStr(fixedInit(f.fixedLength));
 	return defaultFor(f.vt);
 }
 
@@ -99,6 +130,10 @@ export class Udt implements CopySlots {
 	/** A copy sharing the field values (copy.ts copies the nested ones). */
 	shallowCopy(): Udt {
 		return new Udt(this.type, this.values.slice());
+	}
+
+	get env(): VbaEnv {
+		return this.type.env;
 	}
 
 	get slots(): Value[] {

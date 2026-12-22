@@ -16,7 +16,7 @@ import type { Binding, LibraryConstant } from '../../semantic/index';
 import type { Frame } from '../frame';
 import { member, objectOf } from '../objects/members';
 import { procedureCall } from './calls';
-import { AutoNewCell, TempCell } from '../storage';
+import { AutoNewCell, FieldRef, TempCell } from '../storage';
 import { fail, type Access, type Compiler, type Eval } from './types';
 import { variableRef } from './variables';
 
@@ -86,7 +86,9 @@ export function bindingValue(
 			return () => v;
 		}
 		case 'hostGlobal': {
-			const o = services.host.globals.get(b.name.toLowerCase());
+			const o =
+				services.host.globals.get(b.name.toLowerCase()) ??
+				(b.name.toLowerCase() === 'userforms' ? services.formInstances.loaded : undefined);
 			if (!o) return fail(424);
 			const v = vObj(o);
 			return services.forms.use(o, () => v);
@@ -119,6 +121,7 @@ export function bindingValue(
 				b.number === 35 ? `Sub, Function or variable not defined: ${b.name}` : undefined,
 			);
 		case 'module':
+		case 'project':
 		case 'enum':
 			return fail(424);
 		default:
@@ -172,5 +175,6 @@ export function memberValue(x: Compiler, e: MemberAccess | DictionaryAccess, acc
 
 function udtField(v: Value, i: number): Value {
 	if (v.vt !== 36) throw new VbaRuntimeError(13);
-	return v.v.values[i] as Value;
+	const value = v.v.values[i] as Value;
+	return value.vt === 9 && value.v === null ? new FieldRef(v.v, i).get() : value;
 }

@@ -8,7 +8,7 @@ import { andThen, type FileWork } from '../files/work';
 import type { MaybePromise } from '../host';
 import type { VbaFilePath } from '../platform';
 import type { VbaSession } from '../session';
-import { EMPTY, given, vObj, type Value } from '../value';
+import { EMPTY, given, vDbl, vLng, vObj, type Value } from '../value';
 import { DENIED } from './fso-ops';
 import { openTextStream, type IoMode } from './text-stream';
 
@@ -27,6 +27,8 @@ export const num = (s: VbaSession, v: Value | undefined, otherwise: number): num
 export const done = (): Value => EMPTY;
 export const pathText = (it: Item): string => displayPath(it.path, it.session.files.drive);
 export const dateOf = fileDate;
+/** A size in bytes: a Long, or a Double when it is past what a Long holds. */
+export const sizeOf = (bytes: number): Value => (bytes > 0x7fffffff ? vDbl(bytes) : vLng(bytes));
 
 /** The platform as one member of a Scripting object uses it. */
 export const work = (s: VbaSession, what = 'FileSystemObject'): FileWork => s.files.work(what);

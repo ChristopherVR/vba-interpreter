@@ -124,7 +124,7 @@ const HANDLERS: Table = {
 		const op = binaryOperator(e.operator, {
 			strict: !isVariant(lt) && !isVariant(rt),
 			compareText: x.ctx.compareText,
-			typed: x.ctx.program.isTypedOperand(e.left) || x.ctx.program.isTypedOperand(e.right),
+			typed: x.ctx.program.comparisonTyping(e.left, e.right),
 		});
 		const raw = e.operator === 'Is';
 		const add = e.operator === '+' || e.operator === '-';

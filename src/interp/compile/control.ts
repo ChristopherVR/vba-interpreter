@@ -24,7 +24,7 @@ import type { MaybePromise } from '../async';
 import { closeCursor, type Frame } from '../frame';
 import { release, retain } from '../objects/lifetime';
 import { CodeBuilder, Target } from './builder';
-import { forEachInit, forEachNext } from './for-each';
+import { forEachInit, forEachLoop, forEachNext } from './for-each';
 import { forInit, forNext } from './for-loop';
 import type { StatementHandlers, StatementCompilerLike } from './statement-types';
 import type { Instr } from './types';
@@ -87,7 +87,6 @@ export const CONTROL: Pick<
 	SelectCase: (c, s: SelectCaseStatement) => {
 		const id = c.b.block();
 		const subject = c.x.scalar(s.subject);
-		const subjectTyped = c.x.ctx.program.isTypedOperand(s.subject);
 		const evaluate = c.b.effect((f) => {
 			const v = subject(f);
 			if (v instanceof Promise)
@@ -102,7 +101,7 @@ export const CONTROL: Pick<
 		for (const clause of s.cases) {
 			const next = new Target();
 			c.at(clause);
-			const tests = clause.tests.map((t) => caseTest(c, t, id, subjectTyped));
+			const tests = clause.tests.map((t) => caseTest(c, t, id, s.subject));
 			jumpUnless(c.b, anyOf(tests), next);
 			c.block(clause.body);
 			c.b.jump(end);
@@ -131,13 +130,13 @@ export const CONTROL: Pick<
 		const exit = new Target();
 		const fetch = new Target();
 		const id = c.b.block();
-		forEachInit(c, s, id);
+		forEachInit(c, s, id, { from: fetch, to: exit });
 		c.b.mark(fetch);
 		forEachNext(c, s, id, exit);
 		c.b.loops.push({ kind: 'For', exit, cursor: id });
 		c.block(s.body);
 		c.b.loops.pop();
-		c.b.jump(fetch);
+		forEachLoop(c, id, fetch);
 		c.b.mark(exit);
 		c.b.emit((f) => {
 			closeCursor(f, id);
@@ -233,12 +232,12 @@ function caseTest(
 	c: StatementCompilerLike,
 	t: CaseTest,
 	id: number,
-	subjectTyped: boolean,
+	subject: Expression,
 ): (f: Frame) => MaybePromise<boolean> {
 	const compare: CompareMode = c.x.ctx.compareText ? 1 : 0;
 	const test = (e: Expression, op: Compare) => {
 		const v = c.x.scalar(e);
-		const typed = subjectTyped || c.x.ctx.program.isTypedOperand(e);
+		const typed = c.x.ctx.program.comparisonTyping(subject, e);
 		return (f: Frame): MaybePromise<boolean> => {
 			const r = v(f);
 			const check = (y: Value) =>

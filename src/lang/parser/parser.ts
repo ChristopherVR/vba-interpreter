@@ -20,6 +20,8 @@ import { StatementParser } from './statements';
  * family of constructs. Construct one per token list.
  */
 export class Parser {
+	/** Plain Basic, where the parser stays as lenient as before about optional punctuation. */
+	basic = false;
 	readonly cursor: TokenCursor;
 	readonly expressions = new ExpressionParser(this);
 	readonly arguments = new ArgumentParser(this);

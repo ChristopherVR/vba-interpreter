@@ -18,7 +18,13 @@ export {
 } from './double-expression';
 export { DoubleConstants } from './double-constants';
 export { BoundProgram, BindingTable } from './program';
-export { isTypedOperand, typedLengthVt, type BoundLookup } from './operands';
+export {
+	comparisonTyping,
+	isStaticallyTyped,
+	isTypedOperand,
+	typedLengthVt,
+	type BoundLookup,
+} from './operands';
 export { basicAssignment } from './bindings';
 export { BoundModule, type ModuleMemberSymbol, type ModuleOptions } from './module';
 export { BoundProcedure, ProcedureFacts, PropertyGroup } from './procedure';

@@ -21,6 +21,7 @@ interface FileNode {
 	modified: Date;
 	readOnly: boolean;
 	hidden: boolean;
+	system: boolean;
 	archive: boolean;
 }
 
@@ -31,6 +32,7 @@ interface FolderNode {
 	modified: Date;
 	readOnly: boolean;
 	hidden: boolean;
+	system: boolean;
 }
 
 type Node = FileNode | FolderNode;
@@ -58,6 +60,7 @@ export interface MemoryFileSystemOptions {
 
 export class MemoryFileSystem implements VbaFileSystem {
 	readonly writable: boolean;
+	readonly keepsSystemFlag = true;
 	readonly drive: string;
 	readonly limits: Partial<VbaFileLimits>;
 	private readonly root: FolderNode;
@@ -100,6 +103,7 @@ export class MemoryFileSystem implements VbaFileSystem {
 			modified: this.now(),
 			readOnly: false,
 			hidden: false,
+			system: false,
 		};
 	}
 
@@ -153,6 +157,7 @@ export class MemoryFileSystem implements VbaFileSystem {
 				modified: this.now(),
 				readOnly: false,
 				hidden: false,
+				system: false,
 				archive: true,
 			});
 	}
@@ -170,6 +175,7 @@ export class MemoryFileSystem implements VbaFileSystem {
 			modified: node.modified,
 			readOnly: node.readOnly,
 			hidden: node.hidden,
+			system: node.system,
 			...(node.kind === 'file' ? { archive: node.archive } : {}),
 		};
 	}
@@ -197,6 +203,7 @@ export class MemoryFileSystem implements VbaFileSystem {
 			modified: n.modified,
 			readOnly: n.readOnly,
 			hidden: n.hidden,
+			system: n.system,
 			...(n.kind === 'file' ? { archive: n.archive } : {}),
 		}));
 	}
@@ -244,6 +251,7 @@ export class MemoryFileSystem implements VbaFileSystem {
 		if (!node) raise(53);
 		(node as Node).readOnly = attributes.readOnly;
 		(node as Node).hidden = attributes.hidden;
+		(node as Node).system = attributes.system ?? false;
 		if (node?.kind === 'file') node.archive = attributes.archive;
 	}
 

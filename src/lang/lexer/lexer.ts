@@ -224,6 +224,7 @@ export class Lexer {
 		// `Print#1, x`: the `#` starts the file number.
 		if (suffix === '#' && keyword !== null && this.#context.keywordTakesFileNumber(lower))
 			suffix = null;
+		if (source.startsWith('&(', scanner.pos) && this.#context.takesLongSuffix(lower)) suffix = '&';
 		if (suffix) scanner.advance();
 		this.#push(start, {
 			kind: 'word',

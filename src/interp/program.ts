@@ -69,6 +69,7 @@ class Interpreter implements VbaProgram {
 		const lazyUserForms = options.lazyUserForms ?? [];
 		const selected = new Set(lazyUserForms.map((name) => name.toLowerCase()));
 		this.bound = bindProgram(options.modules, {
+			projectName: options.session?.projectName ?? 'VBAProject',
 			userForms: options.modules.some(
 				(m) =>
 					m.kind === 'form' ||
@@ -81,7 +82,10 @@ class Interpreter implements VbaProgram {
 			declares: (lib, entry) =>
 				findDeclare(options.session?.platform?.declares, lib, entry) !== undefined,
 			...(options.constants ? { constants: options.constants } : {}),
-			globals: Object.keys(options.globals ?? {}),
+			globals: [
+				...Object.keys(options.globals ?? {}),
+				...(options.modules.some((m) => m.kind === 'form') ? ['UserForms'] : []),
+			],
 			globalObject: options.globalObject !== undefined,
 			documentObjects: Object.keys(options.documentObjects ?? {}),
 		});
@@ -141,19 +145,22 @@ class Interpreter implements VbaProgram {
 	}
 
 	procedures(): VbaProcedure[] {
-		return this.bound.modules.flatMap((m) =>
-			listProcedures(m.ast, { moduleKind: m.kind, moduleName: m.name }).map((p) => {
-				const bound = m.procedures.find(
-					(b) => b.name.toLowerCase() === p.name.toLowerCase() && b.kind === p.kind,
-				);
+		return this.bound.modules.flatMap((m) => {
+			const byName = new Map<string, BoundProcedure>();
+			for (const b of m.procedures) {
+				const key = `${b.kind} ${b.name.toLowerCase()}`;
+				if (!byName.has(key)) byName.set(key, b);
+			}
+			return listProcedures(m.ast, { moduleKind: m.kind, moduleName: m.name }).map((p) => {
+				const bound = byName.get(`${p.kind} ${p.name.toLowerCase()}`);
 				return {
 					...p,
 					module: m.name,
 					moduleKind: m.kind,
-					canRun: bound ? this.gate.blocking(bound) === null : this.gate.moduleError(m) === null,
+					canRun: bound ? !this.gate.isBlocked(bound) : this.gate.moduleError(m) === null,
 				};
-			}),
-		);
+			});
+		});
 	}
 
 	run(name: string, args: readonly Value[] = []): Promise<VbaRunResult> {

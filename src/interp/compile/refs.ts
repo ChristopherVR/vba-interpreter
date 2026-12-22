@@ -45,6 +45,7 @@ export function referenceOf(x: Compiler, e: Expression): RefEval {
 			return valueTemp(x, e);
 		case 'CallOrIndex': {
 			const inv = x.ctx.invocation(e);
+			if (inv?.kind === 'dynamic' && inv.whole) return x.ref(e.target);
 			if (inv?.kind !== 'index' && inv?.kind !== 'dynamic') return valueTemp(x, e);
 			const base = x.ref(e.target);
 			if (!e.args.length && x.ctx.typeOf(e.target).kind === 'array') return base;
@@ -59,6 +60,7 @@ export function referenceOf(x: Compiler, e: Expression): RefEval {
 						const w = whole(f);
 						return w instanceof Promise ? w.then(temp) : temp(w);
 					}
+					if (parts.length === 0) return ref;
 					return andThen(collect(parts, f), (vals) =>
 						andThen(arrayIndices(vals, f.session), (idx) => {
 							v.v.offset(idx);

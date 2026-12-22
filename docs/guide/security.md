@@ -77,6 +77,7 @@ printed by the example below.
 | `maxCallDepth`       | nested procedure calls                                     | error 28 (Out of stack space)                       |
 | `maxStringLength`    | the longest string, in UTF-16 code units                   | error 14 (Out of string space), trappable as in VBA |
 | `maxArrayElements`   | the elements of one array, all dimensions multiplied       | error 7 (Out of memory), trappable                  |
+| `maxNestedElements`  | the elements of arrays and records inside one value        | error 7 (Out of memory), trappable                  |
 | `maxArrayRank`       | the dimensions of one array (VBA allows 60)                | error 9 (Subscript out of range), trappable         |
 | `maxCollectionItems` | the items of one `Collection`                              | error 7 (Out of memory), trappable                  |
 | `maxIterations`      | the work of one search (`Like`, `RegExp`, `Rate`, `IRR`)   | the run stops with status `limit`                   |
