@@ -3,6 +3,9 @@
 // parse Windows paths or defend against `..`, device names, stream names or other drives.
 import { VbaRuntimeError, raise } from '../errors';
 import type { VbaFilePath } from '../platform';
+import { wantsNoExtension } from './wildcards';
+
+export { wildcardMatcher } from './wildcards';
 
 /** Windows device names, reserved with any extension (`NUL.txt` is the null device). */
 const DEVICE =
@@ -22,7 +25,9 @@ function checkSegment(name: string, wildcards: boolean): string {
 	if (FORBIDDEN.test(name)) badName();
 	if (!wildcards && WILDCARD.test(name)) badName();
 	// Windows drops trailing dots and spaces, so `a.txt.` would alias `a.txt`: refuse instead.
-	if (/[. ]$/.test(name) && name !== '.' && name !== '..') badName();
+	// A pattern may end in `*.`, which lists the names without an extension.
+	if (/[. ]$/.test(name) && name !== '.' && name !== '..' && !(wildcards && wantsNoExtension(name)))
+		badName();
 	const base = (name.split('.')[0] ?? '').trimEnd();
 	if (DEVICE.test(base)) badName();
 	return name;
@@ -60,7 +65,7 @@ export interface PathOptions {
 	readonly cwd: VbaFilePath;
 	/** Allow `*` and `?` in the last name (Dir, Kill). */
 	readonly wildcards?: boolean;
-	/** A `..` at the root stays there, as GetAbsolutePathName does, rather than error 76. */
+	/** A `..` at the root stays there, as Dir does, rather than error 76. */
 	readonly clamp?: boolean;
 }
 
@@ -105,20 +110,6 @@ export function displayPath(path: VbaFilePath, drive: string): string {
 
 /** Whether a name holds a wildcard. */
 export const hasWildcard = (name: string): boolean => WILDCARD.test(name);
-
-/**
- * A `Dir`/`Kill` pattern as a matcher, case-insensitive as Windows is: `*` any run, `?` one
- * character. `*.*` matches every name, with or without a dot.
- */
-export function wildcardMatcher(pattern: string): (name: string) => boolean {
-	if (pattern === '*.*' || pattern === '*') return () => true;
-	const source = pattern
-		.split('')
-		.map((c) => (c === '*' ? '.*' : c === '?' ? '.' : c.replace(/[\\^$.+()[\]{}|]/g, '\\$&')))
-		.join('');
-	const re = new RegExp(`^${source}$`, 'is');
-	return (name) => re.test(name);
-}
 
 /** Whether two paths name the same file (Windows compares names without case). */
 export const samePath = (a: VbaFilePath, b: VbaFilePath): boolean =>

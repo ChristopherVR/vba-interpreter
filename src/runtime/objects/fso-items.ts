@@ -2,6 +2,7 @@
 // which the FileSystemObject shares with Folders.Add.
 import { VbaRuntimeError, raise } from '../errors';
 import { makeFolder as makeFolderEntry } from '../files/changes';
+import { attributeFlags, attributeNumber } from '../files/attributes';
 import { childPath } from '../files/paths';
 import { andThen } from '../files/work';
 import { hostClass } from '../host-class';
@@ -17,6 +18,7 @@ import {
 	flag,
 	num,
 	pathText,
+	sizeOf,
 	stat,
 	text,
 	textStream,
@@ -64,26 +66,15 @@ function common(kind: 'file' | 'directory', missing: number) {
 			get: (it: Item) => andThen(stat(it, kind, missing), (st) => dateOf(it.session, st.modified)),
 		},
 		Attributes: {
-			/** Sets read-only (1), hidden (2) and archive (32); the other flags are ignored. */
+			/** Sets read-only (1), hidden (2), system (4) and archive (32); the other flags are ignored. */
 			let: (it: Item, _: readonly Value[], v: Value) => {
 				const a = num(it.session, v, 0);
 				const w = it.session.files.change('Attributes', DENIED);
 				return andThen(stat(it, kind, missing), () =>
-					w.setAttributes(
-						it.path,
-						{ readOnly: (a & 1) !== 0, hidden: (a & 2) !== 0, archive: (a & 32) !== 0 },
-						DENIED,
-					),
+					w.setAttributes(it.path, attributeFlags(a), DENIED),
 				);
 			},
-			get: (it: Item) =>
-				andThen(stat(it, kind, missing), (st) =>
-					vLng(
-						(st.readOnly ? 1 : 0) |
-							(st.hidden ? 2 : 0) |
-							(kind === 'directory' ? 16 : st.archive !== false ? 32 : 0),
-					),
-				),
+			get: (it: Item) => andThen(stat(it, kind, missing), (st) => vLng(attributeNumber(st))),
 		},
 		ParentFolder: {
 			params: [],
@@ -108,7 +99,7 @@ export const makeFile: (it: Item) => VbaObject = hostClass<Item>({
 	defaultMember: 'Path',
 	members: {
 		...common('file', 53),
-		Size: { get: (it) => andThen(stat(it, 'file', 53), (st) => vLng(st.size)) },
+		Size: { get: (it) => andThen(stat(it, 'file', 53), (st) => sizeOf(st.size)) },
 		Copy: {
 			params: ['Destination', 'OverWriteFiles'],
 			required: 1,
@@ -140,7 +131,7 @@ export const makeFile: (it: Item) => VbaObject = hostClass<Item>({
 	},
 });
 
-/** A Files or Folders collection: the folder's entries of one kind, read when asked. */
+/** A Files or Folders collection: the folder's entries of one kind, read when asked, hidden and system ones too. */
 interface Listing extends Item {
 	readonly kind: 'file' | 'directory';
 }
@@ -149,7 +140,7 @@ function entries(l: Listing): MaybePromise<VbaFilePath[]> {
 	const w = work(l.session, 'Files');
 	return andThen(w.needFolder(l.path), () =>
 		andThen(w.list(l.path), (list) =>
-			list.filter((e) => e.kind === l.kind && !e.hidden).map((e) => childPath(l.path, e.name)),
+			list.filter((e) => e.kind === l.kind).map((e) => childPath(l.path, e.name)),
 		),
 	);
 }
@@ -227,7 +218,7 @@ export const makeFolder: (it: Item) => VbaObject = hostClass<Item>({
 		Size: {
 			get: (it) =>
 				andThen(stat(it, 'directory', 76), () =>
-					andThen(treeSize(work(it.session), it.path), vLng),
+					andThen(treeSize(work(it.session), it.path), sizeOf),
 				),
 		},
 		IsRootFolder: { get: (it) => vBool(it.path.length === 0) },

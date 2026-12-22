@@ -1,7 +1,7 @@
 // The file statements: their operands are evaluated here, in order, and the runtime does the work
 // (runtime/files), so every executor behaves the same. A statement that opens, closes or renames
 // may wait on the platform; the rest are synchronous.
-import type { Expression, OutputItem } from '../../lang/index';
+import type { Expression, LockStatement, OutputItem } from '../../lang/index';
 import {
 	fileClose,
 	fileGetInto,
@@ -91,6 +91,15 @@ function store(refs: Part<Ref>[], values: readonly Value[], f: Frame): MaybeProm
 	return cells instanceof Promise ? cells.then(put) : put(cells);
 }
 
+/** `Lock` and `Unlock`: the range is evaluated and checked even though nothing is locked. */
+function lockStatement(c: StatementCompilerLike, s: LockStatement): void {
+	emitWith(
+		c,
+		[valueOf(c, s.fileNumber), optional(c, s.from), optional(c, s.to)],
+		([n, from, to], f) => fileLock(f.session, n as Value, from, to),
+	);
+}
+
 export const FILES: Pick<
 	StatementHandlers,
 	| 'Open'
@@ -173,10 +182,8 @@ export const FILES: Pick<
 		emitWith(c, [valueOf(c, s.fileNumber), valueOf(c, s.position)], ([n, p], f) =>
 			fileSeek(f.session, number(n, f), number(p, f)),
 		),
-	Lock: (c, s) =>
-		emitWith(c, [valueOf(c, s.fileNumber)], ([n], f) => fileLock(f.session, n as Value)),
-	Unlock: (c, s) =>
-		emitWith(c, [valueOf(c, s.fileNumber)], ([n], f) => fileLock(f.session, n as Value)),
+	Lock: (c, s) => lockStatement(c, s),
+	Unlock: (c, s) => lockStatement(c, s),
 	Width: (c, s) =>
 		emitWith(c, [valueOf(c, s.fileNumber), valueOf(c, s.width)], ([n, w], f) =>
 			fileWidth(f.session, n as Value, w as Value),
