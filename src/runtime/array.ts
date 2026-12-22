@@ -35,6 +35,8 @@ export interface ArrayOptions {
 	 * element when the variable holding the array goes. Without it, executors escape stored objects.
 	 */
 	readonly counting?: boolean;
+	/** Checks an object stored in an `As Class` element, or gives the interface it is held by. */
+	readonly cast?: (v: Value) => Value;
 }
 
 const int32 = (n: number): number => {
@@ -64,6 +66,7 @@ export class VbaArray implements CopySlots {
 	readonly counting: boolean;
 	private readonly init: () => Value;
 	private readonly env: VbaEnv;
+	private readonly cast: ((v: Value) => Value) | undefined;
 	readonly fixedStringLength: number | undefined;
 
 	/** @param elemVt the element's declared type: a `VT.*` scalar, `VT.Variant`, `VT.Object` or `VT.UserDefinedType`. */
@@ -75,6 +78,7 @@ export class VbaArray implements CopySlots {
 		this.fixed = options.fixed ?? false;
 		this.counting = options.counting ?? false;
 		this.env = options.env ?? DEFAULT_ENV;
+		this.cast = options.cast;
 		this.fixedStringLength = options.fixedStringLength;
 		if (this.fixedStringLength !== undefined) {
 			const width = this.fixedStringLength;
@@ -178,7 +182,7 @@ export class VbaArray implements CopySlots {
 		if (vt === VT.Variant) return copyValue(value);
 		if (vt === VT.Object) {
 			if (value.vt !== 9) throw new VbaRuntimeError(424);
-			return value;
+			return this.cast ? this.cast(value) : value;
 		}
 		if (vt === VT.UserDefinedType) {
 			if (value.vt !== 36) throw new VbaRuntimeError(13);
@@ -276,6 +280,7 @@ export class VbaArray implements CopySlots {
 			...(this.fixedStringLength !== undefined
 				? { fixedStringLength: this.fixedStringLength }
 				: {}),
+			...(this.cast ? { cast: this.cast } : {}),
 		});
 		out.bounds = this.bounds.map((b) => ({ ...b }));
 		out.data = this.data.slice();
