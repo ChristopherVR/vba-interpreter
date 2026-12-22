@@ -200,27 +200,28 @@ export class ExpressionParser extends ParserPart {
 				if (!member && !call) return result;
 				p.enter();
 				links++;
-				result = this.#link(result, token.value === '(' ? '(' : token.value === '.' ? '.' : '!');
+				result = this.link(result);
 			}
 		} finally {
 			p.depth -= links;
 		}
 	}
 
-	/** Parses one `.member`, `!key` or `(arguments)` after `result`. */
-	#link(result: Expression, link: '.' | '!' | '('): Expression {
+	/** Parses the `.member`, `!key` or `(arguments)` at the current token, after `result`. */
+	link(result: Expression): Expression {
 		const p = this.p;
-		p.advance();
-		if (link === '(') {
+		const dot = p.isPunct('.');
+		if (p.eatPunct('(')) {
 			const fileNumbers =
 				result.kind === 'Name' && FILE_NUMBER_FUNCTIONS.has(result.name.name.toLowerCase());
 			const args = this.parser.arguments.list(true, fileNumbers);
 			const span = { start: result.span.start, end: p.previousEnd };
 			return { kind: 'CallOrIndex', span, target: result, args };
 		}
+		p.advance();
 		const member = this.memberName();
 		const span = { start: result.span.start, end: p.previousEnd };
-		return link === '.'
+		return dot
 			? { kind: 'MemberAccess', span, object: result, member }
 			: { kind: 'DictionaryAccess', span, object: result, key: member };
 	}

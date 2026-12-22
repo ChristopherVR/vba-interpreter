@@ -184,7 +184,10 @@ export class JumpParser extends ParserPart {
 		return resume('label', label);
 	}
 
-	/** The array a `ReDim` names: a variable, or a member of one, before its bounds. */
+	/**
+	 * The array a `ReDim` names, before its bounds: a variable or a member access expression
+	 * ([MS-VBAL] 5.4.3.3), whose object may be indexed (`ReDim a(0).Items(2)`).
+	 */
 	#reDimTarget(): Expression {
 		const p = this.p;
 		const expressions = this.parser.expressions;
@@ -197,11 +200,30 @@ export class JumpParser extends ParserPart {
 			const name = this.parser.declarations.nameRef();
 			target = { kind: 'Name', span: name.span, name };
 		}
-		while (p.eatPunct('.')) {
-			const member = expressions.memberName();
-			target = { kind: 'MemberAccess', span: p.spanFrom(token), object: target, member };
+		const outer = p.depth;
+		try {
+			while (p.isPunct('.') || this.#indexesObject()) {
+				p.enter();
+				target = expressions.link(target);
+			}
+		} finally {
+			p.depth = outer;
 		}
 		return target;
+	}
+
+	/** Whether the parentheses here are subscripts of an object, as a `.` follows, and no bounds. */
+	#indexesObject(): boolean {
+		const p = this.p;
+		let depth = 0;
+		for (let i = 0; ; i++) {
+			const token = p.peek(i);
+			const mark = token.kind === 'punct' ? token.value : token.kind;
+			if (mark === '(') depth++;
+			else if (depth === 0) return i > 0 && mark === '.' && !token.spaceBefore;
+			else if (mark === ')') depth--;
+			else if (mark === 'newline' || mark === 'eof' || mark === ':') return false;
+		}
 	}
 
 	#reDim(): ReDimStatement {

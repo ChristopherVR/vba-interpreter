@@ -260,6 +260,14 @@ describe('arrays and declarations in procedures', () => {
 		);
 		expect(statement('Erase a, b')).toMatchObject({ kind: 'Erase' });
 	});
+	it('takes a member of an indexed object as the array of a ReDim', () => {
+		for (const target of ['a(0).L', 'a(i, f(2)).B(1).L', '.B(1).L', 'a.B(1)(2).L']) {
+			const s = statement(`ReDim ${target}(1 To n) As Long, c(5)`);
+			if (s.kind !== 'ReDim') throw new Error();
+			expect(s.clauses.map((c) => show(c.target))).toEqual([target, 'c']);
+			expect(s.clauses.map((c) => c.bounds.length)).toEqual([1, 1]);
+		}
+	});
 	it('parses local Dim, Static and Const', () => {
 		expect(kinds(body('Dim a As Long\nStatic n As Integer\nConst PI As Double = 3.14'))).toEqual([
 			'VariableDeclaration',
