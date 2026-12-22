@@ -70,7 +70,8 @@ Also not covered:
   [regional profiles](./session#regional-settings) are tested against Windows data,
   except Chinese and Korean;
   captures from Office under these settings are still needed. `CStr(True)` stays "True" in every
-  profile, and text comparison uses the same rules for every LCID.
+  profile, and text comparison follows a locale ID only for the dotless i of Turkish and
+  Azerbaijani; every other one shares the same rules.
 - A regular expression whose group refers back to itself inside a repetition, or with a malformed
   `\c` escape, raises 445: how VBScript matches it is not known.
 - `LSet` between user-defined types that hold references (a variable-length String, a Variant, an
@@ -202,7 +203,8 @@ An Error value in either operand raises error 13, even if the other is Null. If 
 operands coerce successfully and one is Null, it returns Null. With an empty string it
 compares lengths without collation, except that database comparison (`2`) raises error 5.
 For two nonempty strings, explicit binary (`0`) and text (`1`) comparisons are supported;
-additional numeric modes and locale IDs are not implemented.
+a locale ID compares as text, with the dotless i of Turkish and Azerbaijani, and any other number
+raises error 5.
 
 Desktop Excel `Replace` coerces its typed arguments from right to left before checking the
 numeric options. It rejects explicit `Compare = -1`, even though omission honors the current

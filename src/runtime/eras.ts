@@ -22,6 +22,12 @@ const ERAS: readonly Era[] = [
 /** Whether the locale writes and reads era dates. */
 export const hasEras = (loc: VbaLocale): boolean => loc.tag === 'ja-JP';
 
+/**
+ * Whether Format has `aaa`, `aaaa` and `oooo` for the localized day and month names, and keeps
+ * `ddd`, `dddd`, `mmm` and `mmmm` English: Japanese, Chinese and Korean systems.
+ */
+export const hasLocalNames = (loc: VbaLocale): boolean => /^(ja|zh|ko)-/i.test(loc.tag);
+
 /** The era a date falls in; undefined before Meiji. */
 export function eraOf(year: number, month: number, day: number) {
 	const key = (y: number, m: number, d: number) => y * 10_000 + m * 100 + d;

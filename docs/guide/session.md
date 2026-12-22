@@ -68,6 +68,11 @@ including `März` and `févr.`. Japanese supports Gregorian dates such as
 `R6.3.4` are dates, and `Format(d, "ggge年m月d日")` writes one (`g`, `gg`, `ggg` for the era, `e`
 and `ee` for its year). Chinese and Korean accept their own year, month and day marks.
 
+In the Japanese, Chinese and Korean profiles `Format` keeps `ddd`, `dddd`, `mmm` and `mmmm` English
+and has `aaa`, `aaaa` and `oooo` for the localized names: `Format(d, "yyyy/m/d(aaa)")` gives
+`2024/3/5(火)`. In the other profiles those letters are text. The rule is documented for Japanese
+systems; for Chinese and Korean it still needs a comparison with Office.
+
 `Calendar = vbCalHijri` switches the date functions to the Hijri calendar. The session option
 `utcOffset` gives the time zone's offset where the runtime needs one.
 

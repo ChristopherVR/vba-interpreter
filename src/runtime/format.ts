@@ -22,7 +22,7 @@ import {
 	type NumberSection,
 } from './format-number';
 import { renderString } from './format-string';
-import { hasEras } from './eras';
+import { hasEras, hasLocalNames } from './eras';
 import { formatKind, lexSection, splitSections } from './format-tokens';
 import { checkStringLength } from './limits';
 import { DEFAULT_ENV, type VbaEnv } from './env';
@@ -77,7 +77,7 @@ function formatScalar(
 	}
 	const sections = splitSections(fmt);
 	const lexed = sections.map(lexSection);
-	switch (formatKind(lexed, hasEras(env.locale))) {
+	switch (formatKind(lexed, { eras: hasEras(loc), names: hasLocalNames(loc) })) {
 		case 'string': {
 			const text = nothing ? '' : toStr(v, env);
 			const chars = text === '' && lexed.length > 1 ? lexed[1] : lexed[0];
