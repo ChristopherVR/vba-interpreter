@@ -227,18 +227,20 @@ path the runtime builds from a listing or a copy target, and with links and junc
 inside the root, dangling ones included (`src/runtime/files/paths.test.ts`,
 `src/runtime/objects/fso.test.ts`, `src/node/index.test.ts`).
 
-Never granted on any platform: the network, `Shell`, `SendKeys`, `Declare`d DLL calls, the
-registry, and COM classes nobody registered.
+Never granted by `browserPlatform` or `nodePlatform`: the network, DLLs, `Shell`, `SendKeys`,
+`AppActivate`, the registry, and COM classes nobody registered. A host can provide its own function
+for a [declared procedure or `Shell`](./platforms#declared-procedures-and-programs); that function is
+your code, it runs with your privileges, and its arguments are untrusted.
 
 ## What is refused
 
 | Feature                                                                                                                                                          | Error                                                                                                                     |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Calling a `Declare`d DLL procedure                                                                                                                               | 445, "Calling the DLL procedure X (Declare) is not supported in this environment"; the `Declare` itself is a load warning |
+| Calling a `Declare`d DLL procedure without a platform function                                                                                                   | 445, "Calling the DLL procedure X (Declare) is not supported in this environment"; the `Declare` itself is a load warning |
 | `CreateObject` (except `Scripting.Dictionary`, `Scripting.FileSystemObject`, `VBScript.RegExp` and platform classes), `GetObject` without a platform `getObject` | 429, "ActiveX component can't create object"                                                                              |
-| `Shell`, `SendKeys`, `AppActivate`                                                                                                                               | 445, "... is not supported in this environment"                                                                           |
+| `Shell`, `SendKeys`, `AppActivate`, unless the platform has them                                                                                                 | 445, "... is not supported in this environment"                                                                           |
 | File I/O: `Open`, `Close`, `Print #`, `Input #`, `Get`, `Put`, `Dir`, `Kill`, `FileCopy`, `MkDir`, `FileLen`, ..., unless the platform has files                 | 445, naming the statement or function                                                                                     |
-| Registry settings: `GetSetting`, `SaveSetting`, `DeleteSetting`, `GetAllSettings`                                                                                | 445                                                                                                                       |
+| Registry settings: `GetSetting`, `SaveSetting`, `DeleteSetting`, `GetAllSettings`, unless the platform has settings                                              | 445                                                                                                                       |
 | `MsgBox`, `InputBox` without a `session.ui`                                                                                                                      | 445                                                                                                                       |
 
 A host that wants a macro to reach one of these (say, reading a file the user picked) exposes

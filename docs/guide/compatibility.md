@@ -61,38 +61,46 @@ the test asks for its removal.
 
 Also not covered:
 
-- UserForms are not drawn; form modules run as code, and showing a form is the host's job.
+- UserForms are not drawn; [form modules run as objects](./host-objects#form-modules), and drawing
+  and showing a form is the host's job.
 - p-code and the performance cache in Office files are never read: only source runs.
-- The [interactive debugger](./running#interactive-debugging) is interpreter-only. It offers
-  bounded scalar inspection. Evaluating watches and editing suspended variables are unsupported.
+- The [interactive debugger](./running#interactive-debugging) is interpreter-only.
 - `DoEvents` yields to the host's event loop and returns 0.
 - The Excel capture suite uses en-US and an ISO short date. Additional
-  [regional profiles](./session#regional-settings) have Windows NLS reference fixtures.
-  Captures from Office under these settings are still needed.
+  [regional profiles](./session#regional-settings) are tested against Windows data,
+  except Chinese and Korean;
+  captures from Office under these settings are still needed. `CStr(True)` stays "True" in every
+  profile, and text comparison uses the same rules for every LCID.
+- A regular expression whose group refers back to itself inside a repetition, or with a malformed
+  `\c` escape, raises 445: how VBScript matches it is not known.
+- `LSet` between user-defined types that hold references (a variable-length String, a Variant, an
+  object, a dynamic array) raises 445, as it would copy pointers.
+- `FileSystemObject.GetStandardStream` raises 445: there is no console.
 - Visio's Macros dialog rules have not been observed; `listProcedures` uses the generic rules for
   it.
 
 ### Priority for parity work
 
-| Area                       | Limit today                                                                                                                                           | What to verify next                                                                                                                                          |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Binary strings             | Host values, dictionary keys and fixed-length assignments have byte-level tests. JavaScript text alone loses the trailing byte.                       | Check transports between the worker and host, including odd bytes in arrays, and compare results with native applications.                                   |
-| Numeric precision          | Typed Double arithmetic preserves intermediate precision within supported expressions.                                                                | Check other Office builds and rounding inside mathematical functions.                                                                                        |
-| Regional settings          | English, French, German and Japanese profiles cover date, number, currency and week settings. Seven Windows code pages are available.                 | Compare Chinese, Korean and Japanese Office installations for regional defaults, character and file behavior.                                                |
-| Forms and document objects | The interpreter executes the language and binds host objects; it does not draw UserForms or implement Word, Excel, PowerPoint or Visio object models. | Use host-side conformance fixtures for form lifecycle, Office document events and common read/write object members. Keep the language engine format-neutral. |
-| Interactive execution      | Trusted hosts can pause and step in the interpreter. Synchronous storage reads may require a deferred pause.                                          | Verify editor integration and parity of breakpoint locations in other executors.                                                                             |
-| Macro discovery            | Visio uses generic rules for listing procedures.                                                                                                      | Compare benign representative projects with the Visio Macros dialog and record rules before implementing them.                                               |
+| Area                       | Limit today                                                                                                                                                                                       | What to verify next                                                                                                                                          |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Binary strings             | Host values, dictionary keys and fixed-length assignments have byte-level tests. JavaScript text alone loses the trailing byte.                                                                   | Check transports between the worker and host, including odd bytes in arrays, and compare results with native applications.                                   |
+| Numeric precision          | Typed Double arithmetic preserves intermediate precision within supported expressions.                                                                                                            | Check other Office builds and rounding inside mathematical functions.                                                                                        |
+| Regional settings          | English, French, German, Japanese, Chinese and Korean profiles cover date, number, currency and week settings, with Japanese eras and the Hijri calendar. Seven Windows code pages are available. | Compare Chinese, Korean and Japanese Office installations for regional defaults, character and file behavior.                                                |
+| Forms and document objects | The interpreter runs form modules as objects and binds host objects; it does not draw UserForms or implement Word, Excel, PowerPoint or Visio object models.                                      | Use host-side conformance fixtures for form lifecycle, Office document events and common read/write object members. Keep the language engine format-neutral. |
+| Interactive execution      | Trusted hosts can pause, step, evaluate expressions and edit variables in the interpreter. Synchronous storage reads may require a deferred pause.                                                | Verify editor integration and parity of breakpoint locations in other executors.                                                                             |
+| Macro discovery            | Visio uses generic rules for listing procedures.                                                                                                                                                  | Compare benign representative projects with the Visio Macros dialog and record rules before implementing them.                                               |
 
 Sandbox refusals and source-only execution are security boundaries, not parity work.
 
 ## What is refused
 
 Anything that would leave the sandbox raises an honest run-time error instead of pretending to
-work: `Declare`d DLL calls (445), `CreateObject` of anything but the built-in `Scripting.Dictionary`,
-`Scripting.FileSystemObject` and `VBScript.RegExp` or a class the platform provides, and `GetObject` (429),
-`Shell`, `SendKeys` and `AppActivate` (445), every file statement and function unless the
-[platform](./platforms) has files (445), the registry settings functions
-(445), and `MsgBox` or `InputBox` when the host gave no UI (445). The table and an example are on
+work: `Declare`d DLL calls, `Shell`, `SendKeys` and `AppActivate` (445) unless the
+[platform](./platforms#declared-procedures-and-programs) has a function for them; `CreateObject` of
+anything but the built-in `Scripting.Dictionary`, `Scripting.FileSystemObject` and `VBScript.RegExp`
+or a class the platform provides, and `GetObject` (429); every file statement and function unless the
+platform has files, and the registry settings functions unless it has settings (445); and `MsgBox`
+or `InputBox` when the host gave no UI (445). The table and an example are on
 the [security page](./security#what-is-refused).
 
 ## Double arithmetic
@@ -241,10 +249,11 @@ variable first rounds the two terms separately and gives 11.
 fractional inputs half to even. It preserves desktop Excel's overflow error for oversized
 floating inputs, and the signed display arithmetic used at the limits of the range.
 
-The standard `Strings`, `DateTime`, `Conversion`, `Math`, `Financial`, and `Information` modules qualify their own supported procedures. The `Constants` module qualifies its text values and `vbObjectError`, not the predefined enum members. The `Interaction` qualifier supports `Choose`, `IIf`, `Partition` and `Switch`; host-dependent operations are unchanged.
+The standard `Strings`, `DateTime`, `Conversion`, `Math`, `Financial`, and `Information` modules qualify their own supported procedures. The `Constants` module qualifies its text values and `vbObjectError`, not the predefined enum members. The `Interaction` qualifier covers its functions too; what they need from the host is unchanged.
 For example, `VBA.Strings.Chr$(65)`, `DateTime.DateSerial(2026, 1, 1)`, and
 `VBA.Conversion.Hex$(255)` are valid. A module qualifier does not expose other modules' functions.
-This adds no clock-setting capability or support for switching calendars.
+`Date = d` and `Time = t` shift the clock the program sees, never the machine's, and `Calendar`
+switches between Gregorian and Hijri.
 
 In captured Excel 16.0 results, `String` and `String$` coerce numeric character codes to a
 signed Integer and use its low ANSI byte. A Null repeat count raises error 94; only the

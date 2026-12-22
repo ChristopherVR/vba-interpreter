@@ -17,7 +17,10 @@ as `options.session.platform`; nothing is ambient. Without one the program runs 
 | `Environ`                                                                                                   | `""` for every name | the variables you pass                            | only the names you list (or `'all'`)            |
 | Clock (`Now`, `Date`, `Timer`)                                                                              | the machine clock   | the machine clock, or yours                       | the machine clock, or yours                     |
 | `CreateObject`                                                                                              | built-ins only      | built-ins and your classes                        | built-ins and your classes                      |
-| Network, `Shell`, `Declare`, other COM servers                                                              | refused             | refused                                           | refused                                         |
+| `GetSetting`, `SaveSetting`                                                                                 | 445                 | the `settings` you pass                           | the `settings` you pass                         |
+| `Declare`d procedures                                                                                       | 445                 | the functions you pass                            | the functions you pass                          |
+| `Shell`, `SendKeys`, `AppActivate`                                                                          | 445                 | refused                                           | refused                                         |
+| Network, DLLs, other COM servers                                                                            | refused             | refused                                           | refused                                         |
 
 The smallest case: a folder in memory that the macro reads and writes.
 
@@ -26,8 +29,9 @@ The smallest case: a folder in memory that the macro reads and writes.
 <<< @/examples/platform-quick.output.txt [output]
 :::
 
-The interface is `VbaPlatform` (from `vba-interpreter/runtime`): `files`, `environ`, `clock`,
-`objects` and `getObject`, each optional. The two helpers below build one; you can also write
+The interface is `VbaPlatform` (from `vba-interpreter/runtime`): `files`, `environ`,
+`environList` (for `Environ(1)`), `clock`, `settings`, `objects`, `getObject`, `declares`, `shell`,
+`sendKeys` and `appActivate`, each optional. The two helpers below build one; you can also write
 your own.
 
 ## In a browser
@@ -92,6 +96,7 @@ the error numbers of every refusal.
   mode and 118 bytes in Random mode. The extra 18 bytes store a two-byte rank
   and each dimension's four-byte count and four-byte lower bound. Fixed-size
   arrays never use that descriptor.
+- A Variant that holds an array or a Decimal can be written with `Put` and read back with `Get`.
 - `fileGetInto(session, number, record, target, shape)` reads into a runtime `Ref`.
   Array values are populated in place so fixed arrays can receive records.
 - An open file is read when it is opened and written back when it is closed, at the end of each
@@ -115,11 +120,11 @@ the error numbers of every refusal.
 `CreateObject` makes these on every platform, written in the runtime so both executors share
 them:
 
-| ProgID                       | What works                                                                                                                                                          |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Scripting.Dictionary`       | everything, with Excel's key equality, `CompareMode`, live `For Each` and `HashVal`                                                                                 |
-| `VBScript.RegExp`            | `Pattern`, `Global`, `IgnoreCase`, `MultiLine`, `Test`, `Execute`, `Replace`, `Matches`, `SubMatches`; patterns whose matching may differ from VBScript's raise 445 |
-| `Scripting.FileSystemObject` | path functions everywhere; files, folders and `TextStream` over the platform's files (445 without them); drives and special folders are refused                     |
+| ProgID                       | What works                                                                                                                                                                                             |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Scripting.Dictionary`       | everything, with Excel's key equality, `CompareMode`, live `For Each` and `HashVal`                                                                                                                    |
+| `VBScript.RegExp`            | `Pattern`, `Global`, `IgnoreCase`, `MultiLine`, `Test`, `Execute`, `Replace`, `Matches`, `SubMatches`; the few patterns whose matching in VBScript is not known raise 445                              |
+| `Scripting.FileSystemObject` | path functions everywhere; files, folders, `TextStream` and drives over the platform's files (445 without them); sizes and special folders when the file system gives `driveInfo` and `specialFolders` |
 
 Anything else raises 429, as Excel does for a class that is not registered.
 
@@ -135,6 +140,26 @@ macro uses two built-ins and one class of the host's:
 
 A factory receives the session, so an object can use its locale and limits. `GetObject` goes to
 the platform's `getObject(pathname, class)` and raises 429 without one.
+
+## Declared procedures and programs
+
+No DLL is ever loaded. A host can stand in for a `Declare`d procedure with a function of its own in
+`declares`, keyed by library and entry point. The key ignores case and `.dll`, and an `Alias` is the
+entry point:
+
+::: code-group
+<<< @/examples/platform-declares.ts [platform-declares.ts]
+<<< @/examples/platform-declares.output.txt [output]
+:::
+
+The function gets one reference per declared parameter, converted to the declared type. Setting one
+changes the caller's variable when it was passed `ByRef`, or is a String variable passed `ByVal`,
+which a DLL uses as a buffer. It may return a Promise, and its result is converted to the declared
+type. Any other declared procedure loads with a warning and raises 445 when called.
+
+`shell(command, windowStyle)`, `sendKeys(keys, wait)` and `appActivate(title, wait)` work the same
+way on a platform you write yourself. The two helpers never provide them: a program that may start
+programs is no longer sandboxed, so check every command against your own list first.
 
 ## Choosing an engine
 

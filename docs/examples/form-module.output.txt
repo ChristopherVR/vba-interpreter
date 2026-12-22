@@ -1,0 +1,5 @@
+[shown: Sure?]
+clicked
+closing       True
+[closed]
+back in Main

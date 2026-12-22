@@ -185,6 +185,27 @@ This models one host-owned default object per selected document. The host retain
 object across unloads. The interpreter does not infer a final reference release or
 synthesize `UserForm_Terminate`.
 
+## Form modules
+
+A module of kind `form` is a class with a default instance: `UserForm1.Show`, `New UserForm1`,
+`Load`, `Unload Me`, variables `As UserForm1` and `TypeOf f Is UserForm` all
+work. Supply `createUserForm(module, form)` to give each instance the host object behind it, with
+`Show`, `Hide`, `Caption` and the controls; the module's own members come first, then the host
+object's. Return `undefined` for a form without one, whose `Show` raises 438. It may return a
+Promise.
+
+- `UserForm_Initialize` runs when the instance is created or first used, and
+  `UserForm_Terminate` when its last reference goes.
+- `Unload` runs `UserForm_QueryClose`, then the `unloadUserForm` callback above. The next use of the
+  default instance creates a new one.
+- A modal `Show` returns a Promise that settles when the form closes. Events you raise meanwhile
+  (a button's `Click`) run inside the waiting procedure, as they do in Office.
+
+::: code-group
+<<< @/examples/form-module.ts [form-module.ts]
+<<< @/examples/form-module.output.txt [output]
+:::
+
 ## Events
 
 Office objects raise events: a workbook opens, a cell changes. A macro listens with a
