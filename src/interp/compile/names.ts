@@ -16,7 +16,7 @@ import type { Binding, LibraryConstant } from '../../semantic/index';
 import type { Frame } from '../frame';
 import { member, objectOf } from '../objects/members';
 import { procedureCall } from './calls';
-import { AutoNewCell, TempCell } from '../storage';
+import { AutoNewCell, FieldRef, TempCell } from '../storage';
 import { fail, type Access, type Compiler, type Eval } from './types';
 import { variableRef } from './variables';
 
@@ -172,5 +172,6 @@ export function memberValue(x: Compiler, e: MemberAccess | DictionaryAccess, acc
 
 function udtField(v: Value, i: number): Value {
 	if (v.vt !== 36) throw new VbaRuntimeError(13);
-	return v.v.values[i] as Value;
+	const value = v.v.values[i] as Value;
+	return value.vt === 9 && value.v === null ? new FieldRef(v.v, i).get() : value;
 }

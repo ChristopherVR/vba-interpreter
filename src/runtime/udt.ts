@@ -22,6 +22,8 @@ export interface UdtField {
 	readonly array?: () => VbaArray;
 	/** Checks an object stored in an `As Class` field, or gives the interface it is held by. */
 	readonly cast?: (v: Value) => Value;
+	/** `As New Class`: makes the object a read finds missing. */
+	readonly create?: () => Value;
 }
 
 /**

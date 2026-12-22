@@ -186,6 +186,12 @@ export class FieldRef implements Ref {
 		readonly index: number,
 	) {}
 	get(): Value {
+		const v = this.udt.values[this.index] as Value;
+		if (v.vt !== 9 || v.v !== null) return v;
+		// A field `As New Class` gets its object when it is used.
+		const create = this.udt.type.fields[this.index]?.create;
+		if (!create) return v;
+		this.set(create());
 		return this.udt.values[this.index] as Value;
 	}
 	set(v: Value): void {

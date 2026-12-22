@@ -304,11 +304,12 @@ export function place(
 	named: NamedRefs | undefined,
 	value: Value | undefined,
 ): { args: (Ref | null)[]; rest: (Ref | null)[] } {
-	const params = proc.params;
-	const fixed = params.at(-1)?.paramArray ? params.length - 1 : params.length;
+	// A ParamArray, last but for the value of a Let or Set, takes what is left in `rest`.
+	const params = proc.params.filter((p) => !p.paramArray);
+	const fixed = params.length;
 	const valueSlot = value === undefined ? -1 : fixed - 1;
 	const limit = valueSlot >= 0 ? valueSlot : fixed;
-	if (args.length > limit && fixed === params.length) throw new VbaRuntimeError(450);
+	if (args.length > limit && fixed === proc.params.length) throw new VbaRuntimeError(450);
 	let out = args.slice(0, limit);
 	if (named) {
 		const formals = params.slice(0, limit);
