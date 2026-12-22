@@ -1,7 +1,14 @@
 // VBA.DateTime ([MS-VBAL] 6.1.2.4): the clock, DateSerial/TimeSerial/DateValue/TimeValue, the
 // part readers (Year ... Second, Weekday) and the names (WeekdayName, MonthName).
 import { scalar, toDate, toInt, toLng, toBool } from './coerce';
-import { dateParts, isDateResult, partsToSerial, serialDay, splitSerial } from './date-serial';
+import {
+	checkDate,
+	dateParts,
+	isDateResult,
+	partsToSerial,
+	serialDay,
+	splitSerial,
+} from './date-serial';
 import { parseDate, twoDigitYearMax, windowYear } from './date-text';
 import { VbaRuntimeError } from './errors';
 import { currentYear, DEFAULT_ENV, localNow, type LocalTime, type VbaEnv } from './env';
@@ -16,7 +23,7 @@ export function dateArg(v: Value, env: VbaEnv = DEFAULT_ENV): number | undefined
 	v = scalar(v);
 	if (v.vt === 1) return undefined;
 	try {
-		return toDate(v, env);
+		return checkDate(toDate(v, env));
 	} catch (e) {
 		if (e instanceof VbaRuntimeError && e.number === 6) throw new VbaRuntimeError(13);
 		throw e;

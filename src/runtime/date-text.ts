@@ -1,6 +1,6 @@
 // Dates to and from text under the regional settings ([MS-VBAL] 5.5.1.2.4): the default display
 // of a Date (`CStr`), and the date/time parser behind CDate, DateValue, TimeValue and IsDate.
-import { combine, dateParts, isDateResult, serialDay, splitSerial } from './date-serial';
+import { checkDate, combine, dateParts, isDateResult, serialDay, splitSerial } from './date-serial';
 import { currentYear, DEFAULT_ENV } from './env';
 import { eraDate, hasEras } from './eras';
 import { HIJRI_TWO_DIGIT_YEAR_MAX, hijriMonthDays } from './hijri';
@@ -38,7 +38,8 @@ export function formatDatePattern(
 	loc: VbaLocale = EN_US,
 	padYear = false,
 ): string {
-	const p = dateParts(serial, loc);
+	// A Date read from a file's bytes can hold a number no date has: error 6.
+	const p = dateParts(checkDate(serial), loc);
 	const twelve = /AM\/PM|A\/P/i.test(pattern);
 	const tokens =
 		pattern.match(/AM\/PM|A\/P|d{1,4}|m{1,4}|y{2,4}|h{1,2}|n{1,2}|s{1,2}|[\s\S]/gi) ?? [];
