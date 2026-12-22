@@ -125,7 +125,7 @@ function undeclared(ctx: BindContext, ref: NameRef, use: NameUse, hasArgs: boole
 		return {
 			kind: 'dynamic',
 			name: ref.name,
-			document: ctx.module.kind === 'document',
+			document: ctx.module.kind === 'document' || ctx.module.kind === 'form',
 			fallback,
 		};
 	}

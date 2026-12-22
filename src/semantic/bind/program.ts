@@ -48,6 +48,8 @@ export interface BindOptions {
 	readonly documentObjects?: Iterable<string>;
 	/** Bind Load, Unload and vbFormCode for a project with host-backed UserForms. */
 	readonly userForms?: boolean;
+	/** Instances of form modules have a host object (undeclared names in a form may be its). */
+	readonly formObjects?: boolean;
 	/** Parser limits and the current year for date literals without one. */
 	readonly parse?: Pick<ParseOptions, 'limits' | 'currentYear'>;
 }
@@ -87,6 +89,7 @@ export function bindProgram(
 		globalObject: options.globalObject ?? false,
 		documents: lower(options.documentObjects),
 		userForms: options.userForms === true,
+		formObjects: options.formObjects === true,
 		scripting: types.scripting,
 	};
 	const project = new ProjectScope(modules, host);

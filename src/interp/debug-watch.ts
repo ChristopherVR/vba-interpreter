@@ -108,7 +108,9 @@ export class PauseInspector implements DebugInspector {
 		// The run computes again, so a call the host makes from one of its members joins it.
 		run.suspended = false;
 		try {
-			const value = await run.guard.wait(Promise.resolve(this.compute(active, text, kind)));
+			const computed = this.compute(active, text, kind);
+			const value =
+				computed instanceof Promise ? await run.park(run.guard.wait(computed)) : computed;
 			if (typeof value === 'string') return { ok: false, message: value };
 			if (kind === 'assign') return { ok: true, result: EMPTY_RESULT };
 			return { ok: true, result: { ...describe({ value }), typeName: typeNameOf(value) } };

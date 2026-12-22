@@ -119,6 +119,20 @@ export class RunScheduler {
 		return this.serial(() => this.callback(work, halted));
 	}
 
+	/** An event of a form whose host member the run waits on (a modal Show): it runs in that wait. */
+	async enterModal<T>(
+		waiting: () => boolean,
+		work: (run: RunContext) => MaybePromise<T>,
+		halted: T,
+	): Promise<T> {
+		for (;;) {
+			const cur = this.core.current;
+			if (!cur || !cur.suspended || !waiting()) return this.enter(work, halted);
+			if (cur.receptive) return cur.during(work);
+			await cur.nextWait();
+		}
+	}
+
 	private callback<T>(work: (run: RunContext) => MaybePromise<T>, halted: T): MaybePromise<T> {
 		const run = this.start();
 		this.pending++;
@@ -194,6 +208,7 @@ export class RunScheduler {
 		// File work the run started and left waiting on the platform stops at its next call.
 		this.core.session.files.endWork();
 		if (this.core.current === run) this.core.current = null;
+		run.notify();
 	}
 
 	/** Files being closed by an `End`, waited for before the run's result is given. */

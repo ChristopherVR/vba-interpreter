@@ -35,6 +35,14 @@ export interface InterpreterOptions extends VbaProgramOptions {
 	/** Close a selected form after QueryClose accepts Unload. Return whether it
 	 * was visible so the interpreter can raise Deactivate before dropping state. */
 	readonly unloadUserForm?: (module: string, form: VbaObject) => boolean | Promise<boolean>;
+	/** The object behind each instance of a form module (`kind: 'form'`): its members (`Show`,
+	 * `Caption`, the controls) complete the instance's, and the events it raises run the module's
+	 * handlers (`Click` runs UserForm_Click, `OK_Click` the handler of the control OK). Return
+	 * undefined for a form that only runs as code. `form` is the instance itself. */
+	readonly createUserForm?: (
+		module: string,
+		form: VbaObject,
+	) => VbaObject | undefined | Promise<VbaObject | undefined>;
 	/** Exact external type names available to plain Basic New. Each synchronous factory
 	 * supplies a fresh data object. No host service or class discovery is performed. */
 	readonly dataStructs?: Readonly<Record<string, () => VbaObject>>;
@@ -62,10 +70,12 @@ class Interpreter implements VbaProgram {
 		this.bound = bindProgram(options.modules, {
 			userForms: options.modules.some(
 				(m) =>
-					m.kind === 'document' &&
-					selected.has(m.name.toLowerCase()) &&
-					documentObjects.has(m.name.toLowerCase()),
+					m.kind === 'form' ||
+					(m.kind === 'document' &&
+						selected.has(m.name.toLowerCase()) &&
+						documentObjects.has(m.name.toLowerCase())),
 			),
+			formObjects: options.createUserForm !== undefined,
 			dataStructs: dataStructs.names(),
 			...(options.constants ? { constants: options.constants } : {}),
 			globals: Object.keys(options.globals ?? {}),
@@ -103,6 +113,7 @@ class Interpreter implements VbaProgram {
 				...(options.debugger ? { debugger: new DebugSettings(options.debugger) } : {}),
 				lazyUserForms,
 				...(options.unloadUserForm ? { unloadUserForm: options.unloadUserForm } : {}),
+				...(options.createUserForm ? { createUserForm: options.createUserForm } : {}),
 				globals: normalizeDocumentObjects(options.globals),
 				...(options.takeHostEvents ? { takeHostEvents: options.takeHostEvents } : {}),
 				globalObject: options.globalObject,

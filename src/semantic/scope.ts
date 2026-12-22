@@ -51,6 +51,8 @@ export interface HostNames {
 	/** Document modules that have a host object. */
 	readonly documents: ReadonlySet<string>;
 	readonly userForms?: boolean;
+	/** Instances of form modules have a host object, whose members a form's code may name. */
+	readonly formObjects?: boolean;
 	/** The project uses the Scripting library early bound: its constants and qualifier resolve. */
 	readonly scripting?: boolean;
 }
@@ -177,6 +179,7 @@ export class ScopeChain {
 	get hasDynamicScope(): boolean {
 		return (
 			this.project.host.globalObject ||
+			(this.module.kind === 'form' && this.project.host.formObjects === true) ||
 			(this.module.kind === 'document' &&
 				this.project.host.documents.has(this.module.name.toLowerCase()))
 		);

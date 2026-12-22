@@ -97,7 +97,7 @@ export function bindingValue(
 		}
 		case 'class': {
 			const m = b.module;
-			if (!m.predeclared) return fail(424);
+			if (!m.predeclared && m.kind !== 'form') return fail(424);
 			return (f) => services.defaultInstance(m, f.run);
 		}
 		case 'me':

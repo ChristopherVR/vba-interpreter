@@ -173,7 +173,7 @@ async function continueAsync(f: Frame, at: number, pending: Pending): Promise<vo
 	}
 	for (;;) {
 		try {
-			const next = r instanceof Promise ? await run.park(guard.wait(r)) : r;
+			const next = r instanceof Promise ? await run.park(guard.wait(r), true) : r;
 			if (r instanceof Promise && run.services.host.takeHostEvents) {
 				const events = run.services.host.takeHostEvents();
 				if (events.length) await deliverEvents(run, events);

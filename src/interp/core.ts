@@ -17,6 +17,7 @@ import type { AssignmentStatement } from '../lang/index';
 import type { CompiledProcedure, Eval } from './compile/types';
 import { DeclaredValues } from './declared-values';
 import { ProcedureInvoker } from './invoke';
+import { FormInstances } from './form-instances';
 import { LibraryDispatch } from './library';
 import { LimitGuard, type CancelSources } from '../exec/limit-guard';
 import { ModuleRuntime } from './module-runtime';
@@ -36,6 +37,7 @@ export class InterpreterCore implements Services {
 	readonly library = new LibraryDispatch();
 	readonly err: VbaObject;
 	readonly debug: VbaObject;
+	readonly formInstances = new FormInstances(this);
 	/** The run in progress (runs are serialised by the scheduler). */
 	current: RunContext | null = null;
 	readonly scheduler: RunScheduler;
@@ -134,6 +136,16 @@ export class InterpreterCore implements Services {
 		return this.scheduler.enter(work, halted);
 	}
 
+	enterModal<T>(
+		waiting: () => boolean,
+		work: (run: RunContext) => MaybePromise<T>,
+		halted: T,
+	): MaybePromise<T> {
+		return this.scheduler.joinable
+			? this.scheduler.enter(work, halted)
+			: this.scheduler.enterModal(waiting, work, halted);
+	}
+
 	lastReleased(o: Terminable): void {
 		if (this.current) {
 			this.current.queue(o);
@@ -174,6 +186,10 @@ export class InterpreterCore implements Services {
 
 	defaultInstance(m: BoundModule, run: RunContext): MaybeValue {
 		return this.objects.defaultInstance(m, run);
+	}
+
+	dropDefault(o: ClassInstance): void {
+		this.objects.dropDefault(o);
 	}
 
 	castObject(type: StaticType): (v: Value) => Value {

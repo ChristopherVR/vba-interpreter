@@ -42,13 +42,14 @@ export function handlerSink(
 	services: Services,
 	handlers: ReadonlyMap<string, BoundProcedure>,
 	owner: ClassInstance | null,
+	enter: Services['enter'] = (work, halted) => services.enter(work, halted),
 ): EventSink {
 	return {
 		fire(_source, event, args: readonly Ref[]) {
 			const h = handlers.get(event.toLowerCase());
 			if (!h) return undefined;
 			const params = args.slice(0, h.params.length);
-			return services.enter((run) => {
+			return enter((run) => {
 				// An error that leaves an event handler is unhandled: no On Error of the code that
 				// raised the event traps it, as in Office.
 				const unhandled = (e: unknown): never => {

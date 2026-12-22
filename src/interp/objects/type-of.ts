@@ -16,7 +16,9 @@ function classOf(o: VbaObject): ClassFacts | null {
 	const m = instance.module;
 	let facts = FACTS.get(m);
 	if (!facts) {
-		facts = { name: m.name, implements: m.implements.map((i) => i.name) };
+		const implemented = m.implements.map((i) => i.name);
+		if (m.kind === 'form') implemented.push('UserForm');
+		facts = { name: m.name, implements: implemented };
 		FACTS.set(m, facts);
 	}
 	return facts;

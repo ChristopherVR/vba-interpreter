@@ -58,7 +58,7 @@ export class ObjectFactory {
 		if (type.kind !== 'object') throw new VbaRuntimeError(429);
 		if (type.dataStruct) return this.services.host.dataStructs.create(type.dataStruct, run);
 		const cls = type.classModule ? this.program.module(type.classModule) : undefined;
-		if (cls && cls.kind === 'class') return this.instantiate(cls, run);
+		if (cls?.perInstance) return this.instantiate(cls, run);
 		if ((type.className ?? '').toLowerCase().replace(/^vba\./, '') === 'collection')
 			return vObj(collectionObject(this.services.session));
 		// `New ADODB.Connection`: a class the platform registered, else a built-in one.
@@ -75,10 +75,17 @@ export class ObjectFactory {
 		);
 	}
 
-	private instantiate(m: BoundModule, run: RunContext): MaybeValue {
+	private instantiate(
+		m: BoundModule,
+		run: RunContext,
+		made?: (o: ClassInstance) => void,
+	): MaybeValue {
 		const instance = new ClassInstance(m, this.services);
 		instance.vars.push(...this.runtime(m).variables(instance));
 		run.queue(instance);
+		made?.(instance);
+		if (m.kind === 'form')
+			return andThen(this.services.formInstances.initialize(instance, run), () => vObj(instance));
 		const init = m.groups.get('class_initialize')?.method;
 		const value = vObj(instance);
 		if (!init) return value;
@@ -88,11 +95,31 @@ export class ObjectFactory {
 	defaultInstance(m: BoundModule, run: RunContext): MaybeValue {
 		const known = this.defaults.get(m);
 		if (known) return known;
-		return andThen(this.instantiate(m, run), (v) => {
-			classInstanceOf(v)?.escape();
-			this.defaults.set(m, v);
-			return v;
-		});
+		// Known before its initializer runs, which may name it.
+		const made = (o: ClassInstance): void => {
+			this.defaults.set(m, vObj(o));
+			// Unload lets a form's default instance go; a class's lives as long as the program.
+			if (m.kind === 'form') o.retain();
+			else o.escape();
+		};
+		const failed = (e: unknown): never => {
+			this.defaults.delete(m);
+			throw e;
+		};
+		try {
+			const v = this.instantiate(m, run, made);
+			return v instanceof Promise ? v.catch(failed) : v;
+		} catch (e) {
+			return failed(e);
+		}
+	}
+
+	/** Lets a form's default instance go; the next use of the form's name makes a new one. */
+	dropDefault(o: ClassInstance): void {
+		const known = this.defaults.get(o.module);
+		if (known?.vt !== 9 || known.v !== o) return;
+		this.defaults.delete(o.module);
+		o.release();
 	}
 
 	castObject(type: StaticType): (v: Value) => Value {
