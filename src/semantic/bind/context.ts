@@ -28,6 +28,8 @@ export class BindContext {
 		readonly diagnostics: DiagnosticSink,
 		readonly ids: IdSource,
 		readonly types: TypeResolver,
+		/** A debugger's watch: names must be declared, and the project's state does not change. */
+		readonly watching = false,
 	) {}
 
 	bind(node: Expression, binding: Binding): Binding {
@@ -45,7 +47,7 @@ export class BindContext {
 	}
 
 	report(code: SemanticDiagnosticCode, span: Span, detail?: string): void {
-		this.module.hasErrors ||= code !== 'declare-not-supported';
+		if (!this.watching) this.module.hasErrors ||= code !== 'declare-not-supported';
 		this.diagnostics.add(this.module.name, code, span, detail);
 	}
 
@@ -73,7 +75,7 @@ export class BindContext {
 	/** Declares an implicit local for an undeclared name (no `Option Explicit`). */
 	implicitLocal(name: NameRef, enterScope = true): VariableSymbol | null {
 		const p = this.procedure;
-		if (!p || !this.procedureScope) return null;
+		if (!p || !this.procedureScope || this.watching) return null;
 		const symbol: VariableSymbol = {
 			kind: 'variable',
 			id: this.ids.take(),

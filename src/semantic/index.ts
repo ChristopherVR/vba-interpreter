@@ -9,6 +9,7 @@
  * @module semantic
  */
 export { bindProgram, type BindOptions, type SourceModuleInput } from './bind/program';
+export { bindWatch, MAX_WATCH_LENGTH, type BoundWatch, type WatchError } from './bind/watch';
 export {
 	currencyExpression,
 	currencyConversion,

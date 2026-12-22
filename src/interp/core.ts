@@ -13,7 +13,8 @@ import type {
 	UdtSymbol,
 } from '../semantic/index';
 import type { MaybePromise, MaybeValue } from './async';
-import type { CompiledProcedure } from './compile/types';
+import type { AssignmentStatement } from '../lang/index';
+import type { CompiledProcedure, Eval } from './compile/types';
 import { DeclaredValues } from './declared-values';
 import { ProcedureInvoker } from './invoke';
 import { LibraryDispatch } from './library';
@@ -115,6 +116,10 @@ export class InterpreterCore implements Services {
 			this.code.set(p, c);
 		}
 		return c;
+	}
+
+	watch(p: BoundProcedure, s: AssignmentStatement, kind: 'value' | 'assign'): Eval {
+		return this.runtime(p.module).watch(p, s, kind);
 	}
 
 	newRun(cancel: CancelSources = {}): RunContext {

@@ -11,7 +11,8 @@ import type {
 	UdtSymbol,
 } from '../semantic/index';
 import type { MaybePromise, MaybeValue } from './async';
-import type { CompiledProcedure } from './compile/types';
+import type { AssignmentStatement } from '../lang/index';
+import type { CompiledProcedure, Eval } from './compile/types';
 import type { DebugSettings } from './debugger';
 import type { LibraryDispatch } from './library';
 import type { DataStructs } from './objects/data-structs';
@@ -55,6 +56,8 @@ export interface Services {
 	readonly debug: VbaObject;
 	moduleState(m: BoundModule): ModuleState;
 	compiled(p: BoundProcedure): CompiledProcedure;
+	/** Compiles a debugger's watch or assignment in the scope of a procedure. */
+	watch(p: BoundProcedure, s: AssignmentStatement, kind: 'value' | 'assign'): Eval;
 	/**
 	 * Calls a procedure. `args[i]` is the reference for parameter i (null when omitted), `rest` the
 	 * ParamArray tail; `instance` is `Me` in a class module.

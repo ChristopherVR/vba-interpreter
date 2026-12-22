@@ -3,6 +3,7 @@
 // interpreter walks it, the compiler emits JavaScript from it.
 import type { Expression, Statement } from '../lang/index';
 import type { Binding, Invocation, WithBlock } from './bindings';
+import type { BindContext } from './bind/context';
 import type { BoundDiagnostic } from './diagnostics';
 import type { BoundModule } from './module';
 import type { BoundProcedure, PropertyGroup } from './procedure';
@@ -51,8 +52,14 @@ export class BoundProgram {
 		/** Parse and compile diagnostics of every module. */
 		readonly diagnostics: readonly BoundDiagnostic[],
 		private readonly table: BindingTable,
+		private readonly contexts: ReadonlyMap<BoundProcedure, BindContext> = new Map(),
 	) {
 		for (const m of modules) this.byName.set(m.name.toLowerCase(), m);
+	}
+
+	/** The scope a procedure was bound in, for a debugger's watches (bind/watch.ts). */
+	contextOf(p: BoundProcedure): BindContext | undefined {
+		return this.contexts.get(p);
 	}
 
 	/** The module with this name, compared case-insensitively. */

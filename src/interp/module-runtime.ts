@@ -1,5 +1,6 @@
 // Per-module compile support: the module-level expression compiler (for constant expressions),
 // its constant evaluator and storage factories, and the factories of the module's variables.
+import type { AssignmentStatement } from '../lang/index';
 import type { Ref } from '../runtime/index';
 import type { BoundModule, BoundProcedure, VariableSymbol } from '../semantic/index';
 import { CellFactories } from './compile/cells';
@@ -7,7 +8,8 @@ import { CompileContext } from './compile/context';
 import { ConstEvaluator } from './compile/const-eval';
 import { ExpressionCompiler } from './compile/expressions';
 import { compileProcedure } from './compile/procedure';
-import type { CompiledProcedure } from './compile/types';
+import { assignment } from './compile/stores';
+import type { CompiledProcedure, Eval } from './compile/types';
 import { Frame } from './frame';
 import { WithEventsCell, handlerSink } from './objects/events';
 import type { ClassInstance } from './objects/class-instance';
@@ -42,6 +44,13 @@ export class ModuleRuntime {
 		return compileProcedure(
 			new CompileContext(this.services, this.module, p, this.consts, this.cells),
 		);
+	}
+
+	/** A debugger's watch (`kind` value: the statement's right-hand side) or assignment. */
+	watch(p: BoundProcedure, s: AssignmentStatement, kind: 'value' | 'assign'): Eval {
+		const ctx = new CompileContext(this.services, this.module, p, this.consts, this.cells);
+		const x = new ExpressionCompiler(ctx);
+		return kind === 'value' ? x.value(s.value) : assignment(x, s);
 	}
 
 	/** A fresh variable of the module (or of an instance, for a class), with its events connected. */

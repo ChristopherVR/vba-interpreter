@@ -110,7 +110,7 @@ export function bindName(
 }
 
 function addCallee(ctx: BindContext, b: Binding): void {
-	if (b.kind !== 'procedure' || !ctx.procedure) return;
+	if (b.kind !== 'procedure' || !ctx.procedure || ctx.watching) return;
 	for (const proc of [b.group.method, b.group.get, b.group.let, b.group.set])
 		if (proc) ctx.procedure.facts.callees.add(proc);
 }
@@ -118,7 +118,7 @@ function addCallee(ctx: BindContext, b: Binding): void {
 /** A name nothing declares: a host member at run time, an implicit local, or a compile error. */
 function undeclared(ctx: BindContext, ref: NameRef, use: NameUse, hasArgs: boolean): Binding {
 	const callLike = use === 'call' || use === 'callee' || hasArgs;
-	const explicit = ctx.module.options.explicit;
+	const explicit = ctx.module.options.explicit || ctx.watching;
 	if (ctx.scope.hasDynamicScope) {
 		ctx.dynamic();
 		const fallback = !explicit ? ctx.fallbackLocal(ref) : null;

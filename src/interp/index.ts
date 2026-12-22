@@ -8,7 +8,8 @@
  */
 export { createInterpreter, type InterpreterOptions } from './program';
 export type { HostEvent } from './services';
-export type { DebugLocal, DebugFrame, DebugPause } from './debug-snapshot';
+export type { DebugLocal, DebugFrame, DebugMember, DebugPause, DebugValue } from './debug-snapshot';
+export type { DebugInspector, DebugResult } from './debug-watch';
 export type {
 	DebugBreakpoint,
 	DebugCommand,

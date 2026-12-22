@@ -14,7 +14,11 @@ export {
 	type DebugRunSettings,
 	type DebugLocal,
 	type DebugFrame,
+	type DebugInspector,
+	type DebugMember,
 	type DebugPause,
+	type DebugResult,
+	type DebugValue,
 	type DebugBreakpoint,
 	type DebugCommand,
 } from './interp/index';

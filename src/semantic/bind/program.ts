@@ -92,15 +92,18 @@ export function bindProgram(
 	const project = new ProjectScope(modules, host);
 	const make = (m: BoundModule, p: BoundProcedure | null, scope: ProcedureScope | null) =>
 		new BindContext(m, p, new ScopeChain(m, project, scope), scope, table, sink, ids, types);
+	const contexts = new Map<BoundProcedure, BindContext>();
 	for (const m of modules) {
 		bindModuleLevel(new ExpressionBinder(make(m, null, null)), m);
 		for (const p of m.procedures) {
 			const scope = new ProcedureScope();
 			for (const param of p.params) scope.declare(param);
 			const ctx = make(m, p, scope);
+			contexts.set(p, ctx);
 			collectLocals(ctx, p.declaration.body);
 			new StatementBinder(new ExpressionBinder(ctx)).block(p.declaration.body);
 			summarizeImplicitCalls(ctx, p);
+			ctx.reads.length = 0;
 		}
 		orderConsts(m, table);
 		connectHandlers(m, sink);
@@ -112,7 +115,7 @@ export function bindProgram(
 		const m = modules.find((x) => x.name === d.module);
 		if (m) m.hasErrors = true;
 	}
-	return new BoundProgram(modules, sink.items, table);
+	return new BoundProgram(modules, sink.items, table, contexts);
 }
 
 /** Binds the constant expressions at module level: Const values, Enum values, bounds, defaults. */
