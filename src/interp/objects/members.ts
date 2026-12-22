@@ -23,7 +23,7 @@ import {
 import { andThen, type MaybePromise, type MaybeValue } from '../async';
 import { scalarOf } from '../ops';
 import type { RunContext } from '../run-context';
-import { whileAllHeld, whileHeld } from '../holding';
+import { whileAllHeld } from '../holding';
 import { ClassInstance, type Access, type NamedRefs } from './class-instance';
 import { InterfaceView } from './interface-view';
 import { escape, isHeld } from './lifetime';
@@ -244,9 +244,9 @@ export function indexValue(
 			}
 			return elementOf(value.v, idx, f.run);
 		};
-		// The default member of an index may drop the array.
+		// The default member of an index may drop the array, or what goes into it.
 		if (!args.some((v) => v.vt === 9)) return apply(args.map((v) => indexOf(v, f.session)));
-		return whileHeld(value, () => andThen(arrayIndices(args, f.run), apply));
+		return whileAllHeld([value, newValue], () => andThen(arrayIndices(args, f.run), apply));
 	}
 	if (value.vt === 9) return member(objectOf(value), '', access, refs, undefined, f.run, newValue);
 	throw new VbaRuntimeError(13);

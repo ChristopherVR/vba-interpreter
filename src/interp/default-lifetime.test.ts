@@ -92,6 +92,7 @@ const CASES: [statement: string, expected: string][] = [
 	['IIf(D = 0, V(0), 1).Check', 'tv, tg, runtime 13'],
 	['IIf(D, 1, V(0)).Check', 'tg, tv, next'],
 	['Array(V(0), D + 0)(0).Check', 'tg, tv, next'],
+	['Dim a: a = Array(1): Set a(D) = G: a(0).Check', 'tv, next, tg'],
 	['Debug.Print V(D) Is G', 'tg, False, tv, next'],
 ];
 
