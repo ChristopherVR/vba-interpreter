@@ -8,6 +8,7 @@ import {
 	isCountingStore,
 	letInto,
 	letMember,
+	settleMember,
 	toLng,
 	vObj,
 	type LetPlace,
@@ -33,6 +34,10 @@ export function objectOf(v: Value): VbaObject {
 	if (v.v === null) throw new VbaRuntimeError(91);
 	return v.v;
 }
+
+/** Whether reading the object's default member may give a Promise. */
+export const mayWait = (o: VbaObject): boolean =>
+	o.async === true || o instanceof ClassInstance || o instanceof InterfaceView;
 
 /** Argument values for a host member: objects escape, unless the host counts its references. */
 const values = (args: readonly (Ref | null)[], counting: boolean): Value[] =>
@@ -87,9 +92,12 @@ export function member(
 	const list = values(args, counting);
 	switch (access) {
 		case 'get':
-			return o.get(name, list, namedValues(named, counting));
-		case 'call':
-			return o.call(name, list, namedValues(named, counting));
+		case 'call': {
+			const given = { args: list, named: namedValues(named, counting) };
+			return andThen(settleMember(o, name, given, mayWait), (a) =>
+				access === 'get' ? o.get(name, a.args, a.named) : o.call(name, a.args, a.named),
+			);
+		}
 		case 'set':
 			// A store that counts its references (a Dictionary) holds the object counted.
 			if (!counting) escape(value as Value);

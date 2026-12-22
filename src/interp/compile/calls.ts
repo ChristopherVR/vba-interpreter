@@ -2,7 +2,7 @@
 // a procedure of the project, a library function, an array element, a member of a run-time
 // object, or the default member / element decided at run time.
 import type { Argument, Expression, Statement } from '../../lang/index';
-import { VbaRuntimeError, lenOfType, letAs, type Ref, type Value } from '../../runtime/index';
+import { VbaRuntimeError, letAs, type Ref, type Value } from '../../runtime/index';
 import { declareCall } from './declares';
 import { andThen, type MaybeValue } from '../async';
 import type { Binding, Invocation, PropertyGroup, CallSite } from '../../semantic/index';
@@ -12,8 +12,8 @@ import { InterfaceView } from '../objects/interface-view';
 import { indexOf, indexValue, member, objectOf } from '../objects/members';
 import { scalarOf } from '../ops';
 import { TempCell } from '../storage';
-import { addressCall } from './addresses';
-import { collect, lateArgs, libraryArgs, memberArguments, siteArgs, type Part } from './args';
+import { libraryCall } from './library-call';
+import { collect, lateArgs, memberArguments, siteArgs, type Part } from './args';
 import { fail, type Access, type Compiler, type Eval } from './types';
 
 /**
@@ -37,26 +37,8 @@ export function invocationValue(
 		}
 		case 'declare':
 			return declareCall(x, inv.symbol, args);
-		case 'library': {
-			if (inv.typedLength !== undefined) {
-				const size = lenOfType(inv.typedLength);
-				return () => size;
-			}
-			const address = addressCall(x, inv.entry, inv.site);
-			if (address) return address;
-			const call = x.ctx.services.library.compile(
-				inv.entry,
-				x.ctx.module,
-				inv.typedArgument ?? false,
-				inv.arrayBase,
-			);
-			const values = libraryArgs(x, inv.site);
-			return (f) => {
-				const a = values(f);
-				if (a instanceof Promise) return a.then((r) => call(r.args, r.rest, f));
-				return call(a.args, a.rest, f);
-			};
-		}
+		case 'library':
+			return libraryCall(x, inv);
 		case 'index':
 			return indexCall(x, target, args, access, value);
 		case 'dynamic':

@@ -38,6 +38,7 @@ export * from './env';
 export * from './session';
 export * from './like-cache';
 export * from './scalar';
+export * from './settled-arguments';
 export * from './text-case';
 export { collationKey, compareKeys, textKey, type CollationKey } from './text-collate';
 export { SearchText } from './text-search';
