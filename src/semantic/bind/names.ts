@@ -17,6 +17,7 @@ import { memberBinding, isVisible } from '../scope';
 import { OBJECT, scalarType, VARIANT, type StaticType } from '../types';
 import type { BindContext } from './context';
 import { isProjectName, projectMember, qualifiedStatement } from './qualifiers';
+import { isSharedEnumMember } from './enum-checks';
 
 /**
  * How a name is used: read, called as a statement, invoked by an enclosing `(args)` (`callee`),
@@ -94,6 +95,8 @@ export function bindName(
 		const twin = stringTwin(ref);
 		if (twin?.kind === 'function') found = { kind: 'libraryFunction', entry: twin };
 	}
+	if (found && ctx.procedure && !ctx.module.basic && isSharedEnumMember(ctx, found))
+		found = 'ambiguous';
 	if (found === 'ambiguous') {
 		ctx.report('ambiguous-name', ref.span, ref.name);
 		return ctx.bind(node, { kind: 'unresolved', name: ref.name, number: 35 });

@@ -63,7 +63,7 @@ describe('bindProgram', () => {
 		const p = bindProgram([
 			std(
 				'M',
-				'Sub T(a As Long, Optional b, ParamArray r())\r\nEnd Sub\r\nSub N(a As Long, Optional b)\r\nEnd Sub\r\nSub Main()\r\nDim x As Long\r\nT x, , 1, 2\r\nT (x)\r\nN b:=1, a:=x + 1\r\nEnd Sub\r\n',
+				'Sub T(a As Long, Optional b)\r\nEnd Sub\r\nSub U(a As Long, ParamArray r())\r\nEnd Sub\r\nSub Main()\r\nDim x As Long\r\nT x\r\nT (x)\r\nT b:=1, a:=x + 1\r\nU x, 1, 2\r\nEnd Sub\r\n',
 			),
 		]);
 		expect(errors(p)).toEqual([]);
@@ -75,7 +75,7 @@ describe('bindProgram', () => {
 		};
 		const s1 = site(calls[0]);
 		expect(s1.params.map((a) => a?.passing ?? null)).toEqual(['ref', null]);
-		expect(s1.rest).toHaveLength(2);
+		expect(site(calls[3]).rest).toHaveLength(2);
 		expect(site(calls[1]).params[0]?.passing).toBe('temp');
 		const s3 = site(calls[2]);
 		expect(s3.params.map((a) => a?.passing ?? null)).toEqual(['temp', 'temp']);

@@ -20,7 +20,7 @@ import type {
 	BoundProgram,
 	ConstSymbol,
 	EnumMemberSymbol,
-	StaticType,
+	UdtFieldSymbol,
 	UdtSymbol,
 } from '../semantic/index';
 import type { ArrayBound } from '../lang/index';
@@ -98,7 +98,7 @@ export class DeclaredValues {
 		this.building.add(u);
 		try {
 			const rt = this.runtime(this.moduleOf(u.module));
-			const fields = u.fields.map((f) => this.udtField(rt, f.name, f.type, f.bounds));
+			const fields = u.fields.map((f) => this.udtField(rt, f));
 			t = defineUdt(u.name, fields, this.session);
 		} finally {
 			this.building.delete(u);
@@ -115,9 +115,7 @@ export class DeclaredValues {
 
 	private udtField(
 		rt: ModuleRuntime,
-		name: string,
-		type: StaticType,
-		bounds: readonly ArrayBound[] | null,
+		{ name, type, bounds, isNew = false }: UdtFieldSymbol,
 	): UdtField {
 		switch (type.kind) {
 			case 'scalar':
@@ -125,11 +123,16 @@ export class DeclaredValues {
 					? { name, vt: type.vt, fixedLength: rt.consts.number(type.fixedLength) }
 					: { name, vt: type.vt };
 			case 'object':
-				return { name, vt: VT.Object, cast: rt.cells.cast(type) };
+				return {
+					name,
+					vt: VT.Object,
+					cast: rt.cells.cast(type),
+					...(isNew ? { create: rt.cells.creator(type) } : {}),
+				};
 			case 'udt':
 				return { name, vt: VT.UserDefinedType, type: this.udtType(type.udt) };
 			case 'array': {
-				const make = rt.cells.make(type, { bounds, isNew: false, base: rt.module.options.base });
+				const make = rt.cells.make(type, { bounds, isNew, base: rt.module.options.base });
 				const count = (bounds ?? []).reduce(
 					(n, b) => n * this.extent(rt, b),
 					bounds?.length ? 1 : 0,

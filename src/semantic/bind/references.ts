@@ -66,7 +66,12 @@ export function isReference(binder: ExpressionBinder, e: Expression): boolean {
 	}
 }
 
-function checkByRefType(binder: ExpressionBinder, p: ParamSymbol, e: Expression): void {
+/** Reports a variable passed by reference whose declared type is not the parameter's. */
+export function checkByRefType(
+	binder: ExpressionBinder,
+	p: Pick<ParamSymbol, 'type'>,
+	e: Expression,
+): void {
 	if (p.type.kind === 'variant') return;
 	const table = binder.ctx.table;
 	const target =

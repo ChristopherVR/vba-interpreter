@@ -130,9 +130,8 @@ const stored = (cell: Ref | undefined | { value: Value }): Value =>
 	(cell && (field(cell, 'value') as Value | undefined)) ?? cellValue(cell);
 
 function cellValue(cell: unknown): Value {
-	return cell instanceof ElementRef || cell instanceof FieldRef || cell instanceof ParamArrayCell
-		? cell.get()
-		: NOTHING;
+	if (cell instanceof FieldRef) return cell.udt.values[cell.index] ?? NOTHING;
+	return cell instanceof ElementRef || cell instanceof ParamArrayCell ? cell.get() : NOTHING;
 }
 
 /** Describes a stored value with one level of members. Runs no program or host code. */

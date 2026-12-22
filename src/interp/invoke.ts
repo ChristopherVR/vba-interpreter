@@ -112,9 +112,11 @@ export class ProcedureInvoker {
 		rest: readonly (Ref | null)[],
 		a: Activation,
 	): void {
+		// `args` has no place for a ParamArray, which a Property Let has before its value.
+		let next = 0;
 		for (let i = 0; i < n; i++) {
 			const plan = code.params[i] as CompiledProcedure['params'][number];
-			const arg = args[i] ?? null;
+			const arg = plan.paramArray ? null : (args[next++] ?? null);
 			let cell: Ref;
 			if (plan.paramArray) {
 				cell = new ParamArrayCell(rest, this.services.session);

@@ -45,7 +45,37 @@ export type SemanticDiagnosticCode =
 	| 'named-argument-already-specified'
 	| 'named-arguments-not-allowed'
 	| 'param-array-named-arguments'
-	| 'event-not-found';
+	| 'event-not-found'
+	| 'syntax-error'
+	| 'expected-optional'
+	| 'expected-type-name'
+	| 'overflow'
+	| 'invalid-use-of-new'
+	| 'invalid-constant-type'
+	| 'circular-dependency'
+	| 'forward-type-reference'
+	| 'empty-enum'
+	| 'empty-type'
+	| 'invalid-inside-enum'
+	| 'invalid-string-length'
+	| 'range-has-no-values'
+	| 'too-many-dimensions'
+	| 'inconsistent-property'
+	| 'property-argument-required'
+	| 'paramarray-with-optional'
+	| 'paramarray-type'
+	| 'array-by-value'
+	| 'record-by-value'
+	| 'optional-record'
+	| 'optional-array'
+	| 'signature-mismatch'
+	| 'no-automation-events'
+	| 'invalid-event-name'
+	| 'interface-underscore'
+	| 'invalid-interface'
+	| 'module-as-type'
+	| 'project-as-type'
+	| 'duplicate-definition';
 
 /** The message VBA's editor shows for each code. */
 export const SEMANTIC_MESSAGES: Readonly<Record<SemanticDiagnosticCode, string>> = {
@@ -97,6 +127,38 @@ export const SEMANTIC_MESSAGES: Readonly<Record<SemanticDiagnosticCode, string>>
 	'param-array-named-arguments':
 		'A procedure with a ParamArray argument cannot be called with named arguments',
 	'event-not-found': 'Event not found',
+	'syntax-error': 'Syntax error',
+	'expected-optional': 'Expected: Optional',
+	'expected-type-name': 'Expected: New or type name',
+	overflow: 'Overflow',
+	'invalid-use-of-new': 'Invalid use of New keyword',
+	'invalid-constant-type': 'Invalid data type for constant',
+	'circular-dependency': 'Circular dependencies between modules',
+	'forward-type-reference': 'Forward reference to user-defined type',
+	'empty-enum': 'Empty Enum type not allowed',
+	'empty-type': 'User-defined type without members not allowed',
+	'invalid-inside-enum': 'Invalid inside Enum',
+	'invalid-string-length': 'Invalid length for fixed-length string',
+	'range-has-no-values': 'Range has no values',
+	'too-many-dimensions': 'Too many dimensions',
+	'inconsistent-property':
+		'Definitions of property procedures for the same property are inconsistent',
+	'property-argument-required': 'Argument required for Property Let or Property Set',
+	'paramarray-with-optional': "Can't have paramarrays with optional arguments",
+	'paramarray-type': 'ParamArray must be declared as an array of Variant',
+	'array-by-value': 'Array argument must be ByRef',
+	'record-by-value': 'User-defined type may not be passed ByVal',
+	'optional-record': 'Invalid optional parameter type',
+	'optional-array': 'Optional argument must be Variant',
+	'signature-mismatch':
+		'Procedure declaration does not match description of event or procedure having same name',
+	'no-automation-events': 'Object does not source Automation events',
+	'invalid-event-name': 'Invalid event name',
+	'interface-underscore': 'Bad interface for Implements: method has underscore in name',
+	'invalid-interface': 'Interface not valid for Implements',
+	'module-as-type': 'A module is not a valid type',
+	'project-as-type': 'Expected user-defined type, not project',
+	'duplicate-definition': 'Duplicate definition',
 };
 
 /** The runtime error an executor raises if it reaches code with this compile error. */

@@ -4,6 +4,8 @@
 import type { Expression, Statement } from '../../lang/index';
 import { VARIANT } from '../types';
 import { isReference } from './references';
+import { checkRaiseEvent } from './raise-event';
+import { checkReDim } from './type-reference-checks';
 import { checkAssignment, checkForEachVariable, checkForVariable } from './checks';
 import { bindInvocation, propertySite, throughResult } from './calls';
 import type { ExpressionBinder } from './expressions';
@@ -106,6 +108,7 @@ const HANDLERS: Table = {
 	...JUMP_HANDLERS,
 	ReDim: (b, s) => {
 		for (const clause of s.clauses) {
+			checkReDim(b.expr.ctx, clause);
 			if (clause.target.kind === 'Name' && !b.expr.ctx.scope.lookup(clause.target.name.name))
 				declareLocal(b.expr.ctx, clause.target.name, null, clause.asClause, [], false);
 			b.expr.target(clause.target, 'Let');
@@ -138,6 +141,7 @@ const HANDLERS: Table = {
 				b.expr.value(a.value);
 				if (isReference(b.expr, a.value)) b.expr.markWrite(a.value, 'byref');
 			}
+		if (event) checkRaiseEvent(b.expr, s, event);
 	},
 	MidAssignment: (b, s) => {
 		b.expr.target(s.target, 'Let');

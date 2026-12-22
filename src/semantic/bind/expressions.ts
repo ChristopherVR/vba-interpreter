@@ -6,6 +6,7 @@ import { OBJECT, VARIANT, isVariant, scalarType, widerScalar, type StaticType } 
 import { bindInvocation } from './calls';
 import type { BindContext } from './context';
 import { checkObjectOperand, checkRead, checkTarget } from './checks';
+import { checkNew } from './type-reference-checks';
 import { bindDictionary, bindingType, bindMember, bindName, type NameUse } from './names';
 
 const LITERAL_TYPES = {
@@ -177,7 +178,7 @@ export class ExpressionBinder {
 				return bindingType(bindDictionary(this.ctx, e, objectType));
 			}
 			case 'CallOrIndex':
-				return bindInvocation(this, e, e.target, e.args, use === 'call');
+				return bindInvocation(this, e, e.target, e.args, use === 'call', use === 'target');
 			case 'Paren':
 				return this.value(e.expression);
 			case 'Unary': {
@@ -199,6 +200,7 @@ export class ExpressionBinder {
 			case 'New': {
 				const t = this.ctx.types.named(e.type, this.ctx.module);
 				if (t.kind !== 'object') this.ctx.report('invalid-qualifier', e.type.span, e.type.name);
+				else checkNew(this.ctx, e.type, t);
 				return t;
 			}
 			case 'AddressOf': {

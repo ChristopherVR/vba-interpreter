@@ -3,6 +3,7 @@
 // limits with a typed error, and nothing is thrown out of createInterpreter.
 import { describe, expect, it } from 'vitest';
 import type { VbaExecLimits, VbaSourceModule } from '../exec/index';
+import { checkFixedLength } from '../runtime/index';
 import { createInterpreter } from './program';
 
 const standard = (source: string, name = 'M'): VbaSourceModule => ({
@@ -94,9 +95,15 @@ describe('record types', () => {
 });
 
 describe('String * n', () => {
-	it.each(['0 - 1', '0 * 1', '65527', '2000000000'])('refuses a length of %s', async (n) => {
+	it.each([
+		['0 - 1', -1],
+		['0 * 1', 0],
+		['65527', 65_527],
+		['2000000000', 2_000_000_000],
+	])('refuses a length of %s, also when it is first known at run time', async (n, length) => {
 		const p = make(`Const N = ${n}\nSub Main()\nDim f As String * N\nEnd Sub`);
-		expect((await p.run('Main')).error?.number).toBe(5);
+		expect((await p.run('Main')).status).toBe('compile');
+		expect(() => checkFixedLength(length)).toThrow(expect.objectContaining({ number: 5 }));
 	});
 	it('takes the longest length there is', async () => {
 		const p = make('Function Main()\nDim f As String * 65526\nMain = Len(f)\nEnd Function');

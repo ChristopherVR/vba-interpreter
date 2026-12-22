@@ -84,7 +84,10 @@ export function checkObjectOperand(ctx: BindContext, e: Expression, type: Static
 
 /** `Implements I`: every public procedure and variable of `I` needs an `I_Name` counterpart. */
 export function checkInterfaces(m: BoundModule, sink: DiagnosticSink): void {
+	// A standard module implements nothing, and a class not itself (interface-checks.ts).
+	if (m.kind === 'standard' && !m.basic) return;
 	for (const face of m.implements) {
+		if (face === m && !m.basic) continue;
 		const at = m.ast.members.find(
 			(x) =>
 				x.kind === 'ImplementsStatement' &&
