@@ -19,6 +19,7 @@ import {
 	type VbaObject,
 	type VObj,
 } from '../../runtime/index';
+import { isTrappable } from '../../exec/outcome';
 import { PropertyGroup, type BoundModule, type BoundProcedure } from '../../semantic/index';
 import { andThen, type MaybePromise, type MaybeValue } from '../async';
 import type { RunContext } from '../run-context';
@@ -294,7 +295,18 @@ export class ClassInstance implements VbaObject, Counted {
 			return undefined;
 		};
 		if (!p) return done();
-		return andThen(this.services.invoke(p, [], [], this, run), done) as MaybeValue | undefined;
+		// An error that leaves Class_Terminate ends the object all the same, with what it holds.
+		const failed = (e: unknown): never => {
+			if (isTrappable(e)) done();
+			throw e;
+		};
+		let r: MaybeValue;
+		try {
+			r = this.services.invoke(p, [], [], this, run);
+		} catch (e) {
+			return failed(e);
+		}
+		return r instanceof Promise ? (r.then(done, failed) as Promise<never>) : done();
 	}
 }
 

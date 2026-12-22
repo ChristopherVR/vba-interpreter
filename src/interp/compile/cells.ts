@@ -116,8 +116,10 @@ export class CellFactories {
 			const r = run.debugger
 				? run.debugger.synchronous(() => this.services.createObject(type, run))
 				: this.services.createObject(type, run);
-			if (r instanceof Promise)
+			if (r instanceof Promise) {
+				r.catch(() => undefined);
 				throw new VbaRuntimeError(51, 'As New with an asynchronous Class_Initialize');
+			}
 			return r;
 		};
 		return Object.assign(create, {

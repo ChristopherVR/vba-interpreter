@@ -11,7 +11,7 @@ import { collect, type Part } from './collect';
 import type { CompileContext } from './context';
 import type { Eval } from './types';
 
-/** Whether an evaluation runs code: only when a Variant it indexes holds an object, or surely. */
+/** Whether an evaluation runs code: only when an object's default member is read, or surely. */
 type Runs = 0 | 1 | 2;
 const NOTHING: Runs = 0;
 const DEFAULT: Runs = 1;
@@ -37,16 +37,30 @@ function runs(ctx: CompileContext, e: Expression): Runs {
 /** Whether evaluating `e` may run a procedure, a Class_Initialize or a host's code. */
 export const runsCode = (ctx: CompileContext, e: Expression): boolean => runs(ctx, e) !== NOTHING;
 
+/** Whether what `e` gives may be an object, whose default member is read for its value. */
+const mayAsk = (ctx: CompileContext, e: Expression | null | undefined): boolean => {
+	if (!e) return false;
+	const { kind } = ctx.typeOf(e);
+	return kind === 'variant' || kind === 'object';
+};
+
+const asks = (ctx: CompileContext, ...operands: readonly (Expression | null | undefined)[]): Runs =>
+	operands.some((e) => mayAsk(ctx, e)) ? DEFAULT : NOTHING;
+
 function calls(ctx: CompileContext, e: Expression): Runs {
 	if (e.kind === 'New') return CODE;
+	if (e.kind === 'Binary') return e.operator === 'Is' ? NOTHING : asks(ctx, e.left, e.right);
+	if (e.kind === 'Unary') return asks(ctx, e.operand);
 	if (e.kind === 'CallOrIndex') {
 		const inv = ctx.invocation(e);
 		switch (inv?.kind) {
 			case undefined:
-			case 'index':
 				return NOTHING;
+			case 'index':
+				return asks(ctx, ...e.args.map((a) => a.value));
 			case 'library':
-				return inv.entry.async === true ? CODE : NOTHING;
+				if (inv.entry.async === true) return CODE;
+				return asks(ctx, ...e.args.map((a) => a.value));
 			case 'dynamic':
 				return DEFAULT;
 			default:
@@ -64,6 +78,8 @@ function calls(ctx: CompileContext, e: Expression): Runs {
 			return CODE;
 		case 'variable':
 			return b.symbol.isNew ? CODE : NOTHING;
+		case 'udtField':
+			return b.field.isNew ? CODE : NOTHING;
 		default:
 			return NOTHING;
 	}

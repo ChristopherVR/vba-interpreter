@@ -5,7 +5,7 @@ import { VbaRuntimeError, vUdt, type Ref, type Value, type VbaArray } from '../r
 import type { BoundProcedure } from '../semantic/index';
 import type { CompileGate } from '../exec/compile-gate';
 import { VbaCompileError, isTrappable } from '../exec/outcome';
-import { andThen, type MaybePromise, type MaybeValue } from './async';
+import type { MaybePromise, MaybeValue } from './async';
 import type { CompiledProcedure } from './compile/types';
 import { collectGarbage, execute } from './executor';
 import { Frame, closeCursors } from './frame';
@@ -14,27 +14,16 @@ import { release, retain } from './objects/lifetime';
 import type { RunContext } from './run-context';
 import type { Services } from './services';
 import { ParamArrayCell } from './param-array';
-import { settleParameters } from './settle-parameters';
+import { AnsweredCell, mustAsk, settled } from './settle-parameters';
 import {
 	AutoNewCell,
 	ElementRef,
 	FieldRef,
-	ScalarCell,
 	TempCell,
 	VariantCell,
 	holdsType,
 	releaseCell,
 } from './storage';
-
-/** Whether an argument may be, or hold, an object: a number or text passed by value is not. */
-function mayAsk(args: readonly (Ref | null)[]): boolean {
-	for (let i = 0; i < args.length; i++) {
-		const arg = args[i];
-		if (arg instanceof TempCell ? arg.value.vt === 9 : arg && !(arg instanceof ScalarCell))
-			return true;
-	}
-	return false;
-}
 
 /** The cells of one activation, and what its caller lent it until it returns. */
 interface Activation {
@@ -62,8 +51,21 @@ export class ProcedureInvoker {
 		instance: ClassInstance | null,
 		run: RunContext,
 	): MaybeValue {
-		const settled = mayAsk(args) ? settleParameters(p, args, run) : undefined;
-		if (settled) return andThen(settled, (given) => this.invoke(p, given, rest, instance, run));
+		if (!mustAsk(p, args)) return this.start(p, args, rest, instance, run, undefined);
+		const start = (given: readonly (Ref | null)[], bound: () => void) =>
+			this.start(p, given, rest, instance, run, bound);
+		return settled(p, args, rest, instance, run, start);
+	}
+
+	/** Runs `p` with arguments its parameters can convert; `bound` is told when they have them. */
+	private start(
+		p: BoundProcedure,
+		args: readonly (Ref | null)[],
+		rest: readonly (Ref | null)[],
+		instance: ClassInstance | null,
+		run: RunContext,
+		bound: (() => void) | undefined,
+	): MaybeValue {
 		const broken = this.gate?.moduleError(p.module);
 		if (broken) throw new VbaCompileError(broken);
 		const code = this.services.compiled(p);
@@ -85,6 +87,7 @@ export class ProcedureInvoker {
 				: null);
 		const f = new Frame(code, run, a.slots, me, instance, statics);
 		instance?.retain();
+		bound?.();
 		run.debugger?.enter(f);
 		const leave = (returns: boolean): Value => {
 			const failure = returns && a.back ? writeBack(a.back) : undefined;
@@ -155,7 +158,9 @@ export class ProcedureInvoker {
 			} else if (plan.byRef && !(arg instanceof TempCell)) {
 				// The variable stays the caller's, but its object has to be of the declared class. An
 				// As New variable is not created by looking at it.
-				plan.check?.(arg instanceof AutoNewCell ? arg.peek() : arg.get());
+				const lazy =
+					arg instanceof AutoNewCell || arg instanceof ElementRef || arg instanceof FieldRef;
+				plan.check?.(lazy ? arg.peek() : arg.get());
 				cell = arg;
 			} else {
 				cell = plan.cell();
@@ -193,7 +198,8 @@ export class ProcedureInvoker {
 
 /** What a call holds of an argument while it runs: a temporary object, an element's array. */
 function borrow(arg: Ref | null, copied: boolean, a: Activation): void {
-	if (arg instanceof TempCell && arg.value.vt === 9) {
+	if (arg instanceof AnsweredCell) borrow(arg.variable, copied, a);
+	else if (arg instanceof TempCell && arg.value.vt === 9) {
 		retain(arg.value);
 		a.held.push(arg.value);
 	} else if (!copied && arg instanceof ElementRef) {

@@ -9,7 +9,6 @@ import type {
 	Expression,
 } from '../../lang/index';
 import {
-	EMPTY,
 	eq,
 	ge,
 	gt,
@@ -20,7 +19,7 @@ import {
 	type Ref,
 	type Value,
 } from '../../runtime/index';
-import type { MaybePromise, MaybeValue } from '../async';
+import type { MaybePromise } from '../async';
 import { closeCursor, type Frame } from '../frame';
 import { release, retain } from '../objects/lifetime';
 import { CodeBuilder, Target } from './builder';
@@ -177,18 +176,28 @@ export const CONTROL: Pick<
 		const block = c.x.ctx.procedure?.withBlocks.find((w) => w.statement === s);
 		const id = block?.id ?? -1;
 		// A subject that failed leaves the block without one, whatever it had when it last ran.
-		const enter = (subject: (f: Frame) => MaybeValue): void => {
+		const enter = <T>(
+			subject: (f: Frame) => MaybePromise<T>,
+			keep: (f: Frame, found: T) => void,
+		): void => {
 			const failed = (f: Frame, e: unknown): never => {
 				leave(f, id);
 				throw e;
 			};
-			c.b.effect((f) => {
+			c.b.emit((f) => {
+				let found: MaybePromise<T>;
 				try {
-					const r = subject(f);
-					return r instanceof Promise ? r.catch((e: unknown) => failed(f, e)) : r;
+					found = subject(f);
 				} catch (e) {
 					return failed(f, e);
 				}
+				if (found instanceof Promise)
+					return found.then(
+						(v) => void keep(f, v),
+						(e: unknown) => failed(f, e),
+					);
+				keep(f, found);
+				return undefined;
 			});
 		};
 		if (block?.subjectType.kind === 'udt') {
@@ -197,30 +206,17 @@ export const CONTROL: Pick<
 			const storage = c.x.ref(s.object);
 			// The record lives as long as the block, whatever becomes of where it was found.
 			const { holds } = c.x.ctx.services.udtType(block.subjectType.udt);
-			enter((f) => {
-				const r = storage(f);
-				const keep = (ref: Ref): Value => {
-					f.withRefs[id] = ref;
-					if (holds) hold(f, id, ref.get());
-					return EMPTY;
-				};
-				return r instanceof Promise ? r.then(keep) : keep(r);
+			enter<Ref>(storage, (f, ref) => {
+				f.withRefs[id] = ref;
+				if (holds) hold(f, id, ref.get());
 			});
 			c.block(s.body);
 			c.b.emit((f) => leave(f, id));
 			return;
 		}
-		const subject = c.x.value(s.object);
-		enter((f) => {
-			const v = subject(f);
-			// Entering the block again (GoTo) replaces the subject; leaving it by Exit For, Exit Do
-			// or GoTo keeps it until then or until the procedure ends, as in Office.
-			const keep = (y: Value): Value => {
-				hold(f, id, y);
-				return y;
-			};
-			return v instanceof Promise ? v.then(keep) : keep(v);
-		});
+		// Entering the block again (GoTo) replaces the subject; leaving it by Exit For, Exit Do or GoTo
+		// keeps it until then or until the procedure ends, as in Office.
+		enter<Value>(c.x.value(s.object), (f, v) => hold(f, id, v));
 		c.block(s.body);
 		c.b.emit((f) => leave(f, id));
 	},

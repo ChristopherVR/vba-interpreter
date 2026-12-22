@@ -26,7 +26,36 @@ export function hold(x: Value | Ref | null | undefined, held: Value[]): void {
 export function whileHeld<T>(v: Value, work: () => MaybePromise<T>): MaybePromise<T> {
 	if (!isHeld(v)) return work();
 	retain(v);
-	return letGo([v], work);
+	let r: MaybePromise<T>;
+	try {
+		r = work();
+	} catch (e) {
+		release(v);
+		throw e;
+	}
+	if (r instanceof Promise) return r.finally(() => release(v));
+	release(v);
+	return r;
+}
+
+/** `whileHeld` for `work(f, v)`, without a closure for each: an index that is likely a number. */
+export function kept<F>(
+	v: Value,
+	f: F,
+	work: (f: F, v: Value) => MaybePromise<Value>,
+): MaybePromise<Value> {
+	if (v.vt !== 8192) return whileHeld(v, () => work(f, v));
+	v.v.retain();
+	let r: MaybePromise<Value>;
+	try {
+		r = work(f, v);
+	} catch (e) {
+		v.v.release();
+		throw e;
+	}
+	if (r instanceof Promise) return r.finally(() => v.v.release());
+	v.v.release();
+	return r;
 }
 
 /** `whileHeld` for a list of arguments or indexes. */

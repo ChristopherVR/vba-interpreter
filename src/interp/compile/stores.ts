@@ -251,7 +251,11 @@ function memberStore(
 				const put = (ov: Value): MaybeValue => {
 					const v = value(f);
 					const refs: Ref[] = dictionary ? [new TempCell(vStr(key))] : [];
-					const go = (val: Value) => member(objectOf(ov), name, kind, refs, undefined, f.run, val);
+					const store = (val: Value) =>
+						member(objectOf(ov), name, kind, refs, undefined, f.run, val);
+					// The default member of the value may drop the object too.
+					const go = (val: Value): MaybeValue =>
+						val.vt === 9 && kind === 'let' ? whileHeld(ov, () => store(val)) : store(val);
 					return v instanceof Promise ? v.then(go) : go(v);
 				};
 				// The value may drop what held the object.

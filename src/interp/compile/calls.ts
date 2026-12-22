@@ -12,7 +12,7 @@ import { InterfaceView } from '../objects/interface-view';
 import { indexOf, indexValue, member, objectOf } from '../objects/members';
 import { scalarOf } from '../ops';
 import { TempCell, elementOf } from '../storage';
-import { whileAllHeld, whileHeld } from '../holding';
+import { kept, whileAllHeld, whileHeld } from '../holding';
 import { libraryCall } from './library-call';
 import { allRefs, lateArgs, memberArguments, siteArgs, type LateArgs } from './args';
 import type { Part } from './collect';
@@ -143,19 +143,26 @@ function indexCall(
 		access !== 'set' &&
 		!callsCode(x.ctx, [args[0]?.value], undefined)
 	) {
-		const only = parts[0] as Part<Value>;
+		const index = parts[0] as Part<Value>;
+		const drops = mayDrop(x.ctx, [args[0]?.value], undefined);
 		return (f) => {
 			const a = base(f);
 			// The index is evaluated only once the base has settled: never two host calls at once,
 			// and a failing index never leaves the base's Promise unhandled.
 			if (a instanceof Promise)
-				return a.then((av) => andThen(only(f), (iv) => indexValue(av, [iv], [], f)));
-			const i = only(f);
+				return a.then((av) =>
+					andThen(
+						whileHeld(av, () => index(f)),
+						(iv) => indexValue(av, [iv], [], f),
+					),
+				);
+			// The array stays while a default member in the index is read.
+			const i = drops ? kept(a, f, index) : index(f);
 			if (i instanceof Promise) return i.then((iv) => indexValue(a, [iv], [], f));
 			if (a.vt === 8192 && (i.vt === 2 || i.vt === 3)) return elementOf(a.v, [i.v], f.run);
 			if (a.vt === 8192) {
-				const s = scalarOf(i, f.run);
-				return andThen(s, (resolved) => elementOf(a.v, [indexOf(resolved, f.session)], f.run));
+				const at = (v: Value) => elementOf(a.v, [indexOf(v, f.session)], f.run);
+				return i.vt === 9 ? whileHeld(a, () => andThen(scalarOf(i, f.run), at)) : at(i);
 			}
 			return indexValue(a, [i], [], f);
 		};
@@ -229,8 +236,15 @@ function memberCall(
 		const go = (ov: Value) => {
 			const obj = objectOf(ov);
 			const a = argsOf(f, obj instanceof ClassInstance || obj instanceof InterfaceView);
-			const call = (r: LateArgs) =>
-				withValue(f, r, (v) => member(obj, name, access, r.refs, r.named, f.run, v));
+			const call = (r: LateArgs) => {
+				if (!value) return member(obj, name, access, r.refs, r.named, f.run);
+				return withValue(f, r, (v) => {
+					const store = () => member(obj, name, access, r.refs, r.named, f.run, v);
+					// The value's default member may drop the object and the arguments.
+					if (v?.vt !== 9 || access !== 'let') return store();
+					return whileHeld(ov, () => whileAllHeld(allRefs(r), store));
+				});
+			};
 			return a instanceof Promise ? a.then(call) : call(a);
 		};
 		if (!drops) return o instanceof Promise ? o.then(go) : go(o);

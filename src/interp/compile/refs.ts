@@ -68,12 +68,15 @@ export function referenceOf(x: Compiler, e: Expression): RefEval {
 						return w instanceof Promise ? w.then(temp) : temp(w);
 					}
 					if (parts.length === 0) return ref;
-					return andThen(listOf(f), (vals) =>
-						andThen(arrayIndices(vals, f.run), (idx) => {
-							v.v.offset(idx);
-							return new ElementRef(v.v, idx);
-						}),
-					);
+					return andThen(listOf(f), (vals) => {
+						const find = () =>
+							andThen(arrayIndices(vals, f.run), (idx) => {
+								v.v.offset(idx);
+								return new ElementRef(v.v, idx);
+							});
+						// The default member of an index may drop the array.
+						return vals.some((i) => i.vt === 9) ? whileHeld(v, find) : find();
+					});
 				};
 				return r instanceof Promise ? r.then(go) : go(r);
 			};

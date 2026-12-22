@@ -4,7 +4,7 @@ import { VbaRuntimeError, isHeld, type Value } from '../../runtime/index';
 import type { Argument } from '../../lang/index';
 import { andThen, type MaybeValue } from '../async';
 import type { Frame } from '../frame';
-import { whileAllHeld, whileHeld } from '../holding';
+import { kept, whileAllHeld, whileHeld } from '../holding';
 import { ClassInstance } from '../objects/class-instance';
 import { InterfaceView } from '../objects/interface-view';
 import { indexValue, member, objectOf } from '../objects/members';
@@ -67,7 +67,7 @@ export function indexed(
 	return (f) => {
 		const go = (a: Value): MaybeValue => {
 			// The common `v(i) = w(j)`, where only a default member of an object could run code.
-			if (a.vt !== 9 && noneHeld && !valueRuns) return plain(f, a);
+			if (a.vt !== 9 && noneHeld && !valueRuns) return kept(a, f, plain);
 			return whileHeld(a, () =>
 				named && a.vt === 9
 					? namedDefault(a, named, access, value, f, valueDrops)
