@@ -37,7 +37,7 @@ export class InterpreterCore implements Services {
 	readonly library = new LibraryDispatch();
 	readonly err: VbaObject;
 	readonly debug: VbaObject;
-	readonly formInstances = new FormInstances(this);
+	readonly formInstances: FormInstances = new FormInstances(this);
 	/** The run in progress (runs are serialised by the scheduler). */
 	current: RunContext | null = null;
 	readonly scheduler: RunScheduler;
