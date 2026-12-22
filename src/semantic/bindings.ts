@@ -58,6 +58,8 @@ export type Binding =
 	| { readonly kind: 'libraryObject'; readonly entry: LibraryObject }
 	/** A module name used as a qualifier (`Module2.Foo`). */
 	| { readonly kind: 'module'; readonly module: BoundModule }
+	/** The project's own name used as a qualifier (`VBAProject.Module2.Foo`). */
+	| { readonly kind: 'project'; readonly name: string }
 	/** A class module's name in `New`, `TypeOf`, `As` (the class itself, not an instance). */
 	| { readonly kind: 'class'; readonly module: BoundModule }
 	/** A host object from `options.globals` (`Application`, `ThisWorkbook`). */

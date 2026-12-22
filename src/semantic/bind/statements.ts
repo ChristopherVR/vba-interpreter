@@ -128,7 +128,7 @@ const HANDLERS: Table = {
 	RaiseEvent: (b, s) => {
 		const ctx = b.expr.ctx;
 		const event = ctx.module.events.find((e) => e.name.toLowerCase() === s.name.name.toLowerCase());
-		if (!event) ctx.report('method-or-data-member-not-found', s.name.span, s.name.name);
+		if (!event) ctx.report('event-not-found', s.name.span, s.name.name);
 		const f = b.facts();
 		if (f) f.raisesEvents = true;
 		ctx.dynamic();
@@ -220,6 +220,7 @@ export class StatementBinder {
 			const through = site ? null : throughResult(this.expr, b.group, assignment, args, target);
 			if (site) ctx.invoke(target, { kind: 'call', group: b.group, site });
 			else if (through) ctx.invoke(target, through);
+			else if (b.group.method?.kind === 'Sub') ctx.report('expected-function', head.span);
 			else ctx.report('wrong-number-of-arguments', target.span, b.group.name);
 		}
 	}

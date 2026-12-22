@@ -35,7 +35,17 @@ export type SemanticDiagnosticCode =
 	| 'interface-member-missing'
 	| 'object-module-public'
 	| 'object-module-type'
-	| 'object-module-record';
+	| 'object-module-record'
+	| 'duplicate-option'
+	| 'duplicate-deftype'
+	| 'deftype-after-declaration'
+	| 'array-already-dimensioned'
+	| 'declaration-after-procedure'
+	| 'option-private-in-object-module'
+	| 'named-argument-already-specified'
+	| 'named-arguments-not-allowed'
+	| 'param-array-named-arguments'
+	| 'event-not-found';
 
 /** The message VBA's editor shows for each code. */
 export const SEMANTIC_MESSAGES: Readonly<Record<SemanticDiagnosticCode, string>> = {
@@ -75,6 +85,18 @@ export const SEMANTIC_MESSAGES: Readonly<Record<SemanticDiagnosticCode, string>>
 	'object-module-type': 'Cannot define a Public user-defined type within an object module',
 	'object-module-record':
 		'Private Enum and user-defined types cannot be used as parameters or return types for public procedures, public data members, or fields of public user defined types',
+	'duplicate-option': 'Duplicate Option statement',
+	'duplicate-deftype': 'Duplicate Deftype statement',
+	'deftype-after-declaration': 'Deftype statements must precede declarations',
+	'array-already-dimensioned': 'Array already dimensioned',
+	'declaration-after-procedure':
+		'Only comments may appear after End Sub, End Function, or End Property',
+	'option-private-in-object-module': 'Option Private Module not permitted in object module',
+	'named-argument-already-specified': 'Named argument already specified',
+	'named-arguments-not-allowed': 'Named arguments not allowed',
+	'param-array-named-arguments':
+		'A procedure with a ParamArray argument cannot be called with named arguments',
+	'event-not-found': 'Event not found',
 };
 
 /** The runtime error an executor raises if it reaches code with this compile error. */

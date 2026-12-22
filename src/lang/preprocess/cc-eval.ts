@@ -149,11 +149,16 @@ function nonZero(divisor: number): number {
 /** Evaluates `#If` and `#Const` expressions against a table of constants. */
 export class ConditionalEvaluator {
 	readonly #likeBudget: LikeBudget = { left: MAX_LIKE_WORK };
+	#definedOnly = false;
 
 	constructor(private readonly constants: ReadonlyMap<string, ConditionalValue>) {}
 
-	/** The value of `expression`; throws {@link ConditionalEvalError} for what VBA rejects. */
-	evaluate(expression: Expression): ConditionalValue {
+	/**
+	 * The value of `expression`; throws {@link ConditionalEvalError} for what VBA rejects. With
+	 * `definedOnly` (a `#Const`) an undefined name is an error; in `#If` it is a Variant holding 0.
+	 */
+	evaluate(expression: Expression, definedOnly = false): ConditionalValue {
+		this.#definedOnly = definedOnly;
 		return this.#value(expression).value;
 	}
 
@@ -163,6 +168,13 @@ export class ConditionalEvaluator {
 		if (matched === null) throw new ConditionalEvalError('Invalid pattern string');
 		if (matched === undefined) throw new ConditionalEvalError('Expression too complex');
 		return truth(matched);
+	}
+
+	#constant(name: string): ConditionalValue {
+		const value = this.constants.get(name.toLowerCase());
+		if (value === undefined && this.#definedOnly)
+			throw new ConditionalEvalError('Constant expression required');
+		return value ?? 0;
 	}
 
 	#value(node: Expression): Value {
@@ -177,8 +189,7 @@ export class ConditionalEvaluator {
 			case 'NullLiteral':
 				return typed(0);
 			case 'Name':
-				// An undefined constant is a Variant holding 0.
-				return { value: this.constants.get(node.name.name.toLowerCase()) ?? 0, variant: true };
+				return { value: this.#constant(node.name.name), variant: true };
 			case 'Paren':
 				return this.#value(node.expression);
 			case 'Unary': {

@@ -5,6 +5,7 @@
 // Procedures are declared by `ProcedureDeclarer` (declare-procedure.ts).
 import type { AttributeStatement, ModuleMember, NameRef, Span } from '../lang/index';
 import { ProcedureDeclarer } from './declare-procedure';
+import { declareDefType } from './def-types';
 import type { DiagnosticSink } from './diagnostics';
 import type { BoundModule, ModuleMemberSymbol } from './module';
 import {
@@ -17,7 +18,7 @@ import {
 	type VariableSymbol,
 } from './symbols';
 import type { TypeIndex, TypeResolver } from './types-resolve';
-import { scalarType, type ScalarTypeName } from './types';
+import { scalarType } from './types';
 
 const isPublicScope = (scope: string | null, standardDefault: boolean): boolean =>
 	scope === null ? standardDefault : scope === 'Public' || scope === 'Global';
@@ -61,7 +62,7 @@ export class ModuleDeclarer {
 					privateModule = true;
 					break;
 				case 'DefTypeStatement':
-					for (const r of member.ranges) this.defType(m, member.type, r.from, r.to);
+					declareDefType(m, member);
 					break;
 				case 'TypeDeclaration': {
 					const udt: UdtSymbol = {
@@ -88,15 +89,6 @@ export class ModuleDeclarer {
 			}
 		}
 		m.options = { base, compareText, explicit, privateModule };
-	}
-
-	private defType(m: BoundModule, type: string, from: string, to: string): void {
-		if (type === 'Variant' || type === 'Object') return;
-		const t = (type === 'LongPtr' ? 'LongLong' : type) as ScalarTypeName;
-		const a = from.toLowerCase().charCodeAt(0);
-		const b = to.toLowerCase().charCodeAt(0);
-		for (let c = Math.min(a, b); c <= Math.max(a, b) && c - a < 26; c++)
-			m.defTypes.set(String.fromCharCode(c), t);
 	}
 
 	private moduleAttribute(m: BoundModule, a: AttributeStatement): void {

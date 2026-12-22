@@ -27,7 +27,7 @@ export class BlockParser extends ParserPart {
 				}
 				const terminator = terminatorAt(p);
 				if (terminator && enclosingAccepts(p, terminator)) break;
-				if (terminator) body.push(this.skipInvalid(strayMessage(terminator), 'block-mismatch'));
+				if (terminator) body.push(this.skipInvalid(strayMessage(terminator, p), 'block-mismatch'));
 				else {
 					const statement = this.parser.statements.parse();
 					if (statement) body.push(statement);

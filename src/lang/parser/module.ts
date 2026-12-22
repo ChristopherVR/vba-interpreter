@@ -22,6 +22,7 @@ export class ModuleParser extends ParserPart {
 	parseMembers(basic = false): ModuleMember[] {
 		let inOptions = true;
 		const p = this.p;
+		p.basic = basic;
 		const members: ModuleMember[] = [];
 		for (const loop = p.loop(); loop.continues();) {
 			p.skipSeparators();
@@ -40,6 +41,7 @@ export class ModuleParser extends ParserPart {
 				p.expected('end of statement');
 				p.skipStatement();
 			}
+			p.statementOnLine = !p.afterSeparator();
 		}
 		return members;
 	}
@@ -87,7 +89,7 @@ export class ModuleParser extends ParserPart {
 			return invalid(OUTSIDE, 'invalid-outside-procedure');
 		const terminator = terminatorAt(p);
 		if (terminator && terminator !== 'procedure')
-			return invalid(strayMessage(terminator), 'block-mismatch');
+			return invalid(strayMessage(terminator, p), 'block-mismatch');
 		let scope: Scope | null = null;
 		let isStatic = false;
 		for (let i = 0; i < 2; i++) {
@@ -108,6 +110,7 @@ export class ModuleParser extends ParserPart {
 			lower === 'function' ||
 			(lower === 'property' && procedureStartsHere(p))
 		) {
+			p.checkFirstOnLine();
 			const procedureScope =
 				scope === 'Global' ? 'Public' : (scope as ProcedureDeclaration['scope']);
 			return this.parser.procedures.parse(start, procedureScope, isStatic);

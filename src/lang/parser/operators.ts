@@ -1,5 +1,6 @@
 import type { BinaryOperator } from '../ast/expressions';
 import type { Token } from '../tokens';
+import type { TokenCursor } from './cursor';
 
 // Binding power of each binary operator ([MS-VBAL] 5.6.9), higher binds tighter. All are left
 // associative, `^` included. Unary minus sits between `*` and `^`, `Not` below the comparisons.
@@ -45,4 +46,21 @@ export function binaryOperatorAt(token: Token): BinaryOperator | null {
 	if (token.kind === 'word' && !token.bracketed && token.suffix === null)
 		return WORD_OPERATORS[token.lower] ?? null;
 	return null;
+}
+
+const SPACED_COMPARISONS: Readonly<Record<string, BinaryOperator>> = {
+	'<>': '<>',
+	'><': '<>',
+	'<=': '<=',
+	'=<': '<=',
+	'>=': '>=',
+	'=>': '>=',
+};
+
+/** A comparison written as two characters with a space between (`< >`), which the editor joins. */
+export function spacedComparisonAt(p: TokenCursor): BinaryOperator | null {
+	const { token } = p;
+	if (p.basic || token.kind !== 'punct') return null;
+	const next = p.peek(1);
+	return next.kind === 'punct' ? (SPACED_COMPARISONS[token.value + next.value] ?? null) : null;
 }

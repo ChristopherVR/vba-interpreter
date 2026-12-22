@@ -63,7 +63,7 @@ describe('bindProgram', () => {
 		const p = bindProgram([
 			std(
 				'M',
-				'Sub T(a As Long, Optional b, ParamArray r())\r\nEnd Sub\r\nSub Main()\r\nDim x As Long\r\nT x, , 1, 2\r\nT (x)\r\nT b:=1, a:=x + 1\r\nEnd Sub\r\n',
+				'Sub T(a As Long, Optional b, ParamArray r())\r\nEnd Sub\r\nSub N(a As Long, Optional b)\r\nEnd Sub\r\nSub Main()\r\nDim x As Long\r\nT x, , 1, 2\r\nT (x)\r\nN b:=1, a:=x + 1\r\nEnd Sub\r\n',
 			),
 		]);
 		expect(errors(p)).toEqual([]);
@@ -105,7 +105,7 @@ describe('bindProgram', () => {
 		const p = bindProgram([
 			std(
 				'M',
-				'Type P\r\nX As Long\r\nEnd Type\r\nEnum E\r\nRed = 1\r\nEnd Enum\r\nSub Main()\r\nDim q As P\r\nWith q\r\n.X = E.Red + M.K + VBA.Len("a")\r\nEnd With\r\nEnd Sub\r\nPublic Const K = 2\r\n',
+				'Public Const K = 2\r\nType P\r\nX As Long\r\nEnd Type\r\nEnum E\r\nRed = 1\r\nEnd Enum\r\nSub Main()\r\nDim q As P\r\nWith q\r\n.X = E.Red + M.K + VBA.Len("a")\r\nEnd With\r\nEnd Sub\r\n',
 			),
 		]);
 		expect(errors(p)).toEqual([]);

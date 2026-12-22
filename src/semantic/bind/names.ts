@@ -16,6 +16,7 @@ import type { ModuleMemberSymbol } from '../module';
 import { memberBinding, isVisible } from '../scope';
 import { OBJECT, scalarType, VARIANT, type StaticType } from '../types';
 import type { BindContext } from './context';
+import { isProjectName, projectMember, qualifiedStatement } from './qualifiers';
 
 /**
  * How a name is used: read, called as a statement, invoked by an enclosing `(args)` (`callee`),
@@ -50,6 +51,7 @@ export function bindingType(b: Binding): StaticType {
 				classModule: b.module.perInstance ? b.module.name : null,
 			};
 		case 'module':
+		case 'project':
 		case 'class':
 		case 'documentObject':
 		case 'hostGlobal':
@@ -106,6 +108,8 @@ export function bindName(
 		if (use === 'call' && (name === 'load' || name === 'unload'))
 			return ctx.bind(node, { kind: 'libraryFunction', entry: name === 'load' ? load : unload });
 	}
+	if (use === 'qualifier' && isProjectName(ctx, ref))
+		return ctx.bind(node, { kind: 'project', name: ref.name });
 	return ctx.bind(node, undeclared(ctx, ref, use, hasArgs));
 }
 
@@ -196,6 +200,11 @@ function qualifiedMember(
 			ctx.report('method-or-data-member-not-found', member.span, member.name);
 			return { kind: 'unresolved', name: member.name, number: 438 };
 		}
+		case 'project': {
+			const found = projectMember(ctx, member);
+			addCallee(ctx, found);
+			return found;
+		}
 		case 'me': {
 			const symbol = object.module.members.get(key);
 			if (symbol && !isPublicMember(symbol)) {
@@ -222,7 +231,8 @@ function qualifiedMember(
 			if (object.entry.name === 'Scripting') return scripting(ctx, object.entry, member);
 			const owner = object.entry.name;
 			const lookup = (name: string) => libraryMember(owner, name);
-			const entry = stringTwin(member, lookup) ?? lookup(member.name);
+			const entry =
+				stringTwin(member, lookup) ?? lookup(member.name) ?? qualifiedStatement(ctx, owner, key);
 			if (
 				entry?.kind === 'object' &&
 				(isLibraryModule(entry.name) || entry.name === 'Err') &&

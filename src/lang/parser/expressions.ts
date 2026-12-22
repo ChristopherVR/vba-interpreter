@@ -2,7 +2,13 @@ import type { Expression, NameRef, TypeRef } from '../ast/expressions';
 import { BUILTIN_TYPES, EXPRESSION_NAMES } from '../keywords';
 import { emptySpanAt } from '../span';
 import { nameRefOf } from './names';
-import { NEGATION_OPERAND, NOT_OPERAND, PRECEDENCE, binaryOperatorAt } from './operators';
+import {
+	NEGATION_OPERAND,
+	NOT_OPERAND,
+	PRECEDENCE,
+	binaryOperatorAt,
+	spacedComparisonAt,
+} from './operators';
 import { ParserPart } from './part';
 
 export interface PostfixOptions {
@@ -28,13 +34,15 @@ export class ExpressionParser extends ParserPart {
 		let links = 0;
 		try {
 			for (;;) {
-				const operator = binaryOperatorAt(p.token);
+				const spaced = spacedComparisonAt(p);
+				const operator = spaced ?? binaryOperatorAt(p.token);
 				if (!operator) return left;
 				const precedence = PRECEDENCE[operator];
 				if (precedence < minPrecedence) return left;
 				p.enter();
 				links++;
 				p.advance();
+				if (spaced) p.advance();
 				const right = this.#binary(precedence + 1);
 				const span = { start: left.span.start, end: right.span.end };
 				left = { kind: 'Binary', span, operator, left, right };

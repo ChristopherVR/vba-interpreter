@@ -8,6 +8,7 @@ import { attributeText, inferModuleKind } from './module-kind';
 import { NestingLimit } from './parser/cursor';
 import { Parser } from './parser/parser';
 import { Preprocessor } from './preprocess/preprocessor';
+import { checkSourceLimits } from './source-limits';
 import { SOURCE_START, SourceUnit } from './source-unit';
 import { type Span, spanContains } from './span';
 import type { Token, Trivia } from './tokens';
@@ -65,6 +66,7 @@ export function parseModule(source: string, options: ParseOptions = {}): ParseRe
 			'Conditional compilation is unavailable in plain Basic',
 			directive.span,
 		);
+	if (!basic) checkSourceLimits(source, end, pre.tokens, diagnostics);
 	const parser = new Parser(pre.tokens, diagnostics, limits).module;
 	const members = directive ? [] : parser.parseMembers(basic);
 	const inactive = (span: Span) =>
