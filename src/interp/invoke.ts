@@ -19,11 +19,16 @@ import {
 	AutoNewCell,
 	ElementRef,
 	FieldRef,
+	ScalarCell,
 	TempCell,
 	VariantCell,
 	holdsType,
 	releaseCell,
 } from './storage';
+
+/** Whether an argument may be, or hold, an object: a number or text passed by value is not. */
+const mayAsk = (arg: Ref | null): boolean =>
+	arg !== null && (arg instanceof TempCell ? arg.value.vt === 9 : !(arg instanceof ScalarCell));
 
 /** The cells of one activation, and what its caller lent it until it returns. */
 interface Activation {
@@ -51,7 +56,7 @@ export class ProcedureInvoker {
 		instance: ClassInstance | null,
 		run: RunContext,
 	): MaybeValue {
-		const settled = settleParameters(p, args, run);
+		const settled = args.some(mayAsk) ? settleParameters(p, args, run) : undefined;
 		if (settled) return andThen(settled, (given) => this.invoke(p, given, rest, instance, run));
 		const broken = this.gate?.moduleError(p.module);
 		if (broken) throw new VbaCompileError(broken);

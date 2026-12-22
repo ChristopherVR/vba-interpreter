@@ -3,7 +3,7 @@
 import type { VbaStackFrame } from '../exec/contract';
 import { TerminationQueue, type VbaSession } from '../runtime/index';
 import type { LimitGuard } from '../exec/limit-guard';
-import { andThen, type MaybePromise } from './async';
+import type { MaybePromise } from './async';
 import type { RunDebugger } from './debugger';
 import type { Services } from './services';
 
@@ -19,6 +19,11 @@ interface Wait {
 	/** Handlers running inside the wait. */
 	readonly work: Promise<void>[];
 	failure?: { readonly error: unknown };
+}
+
+/** The handlers inside a wait have ended, those they let in too. */
+async function drained(wait: Wait): Promise<void> {
+	while (wait.work.length > 0) await wait.work.shift();
 }
 
 export class RunContext {
@@ -73,27 +78,31 @@ export class RunContext {
 	/**
 	 * What a host answered. While it is awaited the run waits; what follows in the same instruction
 	 * is computing again, so an event it raises, a default member it reads or a run its host starts
-	 * joins the run, which waits for them and would never get to them in the queue.
+	 * joins the run, which waits for them and would never get to them in the queue. `see` looks at
+	 * the value first.
 	 */
-	answer<T>(r: MaybePromise<T>): MaybePromise<T> {
+	answer<T>(r: MaybePromise<T>, see?: (value: T) => T): MaybePromise<T> {
+		if (!(r instanceof Promise)) return see ? see(r) : r;
 		// While a wait is known, `r` is what follows that one.
-		if (!(r instanceof Promise) || this.waiting) return r;
+		if (this.waiting) return see ? r.then(see) : r;
 		const mine: Wait = { open: true, work: [] };
 		this.waiting = mine;
 		if (this.parks > 0) {
 			this.suspended = true;
 			this.notify();
 		}
-		const settled = (): MaybePromise<void> => {
-			if (mine.work.length === 0) return this.computes(mine);
-			return Promise.resolve(mine.work.shift()).then(settled);
+		const given = (value: T): T => {
+			this.computes(mine);
+			return see ? see(value) : value;
+		};
+		const failed = (error: unknown): never => {
+			this.computes(mine);
+			throw error;
 		};
 		return r.then(
-			(value) => andThen(settled(), () => value),
+			(value) => (mine.work.length > 0 ? drained(mine).then(() => given(value)) : given(value)),
 			(error: unknown) =>
-				andThen(settled(), () => {
-					throw error;
-				}),
+				mine.work.length > 0 ? drained(mine).then(() => failed(error)) : failed(error),
 		);
 	}
 

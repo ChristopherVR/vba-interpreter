@@ -19,7 +19,6 @@ import {
 	type VbaObject,
 	type VbaSession,
 	type VObj,
-	type VbaArray,
 } from '../../runtime/index';
 import { andThen, type MaybePromise, type MaybeValue } from '../async';
 import { scalarOf } from '../ops';
@@ -28,7 +27,7 @@ import { whileAllHeld } from '../holding';
 import { ClassInstance, type Access, type NamedRefs } from './class-instance';
 import { InterfaceView } from './interface-view';
 import { escape, isHeld } from './lifetime';
-import { AutoNewArray, ElementRef, TempCell, letPlaceOfRef, read } from '../storage';
+import { elementOf, ElementRef, ScalarCell, TempCell, letPlaceOfRef, read } from '../storage';
 
 /** The object a value holds: error 91 for Nothing, 424 for a value that is not an object. */
 export function objectOf(v: Value): VbaObject {
@@ -53,7 +52,7 @@ const values = (args: readonly (Ref | null)[], counting: boolean): Value[] =>
 /** As New variables among the arguments get their objects before a host sees them. */
 function made(args: readonly (Ref | null)[], run: RunContext): Promise<void> | undefined {
 	for (const a of args) {
-		if (!a || a instanceof TempCell) continue;
+		if (!a || a instanceof TempCell || a instanceof ScalarCell) continue;
 		const v = read(a, run);
 		if (v instanceof Promise) return v.then(() => made(args, run));
 	}
@@ -82,14 +81,14 @@ export function member(
 	run: RunContext,
 	value?: Value,
 ): MaybeValue {
-	if (!(o instanceof ClassInstance || o instanceof InterfaceView)) {
-		const waits = made(args, run);
-		if (waits) return waits.then(() => member(o, name, access, args, named, run, value));
-	}
 	// A member without a Let whose result is an object takes the value through that object's
 	// default member (`ActiveCell = 5`).
-	if (access === 'let')
+	if (access === 'let') {
+		const own = o instanceof ClassInstance || o instanceof InterfaceView;
+		const waits = own ? undefined : made(args, run);
+		if (waits) return waits.then(() => member(o, name, access, args, named, run, value));
 		return done(letMember(o, name, args, value as Value, letPort(run, named, o, name)));
+	}
 	if (o instanceof ClassInstance) return o.dispatch(name, access, args, named, value, run);
 	if (o instanceof InterfaceView)
 		return o.instance.dispatch(
@@ -104,6 +103,8 @@ export function member(
 		);
 	if (name.toLowerCase() === '_newenum' && o.enumerate && args.length === 0)
 		return vObj(enumerator(o));
+	const waits = made(args, run);
+	if (waits) return waits.then(() => member(o, name, access, args, named, run, value));
 	const counting = isCountingStore(o);
 	const list = values(args, counting);
 	switch (access) {
@@ -113,8 +114,7 @@ export function member(
 			return andThen(settleMember(o, name, given, mayWait, run.awaits), (a) => {
 				const r = access === 'get' ? o.get(name, a.args, a.named) : o.call(name, a.args, a.named);
 				if (counting) return r;
-				if (r instanceof Promise) return (run.answer(r) as Promise<Value>).then(hosted);
-				return r.vt === 8192 || r.vt === 36 ? hosted(r) : r;
+				return run.answer(r, hosted);
 			});
 		}
 		case 'set':
@@ -214,10 +214,6 @@ function enumerator(o: VbaObject): VbaObject {
 		enumerate: () => (o.enumerate as NonNullable<VbaObject['enumerate']>)(),
 	};
 }
-
-/** An element of an array; one of an As New array may wait for its Class_Initialize. */
-export const elementOf = (a: VbaArray, at: readonly number[], run: RunContext): MaybeValue =>
-	a instanceof AutoNewArray ? a.ensure(at, run) : a.get(at);
 
 /** An array index: each index Let-coerced to Long (error 9 out of range, 13 for a non-number). */
 export function indexOf(v: Value, s: VbaSession): number {

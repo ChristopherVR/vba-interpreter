@@ -205,7 +205,11 @@ export class ElementRef implements Ref {
 	}
 	/** As `AutoNewCell.ensure`, for an array declared As New. */
 	ensure(run: RunContext): MaybePromise<Value> {
-		return this.array instanceof AutoNewArray ? this.array.ensure(this.at, run) : this.get();
+		return elementOf(this.array, this.at, run);
+	}
+	/** As `AutoNewCell.peek`. */
+	peek(): Value {
+		return this.array instanceof AutoNewArray ? this.array.peek(this.at) : this.get();
 	}
 	set(v: Value): void {
 		this.array.set(this.at, v);
@@ -231,15 +235,31 @@ export class FieldRef implements Ref {
 	ensure(run: RunContext): MaybePromise<Value> {
 		const create = this.udt.type.fields[this.index]?.create as Creator | undefined;
 		if (!create) return this.get();
-		return ensured(this, partly(create), run, () => isNothing(this.udt.values[this.index]));
+		return ensured(this, partly(create), run, () => isNothing(this.peek()));
+	}
+	/** As `AutoNewCell.peek`. */
+	peek(): Value {
+		return this.udt.values[this.index] as Value;
 	}
 	set(v: Value): void {
 		this.udt.set((this.udt.type.fields[this.index] as { name: string }).name, v);
 	}
 }
 
+/** An array whose elements may be As New: reading one may wait for its Class_Initialize. */
+export abstract class LazyArray extends VbaArray {
+	abstract ensure(at: readonly number[], run: RunContext): MaybePromise<Value>;
+}
+
+/** An element of an array, waiting for its object when it is As New. */
+export const elementOf = (
+	a: VbaArray,
+	at: readonly number[],
+	run: RunContext,
+): MaybePromise<Value> => (a instanceof LazyArray ? a.ensure(at, run) : a.get(at));
+
 /** `Dim a(n) As New Class`: an element read while Nothing gets a new object first. */
-export class AutoNewArray extends VbaArray {
+export class AutoNewArray extends LazyArray {
 	constructor(
 		elemVt: number,
 		bounds: readonly { lo: number; hi: number }[],
@@ -252,8 +272,12 @@ export class AutoNewArray extends VbaArray {
 	/** The element, as `AutoNewCell.ensure` gives a variable's object. */
 	ensure(at: readonly number[], run: RunContext): MaybePromise<Value> {
 		return ensured(new ElementRef(this, at), partly(this.create), run, () =>
-			isNothing(super.get(at)),
+			isNothing(this.peek(at)),
 		);
+	}
+
+	peek(at: readonly number[]): Value {
+		return super.get(at);
 	}
 
 	override get(indices: readonly number[]): Value {

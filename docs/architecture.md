@@ -15,15 +15,15 @@ cycles.
         runtime     lang-+
 ```
 
-| Layer         | Subpath                     | Knows                                                       |
-| ------------- | --------------------------- | ----------------------------------------------------------- |
-| `numeric`     | Internal                    | Bounded arithmetic shared by constant folding and typed Double expressions. No syntax or VBA values. |
-| `lang`        | `vba-interpreter/lang`      | Text only: lexer, conditional compilation, parser, AST.     |
-| `runtime`     | `vba-interpreter/runtime`   | Values only: types, coercions, operators, `Err`, library, host object protocol. No syntax. |
-| `semantic`    | `vba-interpreter/semantic`  | The AST bound into symbols, scopes, static types and call sites. No values. |
-| `exec`        | `vba-interpreter/exec`      | The executor contract: `VbaProgram`, `VbaRunResult`, limits. Types only. |
-| `interp`      | `vba-interpreter/interp`    | The tree-walking executor over the bound model.             |
-| `conformance` | (test helper, not shipped)  | The Excel-captured corpus and `runConformance(compile)`.   |
+| Layer         | Subpath                    | Knows                                                                                                |
+| ------------- | -------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `numeric`     | Internal                   | Bounded arithmetic shared by constant folding and typed Double expressions. No syntax or VBA values. |
+| `lang`        | `vba-interpreter/lang`     | Text only: lexer, conditional compilation, parser, AST.                                              |
+| `runtime`     | `vba-interpreter/runtime`  | Values only: types, coercions, operators, `Err`, library, host object protocol. No syntax.           |
+| `semantic`    | `vba-interpreter/semantic` | The AST bound into symbols, scopes, static types and call sites. No values.                          |
+| `exec`        | `vba-interpreter/exec`     | The executor contract: `VbaProgram`, `VbaRunResult`, limits. Types only.                             |
+| `interp`      | `vba-interpreter/interp`   | The tree-walking executor over the bound model.                                                      |
+| `conformance` | (test helper, not shipped) | The Excel-captured corpus and `runConformance(compile)`.                                             |
 
 The `semantic` and `runtime` layers share the dependency-free `numeric` layer.
 The semantic helper `doubleExpression(model, expression)` returns a plan for
@@ -49,8 +49,8 @@ classes with their dependencies passed in.
      `Invocation` with its `CallSite` (arguments matched to parameters, ByRef or temporary), every
      expression a static type, every `With` member its block.
    - Compile errors go to the `DiagnosticSink` in the editor's wording (`SEMANTIC_MESSAGES`).
-   The binder decides everything that does not depend on run-time values, once, for every
-   executor.
+     The binder decides everything that does not depend on run-time values, once, for every
+     executor.
 3. **Execute** (`interp`). `createInterpreter(options)` returns an `Interpreter` (`VbaProgram`):
    - `InterpreterCore` implements `Services`, the one interface compiled code and objects see:
      module state, compiled procedures and the session (`createSession` of the runtime, which is
@@ -88,6 +88,10 @@ classes with their dependencies passed in.
      host or to JavaScript is `escape`d, and is then never terminated.
      An operand already evaluated has no place yet: `compile/held.ts` holds it, and the object
      of a call, while a later argument or value runs code that could drop its last reference.
+   - A host may answer later. `RunContext.answer` marks its Promise as the run's wait, so what
+     an instruction does after it (an event, a default member, a run the host starts) joins the
+     run instead of queueing behind it. A place that may be `As New` is read with `read`
+     (`storage.ts`), which waits for its `Class_Initialize`; `Ref.get` cannot.
 
 ## Where to add things
 

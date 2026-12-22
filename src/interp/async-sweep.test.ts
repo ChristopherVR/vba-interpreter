@@ -85,6 +85,8 @@ End Sub`;
 		'Dim a(2) As New C, r As T: Show a(0): Show r.O',
 		'Dim o As New C: Debug.Print TypeName(Host.Same(o))',
 		'Dim a(1) As New C: Debug.Print TypeName(Host.Same(a(0)))',
+		'Dim a(1) As New C, r As T, o As New C: Each_ a(0), r.O, o',
+		'Dim a(1) As New C, r As T: Debug.Print TypeName(Host.Same(x:=a(0))); TypeName(Host.Same(x:=r.O))',
 	];
 	const main = async (body: string, later: boolean) => {
 		const out: string[] = [];
@@ -106,6 +108,10 @@ End Sub`;
 End Type
 Dim r2 As T
 Sub Show(x): Debug.Print x.N: End Sub
+Sub Each_(ParamArray p())
+  Dim i: Debug.Print UBound(p)
+  For i = 0 To 2: Debug.Print p(i).N: Show p(i): Next
+End Sub
 Sub Main()
 ${body}
 End Sub`,

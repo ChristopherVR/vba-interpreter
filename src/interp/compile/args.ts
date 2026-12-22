@@ -8,7 +8,7 @@ import type { Binding, CallSite, ParamSymbol, StaticType } from '../../semantic/
 import { andThen, type MaybePromise } from '../async';
 import type { NamedRefs } from '../objects/class-instance';
 import type { Frame } from '../frame';
-import { AutoNewCell, TempCell } from '../storage';
+import { AutoNewCell, TempCell, read } from '../storage';
 import type { Access, Compiler } from './types';
 import { asCurrency } from './double-expression';
 import type { Part } from './collect';
@@ -110,9 +110,7 @@ function snapshot(part: Part<Ref | null>): Part<Ref | null> {
 	return (f) =>
 		andThen(part(f), (ref) => {
 			if (!ref || ref instanceof TempCell) return ref;
-			if (ref instanceof AutoNewCell)
-				return andThen(ref.ensure(f.run), (value) => new TempCell(value));
-			return new TempCell(ref.get());
+			return andThen(read(ref, f.run), (value) => new TempCell(value));
 		});
 }
 

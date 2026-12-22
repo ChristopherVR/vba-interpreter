@@ -9,9 +9,9 @@ import type { Binding, Invocation, PropertyGroup, CallSite } from '../../semanti
 import type { Frame } from '../frame';
 import { ClassInstance, classInstanceOf } from '../objects/class-instance';
 import { InterfaceView } from '../objects/interface-view';
-import { elementOf, indexOf, indexValue, member, objectOf } from '../objects/members';
+import { indexOf, indexValue, member, objectOf } from '../objects/members';
 import { scalarOf } from '../ops';
-import { TempCell } from '../storage';
+import { TempCell, elementOf } from '../storage';
 import { whileAllHeld, whileHeld } from '../holding';
 import { libraryCall } from './library-call';
 import { allRefs, lateArgs, memberArguments, siteArgs, type LateArgs } from './args';
