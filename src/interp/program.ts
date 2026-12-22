@@ -81,7 +81,10 @@ class Interpreter implements VbaProgram {
 			declares: (lib, entry) =>
 				findDeclare(options.session?.platform?.declares, lib, entry) !== undefined,
 			...(options.constants ? { constants: options.constants } : {}),
-			globals: Object.keys(options.globals ?? {}),
+			globals: [
+				...Object.keys(options.globals ?? {}),
+				...(options.modules.some((m) => m.kind === 'form') ? ['UserForms'] : []),
+			],
 			globalObject: options.globalObject !== undefined,
 			documentObjects: Object.keys(options.documentObjects ?? {}),
 		});

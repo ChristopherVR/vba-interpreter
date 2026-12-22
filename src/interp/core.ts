@@ -118,6 +118,7 @@ export class InterpreterCore implements Services {
 		for (const s of this.states.values()) s.reset();
 		this.objects.reset();
 		this.forms.reset();
+		this.formInstances.reset();
 		return this.session.files.reset();
 	}
 

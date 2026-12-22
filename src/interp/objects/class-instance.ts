@@ -290,6 +290,7 @@ export class ClassInstance implements VbaObject, Counted {
 				if (v.vt === 9 && v.v !== null) ref.set({ vt: 9, v: null });
 			}
 			this.onTerminated?.();
+			if (this.module.kind === 'form') this.services.formInstances.terminated(this);
 			return undefined;
 		};
 		if (!p) return done();

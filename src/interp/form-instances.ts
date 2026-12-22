@@ -7,6 +7,7 @@ import type { BoundModule, BoundProcedure } from '../semantic/index';
 import { andThen, type MaybePromise, type MaybeValue } from './async';
 import { ClassInstance } from './objects/class-instance';
 import { handlerSink } from './objects/events';
+import { LoadedForms } from './loaded-forms';
 import type { RunContext } from './run-context';
 import type { Services } from './services';
 import { ScalarCell } from './storage';
@@ -15,12 +16,31 @@ type State = 'loading' | 'loaded' | 'closing' | 'unloaded';
 
 export class FormInstances {
 	private readonly states = new WeakMap<ClassInstance, State>();
+	/** The global `UserForms`. */
+	readonly loaded: LoadedForms;
 
-	constructor(private readonly services: Services) {}
+	constructor(private readonly services: Services) {
+		this.loaded = new LoadedForms(services);
+	}
+
+	private setState(form: ClassInstance, state: State): void {
+		this.states.set(form, state);
+		this.loaded.mark(form, state !== 'unloaded');
+	}
+
+	/** Forgets which forms are loaded (End and Reset). */
+	reset(): void {
+		this.loaded.clear();
+	}
+
+	/** The last reference to a form went: it leaves `UserForms` without an Unload. */
+	terminated(form: ClassInstance): void {
+		this.loaded.mark(form, false);
+	}
 
 	/** Gives a new instance its host object and runs UserForm_Initialize. */
 	initialize(form: ClassInstance, run: RunContext): MaybeValue {
-		this.states.set(form, 'loading');
+		this.setState(form, 'loading');
 		const create = this.services.host.createUserForm;
 		return settle(
 			() =>
@@ -28,7 +48,7 @@ export class FormInstances {
 					if (object) this.adopt(form, object);
 					return this.event(form, 'Initialize', [], run);
 				}),
-			(ok) => this.states.set(form, ok ? 'loaded' : 'unloaded'),
+			(ok) => this.setState(form, ok ? 'loaded' : 'unloaded'),
 		);
 	}
 
@@ -54,10 +74,10 @@ export class FormInstances {
 	/** `Load form`: evaluating it made the instance; one that was unloaded initializes again. */
 	load(form: ClassInstance, run: RunContext): MaybeValue {
 		if (this.states.get(form) !== 'unloaded') return EMPTY;
-		this.states.set(form, 'loading');
+		this.setState(form, 'loading');
 		return settle(
 			() => this.event(form, 'Initialize', [], run),
-			(ok) => this.states.set(form, ok ? 'loaded' : 'unloaded'),
+			(ok) => this.setState(form, ok ? 'loaded' : 'unloaded'),
 		);
 	}
 
@@ -69,7 +89,7 @@ export class FormInstances {
 		const state = this.states.get(form);
 		if (state === 'unloaded') return EMPTY;
 		if (state !== 'loaded') throw new VbaRuntimeError(365, 'Unable to unload within this context');
-		this.states.set(form, 'closing');
+		this.setState(form, 'closing');
 		const { host, session } = this.services;
 		const cancel = new ScalarCell(2, session);
 		const mode = new ScalarCell(2, session);
@@ -88,7 +108,7 @@ export class FormInstances {
 		return settle(
 			() => andThen(this.event(form, 'QueryClose', [cancel, mode], run), close),
 			() => {
-				this.states.set(form, closed ? 'unloaded' : 'loaded');
+				this.setState(form, closed ? 'unloaded' : 'loaded');
 				if (closed) this.services.dropDefault(form);
 			},
 		);
