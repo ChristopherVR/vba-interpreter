@@ -156,7 +156,10 @@ export class Preprocessor {
 			expression = line.parser.expressions.parse();
 			if (line.token.directive !== 'const') p.expectWord('then', 'Then');
 			if (expression.kind === 'InvalidExpression') return { expression, value: null };
-			return { expression, value: this.#evaluator.evaluate(expression) };
+			return {
+				expression,
+				value: this.#evaluator.evaluate(expression, line.token.directive === 'const'),
+			};
 		} catch (error) {
 			if (error instanceof ConditionalEvalError)
 				this.diagnostics.add('conditional-compilation', error.message, line.span);
@@ -164,6 +167,18 @@ export class Preprocessor {
 				this.diagnostics.add('too-complex', 'Expression too complex', line.span);
 			else throw error;
 			return { expression, value: null };
+		}
+	}
+
+	/** Whether a condition's value is true; a text that spells no number is a Type mismatch. */
+	#holds(line: DirectiveLine, value: ConditionalValue | null): boolean {
+		if (value === null) return false;
+		try {
+			return isTruthy(value);
+		} catch (error) {
+			if (!(error instanceof ConditionalEvalError)) throw error;
+			this.diagnostics.add('conditional-compilation', error.message, line.span);
+			return false;
 		}
 	}
 
@@ -189,7 +204,7 @@ export class Preprocessor {
 	#if(line: DirectiveLine) {
 		const parentActive = this.#active();
 		const evaluated = parentActive ? this.#evaluate(line) : { expression: null, value: null };
-		const taken = evaluated.value !== null && isTruthy(evaluated.value);
+		const taken = this.#holds(line, evaluated.value);
 		this.#stack.push({
 			parentActive,
 			active: taken,
@@ -208,7 +223,7 @@ export class Preprocessor {
 		}
 		const evaluated =
 			top.parentActive && !top.taken ? this.#evaluate(line) : { expression: null, value: null };
-		top.active = evaluated.value !== null && isTruthy(evaluated.value);
+		top.active = this.#holds(line, evaluated.value);
 		top.taken ||= top.active;
 		return evaluated;
 	}

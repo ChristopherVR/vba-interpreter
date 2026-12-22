@@ -50,6 +50,8 @@ export class JumpParser extends ParserPart {
 				return this.#keywordAnd((start) => {
 					const name = this.parser.declarations.nameRef();
 					const args = this.p.eatPunct('(') ? this.parser.arguments.list(true) : [];
+					const named = args.find((a) => a.name)?.name;
+					if (named && !this.p.basic) this.p.error('unexpected', 'Syntax error', named.span);
 					return { kind: 'RaiseEvent', span: start.span, name, args };
 				});
 			case 'lset':

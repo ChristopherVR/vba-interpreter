@@ -48,6 +48,7 @@ export class StatementParser extends ParserPart {
 			p.skipStatement();
 			if (extra === start) return { kind: 'InvalidStatement', span: p.spanFrom(start) };
 		}
+		p.statementOnLine = !p.afterSeparator();
 		return statement;
 	}
 

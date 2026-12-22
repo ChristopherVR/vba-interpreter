@@ -8,6 +8,7 @@ import type {
 	Statement,
 } from '../ast/statements';
 import type { Token } from '../tokens';
+import { spacedComparisonAt } from './operators';
 import { ParserPart } from './part';
 import { enclosingAccepts, strayMessage, terminatorAt } from './terminators';
 
@@ -33,6 +34,8 @@ export class ConditionalParser extends ParserPart {
 			let elseBody: Statement[] | null = null;
 			for (const loop = p.loop(); loop.continues();) {
 				const terminator = terminatorAt(p);
+				if (terminator === 'elseif' || terminator === 'else' || terminator === 'endif')
+					p.checkFirstOnLine();
 				if (terminator === 'elseif' && elseBody === null) {
 					const branchStart = p.advance();
 					const branchCondition = this.parser.expressions.parse();
@@ -46,7 +49,9 @@ export class ConditionalParser extends ParserPart {
 				} else if (blocks.eatEnd('endif')) {
 					break;
 				} else if (terminator === 'elseif' || terminator === 'else') {
+					// The block goes on: its `End If` still closes it.
 					blocks.skipInvalid('Else without If', 'block-mismatch');
+					for (const statement of blocks.parse('if')) elseBody?.push(statement);
 				} else {
 					p.error('block-mismatch', 'Block If without End If', start.span);
 					break;
@@ -91,7 +96,7 @@ export class ConditionalParser extends ParserPart {
 			// No block ends inside a single-line If: `If x Then Next` is a stray terminator.
 			const terminator = terminatorAt(p);
 			if (terminator) {
-				body.push(this.parser.blocks.skipInvalid(strayMessage(terminator), 'block-mismatch'));
+				body.push(this.parser.blocks.skipInvalid(strayMessage(terminator, p), 'block-mismatch'));
 				continue;
 			}
 			const statement = this.parser.statements.parse();
@@ -159,10 +164,12 @@ export class ConditionalParser extends ParserPart {
 			const start = p.token;
 			const hadIs = p.eatWord('is') !== null;
 			const token = p.token;
+			const spaced = spacedComparisonAt(p);
 			if (token.kind === 'punct' && COMPARISONS.has(token.value)) {
 				p.advance();
+				if (spaced) p.advance();
 				const value = expressions.parse();
-				const operator = token.value as Comparison;
+				const operator = (spaced ?? token.value) as Comparison;
 				tests.push({ kind: 'CaseIs', span: p.spanFrom(start), operator, value });
 				continue;
 			}

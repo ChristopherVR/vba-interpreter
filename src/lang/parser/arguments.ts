@@ -14,6 +14,7 @@ export class ArgumentParser extends ParserPart {
 	list(parenthesised: boolean, fileNumbers = false): Argument[] {
 		const p = this.p;
 		const args: Argument[] = [];
+		let named = false;
 		if (parenthesised && p.eatPunct(')')) return args;
 		const atListEnd = () => (parenthesised ? p.isPunct(')') || p.atLineEnd() : p.atStatementEnd());
 		do {
@@ -22,6 +23,7 @@ export class ArgumentParser extends ParserPart {
 				// VBA rejects an omitted last argument (`F(1, )`, `Foo 1,`) with a Syntax error.
 				if (args.length > 0 && atListEnd())
 					p.error('unexpected', 'Syntax error', emptySpanAt(start.span.start));
+				else if (named && !p.basic) p.expected('named parameter');
 				const span = emptySpanAt(start.span.start);
 				args.push({ kind: 'Argument', span, value: null, name: null, byVal: false });
 				continue;
@@ -31,7 +33,8 @@ export class ArgumentParser extends ParserPart {
 				name = nameRefOf(start);
 				p.advance();
 				p.advance();
-			}
+				named = true;
+			} else if (named && !p.basic) p.expected('named parameter');
 			const byVal = p.eatWord('byval') !== null;
 			const value =
 				fileNumbers && p.isPunct('#') ? this.#fileNumber() : this.parser.expressions.parse();

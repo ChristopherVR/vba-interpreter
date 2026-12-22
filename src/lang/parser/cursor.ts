@@ -39,6 +39,10 @@ export class TokenCursor {
 	/** How many single-line `If` statements enclose the current position (`Else` ends a list). */
 	singleLineIf = 0;
 	readonly blocks: BlockKind[] = [];
+	/** Plain Basic, another dialect: the editor's stricter VBA rules do not apply to it. */
+	basic = false;
+	/** Whether a statement has ended on the current logical line (a label does not count). */
+	statementOnLine = false;
 
 	constructor(
 		private readonly tokens: readonly Token[],
@@ -78,6 +82,7 @@ export class TokenCursor {
 		else this.#index++;
 		this.#consumed++;
 		this.#last = token;
+		if (token.kind === 'newline') this.statementOnLine = false;
 		return token;
 	}
 
@@ -207,6 +212,15 @@ export class TokenCursor {
 	/** Skips line breaks and `:` separators. */
 	skipSeparators(): void {
 		while (this.token.kind === 'newline' || this.isPunct(':')) this.advance();
+	}
+
+	/**
+	 * Reports the statement at the current token when another one precedes it on its line: `Else`,
+	 * `ElseIf` and `End If` of a block `If`, and procedure headers, start their line.
+	 */
+	checkFirstOnLine(): void {
+		if (this.statementOnLine && !this.basic)
+			this.error('unexpected', 'Must be first statement on the line', this.token.span);
 	}
 
 	/** Enters one level of nesting, throwing {@link NestingLimit} past the limit. */

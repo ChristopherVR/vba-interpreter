@@ -38,7 +38,7 @@ describe('nesting bounds', () => {
 		const result = timed(() =>
 			parseModule(procedure(`x = ${'('.repeat(n)}1${')'.repeat(n)}\ny = 2`)),
 		);
-		expect(codes(result.diagnostics)).toEqual(['too-complex']);
+		expect(codes(result.diagnostics)).toEqual(['line-too-long', 'too-complex']);
 		expect(result.module.members[0]).toMatchObject({
 			body: [{ kind: 'InvalidStatement' }, { kind: 'Assignment' }],
 		});
@@ -61,7 +61,7 @@ describe('nesting bounds', () => {
 	});
 	it('bounds the depth of left-associative operator chains', () => {
 		const result = timed(() => parseModule(procedure(`x = 1${' & 1'.repeat(200_000)}`)));
-		expect(codes(result.diagnostics)).toEqual(['too-complex']);
+		expect(codes(result.diagnostics)).toEqual(['line-too-long', 'too-complex']);
 		const ok = parseModule(procedure(`x = 1${' & 1'.repeat(200)}`));
 		expect(ok.diagnostics).toEqual([]);
 		expect(depth(ok.module)).toBeLessThan(260);

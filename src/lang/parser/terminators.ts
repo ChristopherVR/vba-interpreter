@@ -100,8 +100,9 @@ export function terminatorAt(p: TokenCursor): Terminator | null {
 	return procedureStartsHere(p) ? 'procedure' : null;
 }
 
-/** The message for a terminator no open block accepts (`Loop without Do`). */
-export function strayMessage(terminator: Terminator): string {
+/** The message for the terminator at the cursor when no open block accepts it (`Loop without Do`). */
+export function strayMessage(terminator: Terminator, p: TokenCursor): string {
+	if (terminator === 'case' && p.isWord('else', 1)) return 'Case Else outside Select Case';
 	return STRAY[terminator];
 }
 
