@@ -148,7 +148,7 @@ export const INFORMATION: readonly LibraryFunction[] = [
 	fn('IsObject', 'isObject', 'pure', 'Expression', { returns: 'Boolean' }),
 	fn('IMEStatus', 'imeStatus', 'pure', '', { returns: 'Integer' }),
 	fn('TypeName', 'typeName', 'pure', 'VarName', { returns: 'String' }),
-	fn('VarType', 'varType', 'pure', 'VarName', { returns: 'Integer' }),
+	fn('VarType', 'varType', 'pure', 'VarName', { returns: 'Long' }),
 	fn('QBColor', 'qbColor', 'pure', 'Color', { returns: 'Long' }),
 	fn('RGB', 'rgb', 'pure', 'Red Green Blue', { returns: 'Long' }),
 ];
