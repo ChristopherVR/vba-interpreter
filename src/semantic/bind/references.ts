@@ -98,5 +98,9 @@ function mismatchedReference(expected: StaticType, actual: StaticType): boolean 
 			mismatchedReference(expected.element, actual.element)
 		);
 	}
+	// Microsoft's page on this error: an argument passed ByRef "must have the precise data type
+	// expected", so a Variant is refused even when it holds an object. Which class an object
+	// variable must have is checked where the types are compared (checkArgument).
+	if (expected.kind === 'object') return actual.kind !== 'object';
 	return false;
 }
