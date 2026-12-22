@@ -2,7 +2,14 @@
 // run in progress. Procedure calls (`ProcedureInvoker`), declared values (`DeclaredValues`) and
 // object creation (`ObjectFactory`) are classes of their own; the core puts them behind the one
 // `Services` interface compiled code and objects see.
-import type { Ref, UdtType, Value, VbaObject, VbaSession } from '../runtime/index';
+import {
+	ownObject,
+	type Ref,
+	type UdtType,
+	type Value,
+	type VbaObject,
+	type VbaSession,
+} from '../runtime/index';
 import type {
 	BoundModule,
 	BoundProcedure,
@@ -70,8 +77,11 @@ export class InterpreterCore implements Services {
 		this.declared = new DeclaredValues(program, session, runtime);
 		this.objects = new ObjectFactory(this, runtime);
 		this.scheduler = new RunScheduler(this, cancel);
-		this.err = errObject(session);
-		this.debug = debugObject(session, () => this.current?.debugger?.assertion());
+		this.err = ownObject(errObject(session), 'err');
+		this.debug = ownObject(
+			debugObject(session, () => this.current?.debugger?.assertion()),
+			'debug',
+		);
 	}
 
 	runtime(m: BoundModule): ModuleRuntime {

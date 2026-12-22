@@ -225,9 +225,10 @@ raise an event, the host calls `sink.fire(source, event, args)` for every sink, 
 
 Any member may answer with a Promise: an object model behind a Worker boundary, a dialog, a
 database lookup. Mark such an object `async: true`. The interpreter awaits the answer and
-carries on; the runtime's synchronous paths (an operator reading a default member, a conversion)
-refuse an async object before calling it, so a member's side effects never run twice or half
-way.
+carries on, also where a macro only names the object and VBA reads its default member: an
+operator, a condition, a library function (`Len(cell)`). Your own calls of the runtime's
+functions are synchronous: they refuse an async object before calling it, so a member's side
+effects never run twice or half way. Resolve it first with `resolveDefault`.
 
 ::: code-group
 <<< @/examples/host-async.ts [host-async.ts]

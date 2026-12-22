@@ -12,6 +12,7 @@ import { VbaRuntimeError } from './errors';
 import { hostClass } from './host-class';
 import { CountingStore, countingObject } from './counting-store';
 import type { VbaObject } from './host';
+import { ownObject } from './settled-arguments';
 import { textKey } from './text-collate';
 import { given, MISSING, vLng, vObj, type Value } from './value';
 
@@ -149,5 +150,5 @@ export function newCollection(env: VbaEnv = DEFAULT_ENV): Value {
 /** The object of a new Collection, for hosts that build their own. */
 export function collectionObject(env: VbaEnv = DEFAULT_ENV): VbaObject {
 	const state = new CollectionState(env);
-	return countingObject(makeCollection(state), state);
+	return ownObject(countingObject(makeCollection(state), state), 'collection');
 }
