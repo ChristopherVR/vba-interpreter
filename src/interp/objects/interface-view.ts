@@ -49,13 +49,29 @@ export class InterfaceView implements VbaObject, Counted {
 		);
 	}
 
-	let(name: string, args: readonly Value[], value: Value): MaybePromise<void> {
-		const r = this.instance.external(this.member(name), 'let', args, undefined, value, true);
+	let(name: string, args: readonly Value[], value: Value, named?: NamedArgs): MaybePromise<void> {
+		const r = this.instance.external(
+			this.member(name),
+			'let',
+			args,
+			named,
+			value,
+			true,
+			this.contract(name, 'let'),
+		);
 		return andThen(r, () => undefined);
 	}
 
-	set(name: string, args: readonly Value[], value: VObj): MaybePromise<void> {
-		const r = this.instance.external(this.member(name), 'set', args, undefined, value, true);
+	set(name: string, args: readonly Value[], value: VObj, named?: NamedArgs): MaybePromise<void> {
+		const r = this.instance.external(
+			this.member(name),
+			'set',
+			args,
+			named,
+			value,
+			true,
+			this.contract(name, 'set'),
+		);
 		return andThen(r, () => undefined);
 	}
 

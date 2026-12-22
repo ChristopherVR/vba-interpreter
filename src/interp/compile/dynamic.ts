@@ -8,7 +8,7 @@ import type { VariableSymbol } from '../../semantic/index';
 import { andThen, type MaybeValue } from '../async';
 import type { NamedRefs } from '../objects/class-instance';
 import type { Frame } from '../frame';
-import { indexValue, letRef, member } from '../objects/members';
+import { indexValue, letRef, member, objectOf } from '../objects/members';
 import type { CompileContext } from './context';
 import type { Access } from './types';
 import { variableRef, type RefAt } from './variables';
@@ -107,10 +107,10 @@ export class DynamicNames {
 			);
 			if (r !== MISS)
 				return r instanceof Promise
-					? r.then((v) => (v === MISS ? this.local(n, f, access, refs, value) : v))
+					? r.then((v) => (v === MISS ? this.local(n, f, access, refs, named, value) : v))
 					: r;
 		}
-		return this.local(n, f, access, refs, value);
+		return this.local(n, f, access, refs, named, value);
 	}
 
 	private tryOn(
@@ -144,10 +144,17 @@ export class DynamicNames {
 		f: Frame,
 		access: Access,
 		refs: readonly (Ref | null)[],
+		named: NamedRefs | undefined,
 		value: Value | undefined,
 	): MaybeValue {
 		if (!n.local) throw new VbaRuntimeError(438, `Variable not defined (${n.name})`);
 		const cell = n.local(f);
+		if (named) {
+			const held = cell.get();
+			if (held.vt !== 9) throw new VbaRuntimeError(13);
+			const how = access === 'call' ? 'get' : access;
+			return member(objectOf(held), '', how, refs, named, f.run, value);
+		}
 		if (access === 'let' || access === 'set') {
 			if (refs.length > 0) {
 				const target = cell.get();

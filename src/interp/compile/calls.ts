@@ -190,6 +190,7 @@ function indexed(
 	basic = false,
 ): Eval {
 	const parts = indexParts(x, args);
+	const named = args.some((a) => a.name) ? lateArgs(x, args) : undefined;
 	if (rhsFirst && value)
 		return (f) => {
 			const r = value(f);
@@ -207,6 +208,8 @@ function indexed(
 	return (f) => {
 		const a = base(f);
 		const go = (av: Value): ReturnType<Eval> => {
+			// Only an object's default member has names to place the arguments by.
+			if (named && av.vt === 9) return namedDefault(av, named, access, value, f);
 			const list = collect(parts, f);
 			const withArgs = (vals: Value[]) => {
 				const refs = av.vt === 9 ? vals.map((v) => new TempCell(v)) : [];
@@ -228,6 +231,24 @@ function indexed(
 		};
 		return a instanceof Promise ? a.then(go) : go(a);
 	};
+}
+
+/** `v(key:=k)`: the default member of the object `v` holds, its arguments placed by name. */
+function namedDefault(
+	v: Value,
+	argsOf: ReturnType<typeof lateArgs>,
+	access: Access,
+	value: Eval | undefined,
+	f: Frame,
+): ReturnType<Eval> {
+	const o = objectOf(v);
+	const how = !value && access === 'call' ? 'get' : access;
+	const a = argsOf(f, o instanceof ClassInstance || o instanceof InterfaceView);
+	return andThen(a, (r) =>
+		value
+			? andThen(value(f), (rhs) => member(o, '', how, r.refs, r.named, f.run, rhs))
+			: member(o, '', how, r.refs, r.named, f.run),
+	);
 }
 
 function memberCall(

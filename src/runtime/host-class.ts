@@ -145,15 +145,15 @@ export function hostClass<S>(def: ClassDef<S>): (state: S) => VbaObject {
 				}
 				return m.get(state, checkArity(m, placeArgs(args, named, m.params)));
 			},
-			let(name, args, value) {
+			let(name, args, value, named) {
 				const m = lookup(name);
 				if (!m.let) throw new VbaRuntimeError(m.get ? 383 : 438);
-				return m.let(state, args, value);
+				return m.let(state, placeArgs(args, named, m.params), value);
 			},
-			set(name, args, value) {
+			set(name, args, value, named) {
 				const m = lookup(name);
 				if (!m.set) throw new VbaRuntimeError(m.get || m.let ? 383 : 438);
-				return m.set(state, args, value);
+				return m.set(state, placeArgs(args, named, m.params), value);
 			},
 			call(name, args, named) {
 				const m = lookup(name);
