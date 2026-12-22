@@ -4,6 +4,7 @@
 import type { Expression, Statement } from '../../lang/index';
 import { VARIANT } from '../types';
 import { isReference } from './references';
+import { checkAssignment, checkForEachVariable, checkForVariable } from './checks';
 import { bindInvocation, propertySite } from './calls';
 import type { ExpressionBinder } from './expressions';
 import { JUMP_HANDLERS } from './jumps';
@@ -70,7 +71,7 @@ const HANDLERS: Table = {
 		if (s.elseBody) b.block(s.elseBody);
 	},
 	For: (b, s) => {
-		b.expr.target(s.counter, 'Let');
+		checkForVariable(b.expr.ctx, s.counter, b.expr.target(s.counter, 'Let'));
 		b.expr.markWrite(s.counter, 'for');
 		b.expr.value(s.start);
 		b.expr.value(s.end);
@@ -78,9 +79,10 @@ const HANDLERS: Table = {
 		loop(b, 'For', s.body);
 	},
 	ForEach: (b, s) => {
-		b.expr.target(s.element, 'Let');
+		const element = b.expr.target(s.element, 'Let');
 		b.expr.markWrite(s.element, 'for');
-		b.expr.value(s.collection);
+		const collection = b.expr.value(s.collection);
+		checkForEachVariable(b.expr.ctx, s.element, element, collection);
 		loop(b, 'For', s.body);
 	},
 	DoLoop: (b, s) => {
@@ -203,12 +205,11 @@ export class StatementBinder {
 	/** `target = value` / `Set target = value`, including Property Let/Set targets. */
 	assignment(statement: StatementOf<'Assignment'>): void {
 		const { target, value, assignment } = statement;
-		if (assignment === 'Set') this.expr.objectValue(value);
-		else this.expr.value(value);
+		const type = assignment === 'Set' ? this.expr.objectValue(value) : this.expr.value(value);
 		const ctx = this.expr.ctx;
 		const args = target.kind === 'CallOrIndex' ? target.args : [];
 		const head = target.kind === 'CallOrIndex' ? target.target : target;
-		this.expr.target(target, statement);
+		checkAssignment(ctx, statement, this.expr.target(target, statement), type);
 		const b = ctx.table.bindings.get(head);
 		if (b?.kind === 'procedure' && (head.kind === 'Name' || head.kind === 'MemberAccess')) {
 			const site = propertySite(this.expr, b.group, assignment, args, target);

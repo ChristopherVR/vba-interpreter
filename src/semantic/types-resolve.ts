@@ -2,6 +2,7 @@
 // letters to `StaticType`s, against the project's classes, user-defined types and enums.
 import type { ArrayBound, AsClause, NameRef, TypeRef } from '../lang/index';
 import type { BoundModule } from './module';
+import { libraryEnum, scriptingEnum } from './library/index';
 import type { EnumSymbol, UdtSymbol } from './symbols';
 import {
 	OBJECT,
@@ -74,6 +75,8 @@ const BUILTIN_SCALARS = new Set<string>([
 ]);
 
 export class TypeResolver {
+	/** The project references the Scripting library: its enumerations name types unqualified. */
+	scripting = false;
 	private readonly registered = new Map<string, string>();
 
 	constructor(
@@ -140,7 +143,20 @@ export class TypeResolver {
 			if (cls) return { kind: 'object', className: cls.name, classModule: cls.name };
 		}
 		if (qualifier === 'vba' && BUILTIN_SCALARS.has(last)) return scalarType(last as ScalarTypeName);
-		return { kind: 'object', className: last, classModule: null };
+		// The library's enumerations are types stored as Long (`As VbMsgBoxResult`).
+		const standard = qualifier === undefined || qualifier === 'vba' ? libraryEnum(last) : undefined;
+		const enumeration =
+			standard ??
+			(qualifier === 'scripting' || (qualifier === undefined && this.scripting)
+				? scriptingEnum(last)
+				: undefined);
+		if (enumeration) return scalarType('Long', null, enumeration);
+		return {
+			kind: 'object',
+			className: last,
+			classModule: null,
+			...(qualifier === undefined ? {} : { qualifiedName: type.name }),
+		};
 	}
 
 	/**

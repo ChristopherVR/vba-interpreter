@@ -16,8 +16,13 @@ export function weekdayOf(serial: number, firstDay = 1, locale?: VbaLocale): num
 }
 
 /** The serial day on which week 1 of `year` starts. */
-function weekOneStart(year: number, firstDay: number, firstWeek: number): number {
-	const jan1 = serialDay(year, 1, 1);
+function weekOneStart(
+	year: number,
+	firstDay: number,
+	firstWeek: number,
+	locale: VbaLocale | undefined,
+): number {
+	const jan1 = serialDay(year, 1, 1, locale);
 	const offset = weekdayOf(jan1, firstDay) - 1;
 	if (firstWeek === 2) return offset <= 3 ? jan1 - offset : jan1 + (7 - offset);
 	if (firstWeek === 3) return offset === 0 ? jan1 : jan1 + (7 - offset);
@@ -46,11 +51,12 @@ export function weekOfYear(
 	const fw = firstWeek === 0 ? (locale?.firstWeek ?? SYSTEM_FIRST_WEEK) : firstWeek;
 	const fd = firstDay === 0 ? (locale?.firstDay ?? SYSTEM_FIRST_DAY) : firstDay;
 	const day = Math.floor(serial < 0 ? Math.ceil(serial) : serial);
-	const { year, weekday } = dateParts(day);
-	let start = weekOneStart(year, fd, fw);
-	if (day < start) start = weekOneStart(year - 1, fd, fw);
-	else if (fw === 2 && day >= weekOneStart(year + 1, fd, fw)) {
-		const quirk = formatQuirk && fd === 2 && weekday === 2 && isLeap(year + 1);
+	const { year, weekday } = dateParts(day, locale);
+	let start = weekOneStart(year, fd, fw, locale);
+	if (day < start) start = weekOneStart(year - 1, fd, fw, locale);
+	else if (fw === 2 && day >= weekOneStart(year + 1, fd, fw, locale)) {
+		const quirk =
+			formatQuirk && locale?.calendar !== 'hijri' && fd === 2 && weekday === 2 && isLeap(year + 1);
 		if (!quirk) return 1;
 	}
 	return Math.floor((day - start) / 7) + 1;

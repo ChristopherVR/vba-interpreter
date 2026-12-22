@@ -23,7 +23,18 @@ export type SemanticDiagnosticCode =
 	| 'declare-not-supported'
 	| 'exit-not-allowed'
 	| 'exit-not-in-loop'
-	| 'only-valid-in-object-module';
+	| 'only-valid-in-object-module'
+	| 'constant-assignment'
+	| 'for-each-variable'
+	| 'for-each-array-variable'
+	| 'record-in-variant'
+	| 'object-required'
+	| 'assign-to-array'
+	| 'expected-function'
+	| 'interface-member-missing'
+	| 'object-module-public'
+	| 'object-module-type'
+	| 'object-module-record';
 
 /** The message VBA's editor shows for each code. */
 export const SEMANTIC_MESSAGES: Readonly<Record<SemanticDiagnosticCode, string>> = {
@@ -47,6 +58,21 @@ export const SEMANTIC_MESSAGES: Readonly<Record<SemanticDiagnosticCode, string>>
 	'exit-not-allowed': 'Exit {target} not allowed in {others}',
 	'exit-not-in-loop': 'Exit {target} not within {loop}',
 	'only-valid-in-object-module': 'Only valid in object module',
+	'constant-assignment': 'Assignment to constant not permitted',
+	'for-each-variable': 'For Each control variable must be Variant or Object',
+	'for-each-array-variable': 'For Each control variable on arrays must be Variant',
+	'record-in-variant':
+		'Only user-defined types defined in public object modules can be coerced to or from a variant or passed to late-bound functions',
+	'object-required': 'Object required',
+	'assign-to-array': "Can't assign to array",
+	'expected-function': 'Expected Function or variable',
+	'interface-member-missing':
+		"Object module needs to implement '{member}' for interface '{interface}'",
+	'object-module-public':
+		'Constants, fixed-length strings, arrays, user-defined types and Declare statements not allowed as Public members of object modules',
+	'object-module-type': 'Cannot define a Public user-defined type within an object module',
+	'object-module-record':
+		'Private Enum and user-defined types cannot be used as parameters or return types for public procedures, public data members, or fields of public user defined types',
 };
 
 /** The runtime error an executor raises if it reaches code with this compile error. */
@@ -58,6 +84,9 @@ export const SEMANTIC_ERROR_NUMBERS: Readonly<Partial<Record<SemanticDiagnosticC
 	'method-or-data-member-not-found': 438,
 	'type-mismatch': 13,
 	'expected-array': 13,
+	'record-in-variant': 13,
+	'object-required': 424,
+	'assign-to-array': 13,
 	'declare-not-supported': 445,
 };
 
@@ -110,5 +139,9 @@ function messageOf(code: SemanticDiagnosticCode, detail: string | undefined): st
 		return text
 			.replace('{target}', detail)
 			.replace('{others}', EXIT_OTHERS[detail] ?? 'this procedure');
+	if (code === 'interface-member-missing' && detail) {
+		const [member = '', face = ''] = detail.split('|');
+		return text.replace('{member}', member).replace('{interface}', face);
+	}
 	return text + (detail ? `: ${detail}` : '');
 }

@@ -1,7 +1,7 @@
 // Calling a procedure: its parameters bound to the caller's references (ByRef) or to new cells
 // (ByVal, Optional, ParamArray), its locals and Static variables, the frame it runs in, and what
 // leaving it releases (locals, With subjects, held temporaries), on a normal exit or an error.
-import { VbaArray, VbaRuntimeError, arrayOf, vArr, type Ref, type Value } from '../runtime/index';
+import { VbaArray, VbaRuntimeError, type Ref, type Value } from '../runtime/index';
 import type { BoundProcedure } from '../semantic/index';
 import type { CompileGate } from '../exec/compile-gate';
 import { VbaCompileError, isTrappable } from '../exec/outcome';
@@ -13,6 +13,7 @@ import type { ClassInstance } from './objects/class-instance';
 import { release, retain } from './objects/lifetime';
 import type { RunContext } from './run-context';
 import type { Services } from './services';
+import { ParamArrayCell } from './param-array';
 import { ArrayCell, AutoNewCell, ElementRef, TempCell, VariantCell } from './storage';
 
 /** The cells of one activation, and what its caller lent it until it returns. */
@@ -35,7 +36,7 @@ export class ProcedureInvoker {
 	invoke(
 		p: BoundProcedure,
 		args: readonly (Ref | null)[],
-		rest: readonly Value[],
+		rest: readonly (Ref | null)[],
 		instance: ClassInstance | null,
 		run: RunContext,
 	): MaybeValue {
@@ -108,15 +109,17 @@ export class ProcedureInvoker {
 		code: CompiledProcedure,
 		n: number,
 		args: readonly (Ref | null)[],
-		rest: readonly Value[],
+		rest: readonly (Ref | null)[],
 		a: Activation,
 	): void {
 		for (let i = 0; i < n; i++) {
 			const plan = code.params[i] as CompiledProcedure['params'][number];
 			const arg = args[i] ?? null;
 			let cell: Ref;
-			if (plan.paramArray) cell = new VariantCell(vArr(arrayOf(rest, 0, this.services.session)));
-			else if (arg === null) {
+			if (plan.paramArray) {
+				cell = new ParamArrayCell(rest, this.services.session);
+				for (const ref of rest) borrow(ref, false, a);
+			} else if (arg === null) {
 				if (!plan.optional) throw new VbaRuntimeError(449);
 				cell = plan.cell();
 				if (plan.omitted) cell.set(plan.omitted);
@@ -126,13 +129,7 @@ export class ProcedureInvoker {
 				cell.set(arg.get());
 			}
 			if (cell !== arg) a.owned.push(cell);
-			if (arg instanceof TempCell && arg.value.vt === 9) {
-				retain(arg.value);
-				a.held.push(arg.value);
-			} else if (cell === arg && arg instanceof ElementRef) {
-				arg.array.locked++;
-				a.locks.push(arg.array);
-			}
+			borrow(arg, cell !== arg, a);
 			a.slots[i] = cell;
 		}
 		const result = code.result ? code.result() : new VariantCell();
@@ -158,6 +155,17 @@ export class ProcedureInvoker {
 			store.set(p, s);
 		}
 		return s;
+	}
+}
+
+/** What a call holds of an argument while it runs: a temporary object, an element's array. */
+function borrow(arg: Ref | null, copied: boolean, a: Activation): void {
+	if (arg instanceof TempCell && arg.value.vt === 9) {
+		retain(arg.value);
+		a.held.push(arg.value);
+	} else if (!copied && arg instanceof ElementRef) {
+		arg.array.locked++;
+		a.locks.push(arg.array);
 	}
 }
 

@@ -3,7 +3,13 @@
 // is refused, and no link or junction is ever followed. Writing is off unless asked for and
 // bounded when on, and only the environment variables the host lists are visible. No network, no
 // Shell, no COM.
-import type { VbaFileLimits, VbaObjectFactory, VbaPlatform } from '../runtime/index';
+import type {
+	VbaDeclare,
+	VbaFileLimits,
+	VbaObjectFactory,
+	VbaPlatform,
+	VbaSettings,
+} from '../runtime/index';
 import { NodeFileSystem } from './file-system';
 
 export { NodeFileSystem, type NodeFileSystemOptions } from './file-system';
@@ -24,10 +30,14 @@ export interface NodePlatformOptions {
 	readonly maxTotalBytes?: number;
 	/** How many files and folders it may have added at once (default 10 000); past it, 61. */
 	readonly maxEntries?: number;
+	/** What GetSetting and SaveSetting keep, e.g. `memorySettings()` (default: error 445). */
+	readonly settings?: VbaSettings;
 	/** The clock for Now, Date, Time and Timer (default the machine clock). */
 	readonly clock?: () => Date;
 	/** Extra `CreateObject` classes by ProgID. */
 	readonly objects?: Readonly<Record<string, VbaObjectFactory>>;
+	/** Your own functions for `Declare`d DLL procedures (`'kernel32!GetTickCount'`). */
+	readonly declares?: Readonly<Record<string, VbaDeclare>>;
 }
 
 /** Reads only the listed variables (names without case on Windows), or all of them. */
@@ -43,6 +53,16 @@ export function environFrom(
 		const key = Object.keys(process.env).find((k) => k.toUpperCase() === name.toUpperCase());
 		return key === undefined ? undefined : process.env[key];
 	};
+}
+
+/** The listed variables as `NAME=value`, for `Environ(n)`. */
+export function environListFrom(allow: readonly string[] | 'all'): () => readonly string[] {
+	const read = environFrom(allow);
+	return () =>
+		(allow === 'all' ? Object.keys(process.env) : allow).flatMap((name) => {
+			const value = read(name);
+			return value === undefined ? [] : [`${name}=${value}`];
+		});
 }
 
 /** A Node platform: only what the options grant. */
@@ -61,8 +81,12 @@ export function nodePlatform(options: NodePlatformOptions = {}): VbaPlatform {
 	return Object.freeze({
 		name: 'node',
 		...(files ? { files } : {}),
-		...(options.env ? { environ: environFrom(options.env) } : {}),
+		...(options.env
+			? { environ: environFrom(options.env), environList: environListFrom(options.env) }
+			: {}),
+		...(options.settings ? { settings: options.settings } : {}),
 		...(options.clock ? { clock: options.clock } : {}),
 		...(options.objects ? { objects: options.objects } : {}),
+		...(options.declares ? { declares: options.declares } : {}),
 	});
 }

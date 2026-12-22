@@ -47,36 +47,46 @@ machine's regional settings. Import a preset from `vba-interpreter/runtime` or
 use `makeLocale(overrides)` to replace individual settings from `EN_US`. The
 tag identifies the profile. Setting a tag alone keeps the other fields unchanged.
 
-| Profile           | 4 March 2024 | 15:04:05   | Negative currency example | First week of the year         |
-| ----------------- | ------------ | ---------- | ------------------------- | ------------------------------ |
-| `EN_US` (default) | 3/4/2024     | 3:04:05 PM | ($1,234.50)               | Contains 1 January             |
-| `EN_AU`           | 4/03/2024    | 3:04:05 PM | -$1,234.50                | Contains 1 January             |
-| `EN_GB`           | 04/03/2024   | 15:04:05   | -£1,234.50                | At least four days in the year |
-| `DE_DE`           | 04.03.2024   | 15:04:05   | -1.234,50 €               | At least four days in the year |
-| `FR_FR`           | 04/03/2024   | 15:04:05   | -1 234,50 €               | At least four days in the year |
-| `JA_JP`           | 2024/03/04   | 15:04:05   | -¥1,235                   | Contains 1 January             |
+| Profile           | 4 March 2024 | 15:04:05      | Negative currency example | First week of the year         |
+| ----------------- | ------------ | ------------- | ------------------------- | ------------------------------ |
+| `EN_US` (default) | 3/4/2024     | 3:04:05 PM    | ($1,234.50)               | Contains 1 January             |
+| `EN_AU`           | 4/03/2024    | 3:04:05 PM    | -$1,234.50                | Contains 1 January             |
+| `EN_GB`           | 04/03/2024   | 15:04:05      | -£1,234.50                | At least four days in the year |
+| `DE_DE`           | 04.03.2024   | 15:04:05      | -1.234,50 €               | At least four days in the year |
+| `FR_FR`           | 04/03/2024   | 15:04:05      | -1 234,50 €               | At least four days in the year |
+| `JA_JP`           | 2024/03/04   | 15:04:05      | -¥1,235                   | Contains 1 January             |
+| `ZH_CN`           | 2024/3/4     | 15:04:05      | ¥-1,234.50                | Contains 1 January             |
+| `ZH_TW`           | 2024/3/4     | 下午 03:04:05 | -NT$1,234.50              | Contains 1 January             |
+| `KO_KR`           | 2024-03-04   | 오후 3:04:05  | -₩1,235                   | Contains 1 January             |
 
 French digit groups use a narrow non-breaking space (U+202F). Numeric conversions
 and formatting share the selected punctuation. `CDbl("1,5")` gives 1.5 in
 `DE_DE` and 15 in `EN_US`. [DateValue](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/datevalue-function)
 and `CDate` use the selected date order and accept full and abbreviated month names,
 including `März` and `févr.`. Japanese supports Gregorian dates such as
-`2024年3月4日` and numeric year/month/day. Imperial era dates are unsupported.
+`2024年3月4日`, numeric year/month/day and imperial eras: `令和6年3月4日`, `平成元年5月1日` and
+`R6.3.4` are dates, and `Format(d, "ggge年m月d日")` writes one (`g`, `gg`, `ggg` for the era, `e`
+and `ee` for its year). Chinese and Korean accept their own year, month and day marks.
+
+`Calendar = vbCalHijri` switches the date functions to the Hijri calendar. The session option
+`utcOffset` gives the time zone's offset where the runtime needs one.
 
 The optional `firstDay` and `firstWeek` fields use VBA numbering. Zero in a
 [DatePart](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/datepart-function),
 `DateDiff`, `Weekday` or `Format` week argument selects the regional setting.
 Omitting those arguments keeps VBA's Sunday and 1 January defaults.
 [WeekdayName](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/weekdayname-function)
-uses the system day by default. That day is Sunday in `EN_US` and `JA_JP`, and Monday in the
-other four profiles.
+uses the system day by default. That day is Monday in `EN_AU`, `EN_GB`, `DE_DE`,
+`FR_FR` and `ZH_CN`; each preset's `firstDay` gives it.
 
-The five additional profiles use Windows NLS reference data obtained with
+The Australian, British, German, French and Japanese profiles use Windows NLS reference data obtained with
 [CultureInfo](https://learn.microsoft.com/en-us/dotnet/api/system.globalization.cultureinfo.-ctor?view=netframework-4.8.1)
 on .NET Framework with user overrides disabled. The reference probe in
 `src/runtime/locale.test.ts` records the Windows version and examples.
-Actual Office settings can vary. The profiles do not localize every Boolean
-format, change text collation or model all regional calendars.
+The Chinese and Korean day names follow CLDR; their other settings have not been compared with
+Windows.
+Actual Office settings can vary. The profiles do not localize `CStr(True)` or change text
+collation, and the only calendars are Gregorian and Hijri.
 
 ### ANSI code pages
 
@@ -84,9 +94,8 @@ Set `session.locale` to `makeLocale({ ansiCodePage: 1251 })` for Cyrillic text.
 This field is independent of date and number formats. The
 [single-byte Windows code pages](https://learn.microsoft.com/en-us/windows/win32/intl/code-page-identifiers)
 available are 1250 for Central European, 1251 for Cyrillic and 1252 for Western
-European text. `JA_JP` selects Windows-932 for Japanese. Other built-in
-profiles use 1252 unless overridden. Set `makeLocale({ ansiCodePage: 936 })`
-for Simplified Chinese, 950 for Traditional Chinese or 949 for Korean.
+European text. `JA_JP` selects Windows-932, `ZH_CN` 936,
+`ZH_TW` 950 and `KO_KR` 949. Other built-in profiles use 1252 unless overridden.
 Selecting an encoding alone leaves date and number formats unchanged.
 `WindowsCodePage` accepts all seven pages. `AnsiCodePage`, `ansiChar` and
 `ansiCode` retain their single-byte contract.

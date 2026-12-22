@@ -1,11 +1,14 @@
 // Debugger snapshots contain copies of primitives only. Never read a Ref, dispatch a
 // default member, enumerate a value or initialise an As New variable to inspect it.
 import type { VbaStackFrame } from '../exec/contract';
-import type { Ref } from '../runtime/index';
+import { NOTHING, Udt, VbaArray, typeNameOf, type Ref, type Value } from '../runtime/index';
 import type { Frame } from './frame';
-import { FixedStringCell, ScalarCell, VariantCell } from './storage';
+import { ClassInstance } from './objects/class-instance';
+import { InterfaceView } from './objects/interface-view';
+import { ParamArrayCell } from './param-array';
+import { ElementRef, FieldRef, FixedStringCell, ScalarCell, VariantCell } from './storage';
 
-const LIMITS = { frames: 32, slots: 32, name: 128, text: 256 } as const;
+const LIMITS = { frames: 32, slots: 32, name: 128, text: 256, members: 100 } as const;
 
 export interface DebugLocal {
 	readonly name: string;
@@ -15,6 +18,25 @@ export interface DebugLocal {
 	readonly truncated?: true;
 	/** Last byte of an odd-length binary string. */
 	readonly tailByte?: number;
+}
+
+/** A value of a paused program: its text or number, or one level of a container's members. */
+export interface DebugValue {
+	/** VBA VarType; an array has 8192 added to its element's. */
+	readonly vt: number;
+	readonly typeName: string;
+	/** As in {@link DebugLocal}; null for objects, arrays and records. */
+	readonly value: DebugLocal['value'];
+	readonly truncated?: true;
+	readonly tailByte?: number;
+	/** The elements of an array, the fields of a record or of an object of a class module. */
+	readonly members?: readonly DebugMember[];
+	readonly membersTruncated?: true;
+}
+
+/** A named {@link DebugValue}: a variable, a field, or an element (`(1, 2)`). */
+export interface DebugMember extends DebugValue {
+	readonly name: string;
 }
 
 export interface DebugFrame extends VbaStackFrame {
@@ -59,7 +81,10 @@ function local(name: string, cell: Ref | undefined): DebugLocal | undefined {
 		cell instanceof VariantCell
 	))
 		return;
-	const data = field(cell, 'value');
+	return primitive(name, field(cell, 'value'));
+}
+
+function primitive(name: string, data: unknown): DebugLocal | undefined {
 	if (!data || typeof data !== 'object') return;
 	const vt = field(data, 'vt');
 	if (typeof vt !== 'number') return;
@@ -96,6 +121,81 @@ function local(name: string, cell: Ref | undefined): DebugLocal | undefined {
 			return { name, vt, value: (v < 0n ? '-' : '') + text };
 		}
 	}
+}
+
+const OPAQUE = { vt: 9, typeName: 'Object', value: null } as const;
+
+/** The variable's value without reading it as a program would: As New stays Nothing. */
+const stored = (cell: Ref | undefined | { value: Value }): Value =>
+	(cell && (field(cell, 'value') as Value | undefined)) ?? cellValue(cell);
+
+function cellValue(cell: unknown): Value {
+	return cell instanceof ElementRef || cell instanceof FieldRef || cell instanceof ParamArrayCell
+		? cell.get()
+		: NOTHING;
+}
+
+/** Describes a stored value with one level of members. Runs no program or host code. */
+export function describe(cell: Ref | undefined | { value: Value }, depth = 1): DebugValue {
+	const v = stored(cell);
+	const simple = primitive('', v);
+	if (simple) {
+		const { name, ...rest } = simple;
+		void name;
+		return Object.freeze({ ...rest, typeName: typeNameOf(v) });
+	}
+	const data: unknown = 'v' in v ? v.v : null;
+	if (v.vt === 9) {
+		const o = data instanceof InterfaceView ? data.instance : data;
+		if (o === null) return Object.freeze({ ...OPAQUE, typeName: 'Nothing' });
+		if (!(o instanceof ClassInstance)) return OPAQUE;
+		const all = o.module.variables;
+		const at = (i: number) => (all[i] as { name: string }).name;
+		return container({ vt: 9, typeName: o.module.name }, all.length, depth, at, (i) => o.vars[i]);
+	}
+	if (data instanceof VbaArray) {
+		// The elements may stand for a caller's variables: values() reads those.
+		const values = data.values();
+		const head = { vt: 8192 + data.elemVt, typeName: typeNameOf(v) };
+		const at = (i: number) => `(${indices(data, i).join(', ')})`;
+		return container(head, values.length, depth, at, (i) => ({ value: values[i] as Value }));
+	}
+	if (data instanceof Udt) {
+		const { fields, name } = data.type;
+		const at = (i: number) => (fields[i] as { name: string }).name;
+		const head = { vt: 36, typeName: name };
+		return container(head, fields.length, depth, at, (i) => ({ value: data.values[i] as Value }));
+	}
+	return OPAQUE;
+}
+
+function container(
+	head: { vt: number; typeName: string },
+	count: number,
+	depth: number,
+	name: (i: number) => string,
+	cell: (i: number) => Ref | undefined | { value: Value },
+): DebugValue {
+	if (depth === 0) return Object.freeze({ ...head, value: null });
+	const members: DebugMember[] = [];
+	for (let i = 0; i < Math.min(count, LIMITS.members); i++)
+		members.push(Object.freeze({ name: name(i), ...describe(cell(i), depth - 1) }));
+	return Object.freeze({
+		...head,
+		value: null,
+		members: Object.freeze(members),
+		...(count > LIMITS.members ? { membersTruncated: true as const } : {}),
+	});
+}
+
+/** The subscripts of the element at a storage offset (the first varies fastest). */
+function indices(a: VbaArray, offset: number): number[] {
+	return a.bounds.map((b) => {
+		const size = b.hi - b.lo + 1;
+		const index = b.lo + (offset % size);
+		offset = Math.floor(offset / size);
+		return index;
+	});
 }
 
 function inspect(active: ActiveFrame): DebugFrame {

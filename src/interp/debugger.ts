@@ -1,9 +1,10 @@
 // Optional per-run debugger. It observes executable statement boundaries and returns
-// control to the existing executor. It never evaluates expressions or executes a frame.
+// control to the existing executor. Expressions run only when the host asks (debug-watch.ts).
 import type { VbaStackFrame } from '../exec/contract';
 import { VbaStop } from '../exec/outcome';
 import { VbaAbort } from '../runtime/index';
 import { location, snapshot, type ActiveFrame, type DebugPause } from './debug-snapshot';
+import { PauseInspector, type DebugInspector } from './debug-watch';
 import type { Frame } from './frame';
 import type { RunContext } from './run-context';
 
@@ -23,7 +24,11 @@ export interface DebugRunSettings {
 
 export interface InterpreterDebugger extends DebugRunSettings {
 	/** Called while the run is parked. The run's deadline and cancellation still apply. */
-	readonly onPause: (pause: DebugPause) => DebugCommand | Promise<DebugCommand>;
+	readonly onPause: (
+		pause: DebugPause,
+		/** Variables, watches and edits of the paused run. Absent for a synchronous-only pause. */
+		inspector?: DebugInspector,
+	) => DebugCommand | Promise<DebugCommand>;
 	/** Sampled once at the start of a top-level run or event. Return overrides
 	 * for the static settings, or undefined to run without debugging. */
 	readonly settings?: () => DebugRunSettings | undefined;
@@ -98,6 +103,7 @@ export class DebugSettings {
 export class RunDebugger {
 	private readonly stack: ActiveFrame[] = [];
 
+	private quiet = false;
 	private stepDepth = -1;
 	private syncDepth = 0;
 	private deferred: { reason: DebugPause['reason']; from: VbaStackFrame } | undefined;
@@ -137,7 +143,7 @@ export class RunDebugger {
 
 	before(pc: number): void | Promise<void> {
 		const active = this.stack.at(-1);
-		if (!active) return;
+		if (!active || this.quiet) return;
 		const { frame, pc: previous } = active;
 		const instr = frame.code.code[pc];
 		if (!instr?.sequence) return;
@@ -161,13 +167,13 @@ export class RunDebugger {
 	}
 
 	assertion(): void {
-		this.asserted = true;
+		if (!this.quiet) this.asserted = true;
 	}
 
 	/** Assertions report to the ordinary sink before we pause. */
 	after(): void | Promise<void> {
 		const active = this.stack.at(-1);
-		if (!active) return;
+		if (!active || this.quiet) return;
 		if (this.asserted) {
 			this.asserted = false;
 			if (!this.deferred) return this.pause('assert', active);
@@ -203,8 +209,16 @@ export class RunDebugger {
 		}
 		this.check();
 		const data = snapshot(this.stack, reason, this.syncDepth > 0, from);
-		const command = this.notify(() => this.host.onPause(data));
-		if (!(command instanceof Promise)) return this.resume(command, active.frame.depth);
+		const inspector = this.syncDepth
+			? undefined
+			: new PauseInspector([...this.stack], this.run, (on) => (this.quiet = on));
+		let command = this.notify(() => this.host.onPause(data, inspector));
+		// Evaluations the host asked for and did not wait for still come before its command.
+		if (inspector?.pending) command = Promise.resolve(command);
+		if (!(command instanceof Promise)) {
+			inspector?.close();
+			return this.resume(command, active.frame.depth);
+		}
 		const pending = command.catch(() => {
 			throw failure();
 		});
@@ -212,7 +226,7 @@ export class RunDebugger {
 			pending.catch(() => undefined);
 			throw new VbaAbort('internal', 'Synchronous debugger response required');
 		}
-		return this.wait(pending, active.frame.depth);
+		return this.wait(pending, active.frame.depth, inspector);
 	}
 
 	private check(): void {
@@ -220,7 +234,15 @@ export class RunDebugger {
 		if (this.disposed) throw new VbaAbort('cancel', 'The program was disposed');
 	}
 
-	private async wait(pending: Promise<DebugCommand>, depth: number): Promise<void> {
+	private async wait(
+		answer: Promise<DebugCommand>,
+		depth: number,
+		inspector: PauseInspector | undefined,
+	): Promise<void> {
+		const pending = answer.then(async (command) => {
+			await inspector?.settle();
+			return command;
+		});
 		// Guard.wait races AbortSignal and the deadline. Also honour a poll-only
 		// cancel source and dispose even if the debugger never sends a command.
 		const cancel = new Promise<never>((_, reject) => {
@@ -237,6 +259,7 @@ export class RunDebugger {
 			const command = await this.run.park(this.run.guard.wait(Promise.race([pending, cancel])));
 			this.resume(command, depth);
 		} finally {
+			inspector?.close();
 			clearInterval(timer);
 			this.interrupt = undefined;
 		}

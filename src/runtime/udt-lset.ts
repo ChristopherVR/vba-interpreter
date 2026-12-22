@@ -1,9 +1,12 @@
 // `LSet a = b` between user-defined types ([MS-VBAL] 5.4.3.10): a copy of the source record's
-// memory image into the target's. Only records made of fixed-length strings (nested records
-// included) have an image this runtime can reproduce; any other field is refused honestly (445).
+// memory image into the target's, up to the shorter of the two. Records with a field that holds a
+// pointer (a variable-length String, a Variant, an object, a dynamic array) are refused (445):
+// Office copies the pointer, which leaves two owners of one block and crashes it later.
 // Moved here from the interpreter so every executor shares it.
+import { DEFAULT_ENV, type VbaEnv } from './env';
 import { notSupported } from './errors';
 import type { Udt } from './udt';
+import { imageOf, layoutOf, overwrite } from './udt-image';
 import { vStr, type Value } from './value';
 
 /** The characters of a record of fixed-length strings, or null when another field is present. */
@@ -37,9 +40,16 @@ function spread(u: Udt, text: string, at: number): number {
 }
 
 /** `LSet target = source` for records: the source's image, padded with spaces or cut to size. */
-export function lsetRecord(target: Udt, source: Value): void {
+export function lsetRecord(target: Udt, source: Value, env: VbaEnv = DEFAULT_ENV): void {
 	const to = image(target);
 	const from = source.vt === 36 ? image(source.v) : null;
-	if (to === null || from === null) return notSupported('LSet of a user-defined type');
+	if (to === null || from === null) {
+		const a = layoutOf(target, env);
+		const b = source.vt === 36 ? layoutOf(source.v, env) : null;
+		if (!a || !b) return notSupported('LSet of a user-defined type that holds references');
+		const bytes = imageOf(a);
+		bytes.set(imageOf(b).subarray(0, bytes.length));
+		return overwrite(a, bytes);
+	}
 	spread(target, from.slice(0, to.length).padEnd(to.length, ' '), 0);
 }

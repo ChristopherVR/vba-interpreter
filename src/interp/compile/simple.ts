@@ -228,7 +228,7 @@ function padStatement(
 				const cur = cell.get();
 				if (cur.vt === 36) {
 					if (side === 'right') throw new VbaRuntimeError(13);
-					lsetRecord(cur.v, v);
+					lsetRecord(cur.v, v, f.session);
 					return undefined;
 				}
 				cell.set(alignString(cur, v, side, f.session));

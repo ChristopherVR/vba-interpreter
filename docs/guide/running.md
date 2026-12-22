@@ -143,13 +143,29 @@ static ones and are copied before execution begins.
 `assert`) and a read-only `stack`, innermost frame first. Each frame identifies
 the module, procedure, line and column. Its `locals` contain primitive copies of
 scalar parameters, function results, local and Static variables. The interpreter
-skips objects, arrays, records and external references. Inspection never evaluates
+skips objects, arrays, records and external references. Taking the snapshot never evaluates
 a VBA expression or calls a property getter. Each local has a name, its numeric
 `vt` type and a `value`. Dates use serial numbers, Empty and Null use null, and
 Currency, Decimal and LongLong use exact decimal text. An odd-length binary
 string can have a `tailByte`. The snapshot includes at most 32 frames, examines
 32 slots per frame and limits names to 128 and strings to 256 UTF-16 units.
 `stackTruncated`, `localsTruncated` and `truncated` on strings flag those limits.
+
+#### Watching and editing
+
+`onPause` also receives an `inspector`, valid until you answer the pause (a `synchronous` pause has
+none). `frame` is an index into `stack`, 0 by default.
+
+- `variables(frame?)` lists the frame's variables, with the members of arrays, records and
+  instances to a bounded depth.
+- `evaluate(expression, frame?)` runs a VBA expression in the frame, as the Immediate window does. It
+  may call the program's procedures, which can have side effects.
+- `assign(statement, frame?)` runs an assignment such as `n = 5` or `Set c = Nothing`.
+
+Each answers `{ ok: true, result }` or `{ ok: false, number?, message }`, never a rejection, and
+counts against the run's limits. An expression has at most 1,024 characters, a pause at most 1,024
+requests and a value at most 100 listed members. Names must be declared: looking at a name never
+creates a variable.
 
 Return a command directly or resolve a Promise when the user chooses one.
 

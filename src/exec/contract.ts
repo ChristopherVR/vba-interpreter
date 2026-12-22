@@ -43,8 +43,16 @@ export interface VbaSessionOptions {
 	readonly locale: VbaLocale;
 	/** The current instant, read by `Now`, `Date`, `Time` and `Timer`. */
 	readonly clock: () => Date;
+	/**
+	 * The program's time zone: minutes east of UTC at an instant. The machine's zone by default.
+	 */
+	readonly utcOffset: (at: Date) => number;
 	/** Answers `Environ(name)`; undefined reads as an empty string. */
 	readonly environ: (name: string) => string | undefined;
+	/** The `NAME=value` entries `Environ(n)` counts through. */
+	readonly environList: () => readonly string[];
+	/** What `Command()` returns; an empty string by default. */
+	readonly commandLine: string;
 	/** The project name, the default `Err.Source`. */
 	readonly projectName: string;
 	/**

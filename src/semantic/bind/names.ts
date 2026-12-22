@@ -3,7 +3,14 @@
 // `Err.Number`), UDT fields, With members, and what is left to run time.
 import type { DictionaryAccess, MemberAccess, NameExpression, NameRef } from '../../lang/index';
 import type { Binding } from '../bindings';
-import { fn, isLibraryModule, libraryEntry, libraryMember } from '../library/index';
+import {
+	type LibraryObject,
+	fn,
+	isLibraryModule,
+	libraryEntry,
+	libraryMember,
+	scriptingMember,
+} from '../library/index';
 import { PropertyGroup } from '../procedure';
 import type { ModuleMemberSymbol } from '../module';
 import { memberBinding, isVisible } from '../scope';
@@ -61,10 +68,6 @@ function stringTwin(ref: NameRef, lookup: typeof libraryEntry = libraryEntry) {
 // opted-in projects can use them, and declarations still take priority.
 const load = fn('Load', null, 'special', 'Object', { async: true, statement: true });
 const unload = fn('Unload', null, 'special', 'Object', { async: true, statement: true });
-const formCode: Binding = {
-	kind: 'libraryConstant',
-	entry: { kind: 'constant', name: 'vbFormCode', value: 1, type: scalarType('Long') },
-};
 
 /** Resolves a simple name; reports what cannot be resolved. */
 export function bindName(
@@ -102,13 +105,12 @@ export function bindName(
 		const name = ref.name.toLowerCase();
 		if (use === 'call' && (name === 'load' || name === 'unload'))
 			return ctx.bind(node, { kind: 'libraryFunction', entry: name === 'load' ? load : unload });
-		if (name === 'vbformcode') return ctx.bind(node, formCode);
 	}
 	return ctx.bind(node, undeclared(ctx, ref, use, hasArgs));
 }
 
 function addCallee(ctx: BindContext, b: Binding): void {
-	if (b.kind !== 'procedure' || !ctx.procedure) return;
+	if (b.kind !== 'procedure' || !ctx.procedure || ctx.watching) return;
 	for (const proc of [b.group.method, b.group.get, b.group.let, b.group.set])
 		if (proc) ctx.procedure.facts.callees.add(proc);
 }
@@ -116,14 +118,14 @@ function addCallee(ctx: BindContext, b: Binding): void {
 /** A name nothing declares: a host member at run time, an implicit local, or a compile error. */
 function undeclared(ctx: BindContext, ref: NameRef, use: NameUse, hasArgs: boolean): Binding {
 	const callLike = use === 'call' || use === 'callee' || hasArgs;
-	const explicit = ctx.module.options.explicit;
+	const explicit = ctx.module.options.explicit || ctx.watching;
 	if (ctx.scope.hasDynamicScope) {
 		ctx.dynamic();
 		const fallback = !explicit ? ctx.fallbackLocal(ref) : null;
 		return {
 			kind: 'dynamic',
 			name: ref.name,
-			document: ctx.module.kind === 'document',
+			document: ctx.module.kind === 'document' || ctx.module.kind === 'form',
 			fallback,
 		};
 	}
@@ -217,10 +219,15 @@ function qualifiedMember(
 		case 'libraryObject': {
 			if (object.entry.name === 'Err') return { kind: 'errMember', name: member.name };
 			if (object.entry.name === 'Debug') return { kind: 'debugMember', name: member.name };
+			if (object.entry.name === 'Scripting') return scripting(ctx, object.entry, member);
 			const owner = object.entry.name;
 			const lookup = (name: string) => libraryMember(owner, name);
 			const entry = stringTwin(member, lookup) ?? lookup(member.name);
-			if (entry?.kind === 'object' && isLibraryModule(entry.name) && member.suffix === null)
+			if (
+				entry?.kind === 'object' &&
+				(isLibraryModule(entry.name) || entry.name === 'Err') &&
+				member.suffix === null
+			)
 				return { kind: 'libraryObject', entry };
 			if (entry?.kind === 'function') return { kind: 'libraryFunction', entry };
 			if (entry?.kind === 'constant') return { kind: 'libraryConstant', entry };
@@ -231,6 +238,15 @@ function qualifiedMember(
 			void use;
 			return undefined;
 	}
+}
+
+/** `Scripting.TextCompare`, `Scripting.IOMode.ForReading`. */
+function scripting(ctx: BindContext, owner: LibraryObject, member: NameRef): Binding {
+	const entry = scriptingMember(owner, member.name);
+	if (entry?.kind === 'object') return { kind: 'libraryObject', entry };
+	if (entry?.kind === 'constant') return { kind: 'libraryConstant', entry };
+	ctx.report('method-or-data-member-not-found', member.span, member.name);
+	return { kind: 'unresolved', name: member.name, number: 438 };
 }
 
 /** `object!key` or `!key`: the default member with the key as a String. */

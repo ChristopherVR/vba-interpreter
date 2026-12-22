@@ -1,13 +1,6 @@
 // DateAdd, DateDiff and DatePart ([MS-VBAL] 6.1.2.4.1.1-3).
 import { scalar, toDbl, toLng, toStr } from './coerce';
-import {
-	combine,
-	dateParts,
-	isDateResult,
-	partsToSerial,
-	serialDay,
-	splitSerial,
-} from './date-serial';
+import { combine, dateParts, isDateResult, serialDay, splitSerial } from './date-serial';
 import { dateArg } from './datetime';
 import { VbaRuntimeError } from './errors';
 import { DEFAULT_ENV, type VbaEnv } from './env';
@@ -68,15 +61,15 @@ export function dateAdd(
 		const months = n * (unit === 'yyyy' ? 12 : unit === 'q' ? 3 : 1);
 		// Keep the day and time at the same precision; dateParts rounds through midnight.
 		const day = Math.trunc(d);
-		const p = dateParts(day);
+		const p = dateParts(day, env.locale);
 		const total = p.year * 12 + (p.month - 1) + months;
 		const y = Math.floor(total / 12);
 		const m = total - y * 12 + 1;
 		if (y < 100 || y > 9999) throw new VbaRuntimeError(5);
-		const last = dateParts(partsToSerial(y, m + 1, 0)).day;
+		const last = dateParts(serialDay(y, m + 1, 0, env.locale), env.locale).day;
 		const dayNo = Math.min(p.day, last);
 		const time = Math.abs(d - day);
-		return checkResult(combine(serialDay(y, m, dayNo), time));
+		return checkResult(combine(serialDay(y, m, dayNo, env.locale), time));
 	}
 	if (unit === 'h' || unit === 'n' || unit === 's') {
 		// Shift the time fraction without rounding the base date to whole seconds.
@@ -120,8 +113,8 @@ export function dateDiff(
 	if (a === undefined || b === undefined) return NULL;
 	const unit = parseInterval(name);
 	if (unit === 'ww' && (fd < 0 || fd > 7)) throw new VbaRuntimeError(5);
-	const pa = dateParts(a);
-	const pb = dateParts(b);
+	const pa = dateParts(a, env.locale);
+	const pb = dateParts(b, env.locale);
 	let r: number;
 	switch (unit) {
 		case 'yyyy':
@@ -186,7 +179,7 @@ export function datePart(
 	if (d === undefined) return NULL;
 	if ((unit === 'w' || unit === 'ww') && (fd < 0 || fd > 7)) throw new VbaRuntimeError(5);
 	if (unit === 'ww' && (fw < 0 || fw > 3)) throw new VbaRuntimeError(5);
-	const p = dateParts(d);
+	const p = dateParts(d, env.locale);
 	switch (unit) {
 		case 'yyyy':
 			return vInt(p.year);
@@ -195,7 +188,7 @@ export function datePart(
 		case 'm':
 			return vInt(p.month);
 		case 'y':
-			return vInt(splitSerial(d).day - serialDay(p.year, 1, 1) + 1);
+			return vInt(splitSerial(d).day - serialDay(p.year, 1, 1, env.locale) + 1);
 		case 'd':
 			return vInt(p.day);
 		case 'w':

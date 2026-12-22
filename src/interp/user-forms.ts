@@ -16,6 +16,7 @@ import type {
 	VariableSymbol,
 } from '../semantic/index';
 import { andThen, type MaybePromise, type MaybeValue } from './async';
+import { formOf } from './form-instances';
 import type { Frame } from './frame';
 import type { RunContext } from './run-context';
 import type { HostScope } from './services';
@@ -94,7 +95,13 @@ export class UserForms {
 	/** Load and Unload evaluate their subject once. Only an exact selected
 	 * document object can reach the host callback. Never dispatch an arbitrary member. */
 	statement(unload: boolean, subject: Value, run: RunContext): MaybeValue {
-		const form = this.aliases.get(objectOf(subject));
+		const object = objectOf(subject);
+		const instance = formOf(object);
+		if (instance) {
+			const { formInstances } = run.services;
+			return unload ? formInstances.unload(instance, run) : formInstances.load(instance, run);
+		}
+		const form = this.aliases.get(object);
 		if (!form || !this.eligible(form)) throw new VbaRuntimeError(445);
 		const loaded = this.initialize(form, run);
 		return unload ? andThen(loaded, () => this.unload(form, run)) : loaded;

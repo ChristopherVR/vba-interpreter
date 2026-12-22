@@ -109,11 +109,12 @@ export const MATH: readonly LibraryFunction[] = [
 ];
 
 export const DATES: readonly LibraryFunction[] = [
-	fn('Date', 'date', 'session', ''),
-	fn('Date$', 'dateS', 'session', ''),
+	fn('Calendar', 'calendar', 'session', '', { returns: 'Integer', setter: 'setCalendar' }),
+	fn('Date', 'date', 'session', '', { setter: 'setDate' }),
+	fn('Date$', 'dateS', 'session', '', { setter: 'setDate' }),
 	fn('Now', 'now', 'session', ''),
-	fn('Time', 'time', 'session', ''),
-	fn('Time$', 'timeS', 'session', ''),
+	fn('Time', 'time', 'session', '', { setter: 'setTime' }),
+	fn('Time$', 'timeS', 'session', '', { setter: 'setTime' }),
 	fn('Timer', 'timer', 'session', '', { returns: 'Single' }),
 	fn('DateAdd', 'dateAdd', 'env', 'Interval Number Date'),
 	fn('DateDiff', 'dateDiff', 'env', 'Interval Date1 Date2 FirstDayOfWeek FirstWeekOfYear', {
@@ -145,18 +146,28 @@ export const INFORMATION: readonly LibraryFunction[] = [
 	fn('IsNull', 'isNull', 'pure', 'Expression', { returns: 'Boolean' }),
 	fn('IsNumeric', 'isNumeric', 'env', 'Expression', { returns: 'Boolean' }),
 	fn('IsObject', 'isObject', 'pure', 'Expression', { returns: 'Boolean' }),
+	fn('IMEStatus', 'imeStatus', 'pure', '', { returns: 'Integer' }),
 	fn('TypeName', 'typeName', 'pure', 'VarName', { returns: 'String' }),
 	fn('VarType', 'varType', 'pure', 'VarName', { returns: 'Integer' }),
 	fn('QBColor', 'qbColor', 'pure', 'Color', { returns: 'Long' }),
 	fn('RGB', 'rgb', 'pure', 'Red Green Blue', { returns: 'Long' }),
 ];
 
+const ERL = fn('Erl', null, 'special', '', { returns: 'Long' });
+
+/** Every member of the Information module but the `Err` object. */
+export const INFORMATION_MODULE: readonly LibraryFunction[] = [...INFORMATION, ERL];
+
 // These language built-ins are kept by the executor.
 const INTRINSICS: readonly LibraryFunction[] = [
 	fn('Array', null, 'special', 'ArgList...'),
 	fn('LBound', null, 'special', 'ArrayName Dimension', { required: 1, returns: 'Long' }),
 	fn('UBound', null, 'special', 'ArrayName Dimension', { required: 1, returns: 'Long' }),
-	fn('Erl', null, 'special', '', { returns: 'Long' }),
+	ERL,
+	// The address functions of VBA's hidden module: the executor sees the storage they name.
+	fn('VarPtr', null, 'special', 'Ptr', { returns: 'LongPtr' }),
+	fn('StrPtr', null, 'special', 'Ptr', { returns: 'LongPtr' }),
+	fn('ObjPtr', null, 'special', 'Ptr', { returns: 'LongPtr' }),
 ];
 
 /** Side-effect-free procedures in the standard Interaction module (MS-VBAL 6.1.2.8). */
@@ -167,20 +178,36 @@ export const INTERACTION_EXPRESSIONS: readonly LibraryFunction[] = [
 	fn('Partition', 'partition', 'env', 'Number Start Stop Interval'),
 ];
 
-const INTERACTION: readonly LibraryFunction[] = [
+/** Every member of the Interaction module. */
+export const INTERACTION: readonly LibraryFunction[] = [
 	...INTERACTION_EXPRESSIONS,
 	...twin('Environ', 'environ', 'environ', 'session', 'Expression'),
-	fn('MsgBox', 'msgBox', 'session', 'Prompt Buttons Title', { required: 1, async: true }),
-	fn('InputBox', 'inputBox', 'session', 'Prompt Title Default', { required: 1, async: true }),
+	fn('MsgBox', 'msgBox', 'session', 'Prompt Buttons Title HelpFile Context', {
+		required: 1,
+		async: true,
+	}),
+	fn('InputBox', 'inputBox', 'session', 'Prompt Title Default XPos YPos HelpFile Context', {
+		required: 1,
+		async: true,
+	}),
+	fn('Beep', 'beep', 'session', '', { statement: true }),
 	fn('DoEvents', 'doEvents', 'pure', '', { async: true, returns: 'Integer' }),
 	fn('CallByName', 'callByName', 'list', 'Object ProcName CallType Args...', {
 		async: true,
 		mayReturnObject: true,
 	}),
-	fn('Command', 'command', 'pure', ''),
-	fn('Shell', 'shell', 'pure', 'PathName WindowStyle', { required: 1 }),
-	fn('SendKeys', 'sendKeys', 'pure', 'String Wait', { required: 1, statement: true }),
-	fn('AppActivate', 'appActivate', 'pure', 'Title Wait', { required: 1, statement: true }),
+	...twin('Command', 'command', 'command', 'session', ''),
+	fn('Shell', 'shell', 'session', 'PathName WindowStyle', { required: 1, async: true }),
+	fn('SendKeys', 'sendKeys', 'session', 'String Wait', {
+		required: 1,
+		async: true,
+		statement: true,
+	}),
+	fn('AppActivate', 'appActivate', 'session', 'Title Wait', {
+		required: 1,
+		async: true,
+		statement: true,
+	}),
 	fn('CreateObject', 'createObject', 'session', 'Class ServerName', {
 		required: 1,
 		mayReturnObject: true,
@@ -190,13 +217,20 @@ const INTERACTION: readonly LibraryFunction[] = [
 		async: true,
 		mayReturnObject: true,
 	}),
-	fn('GetSetting', 'getSetting', 'pure', 'AppName Section Key Default', { required: 3 }),
-	fn('SaveSetting', 'saveSetting', 'pure', 'AppName Section Key Setting', { statement: true }),
-	fn('DeleteSetting', 'deleteSetting', 'pure', 'AppName Section Key', {
+	fn('GetSetting', 'getSetting', 'session', 'AppName Section Key Default', {
+		required: 3,
+		async: true,
+	}),
+	fn('SaveSetting', 'saveSetting', 'session', 'AppName Section Key Setting', {
+		statement: true,
+		async: true,
+	}),
+	fn('DeleteSetting', 'deleteSetting', 'session', 'AppName Section Key', {
 		required: 1,
+		async: true,
 		statement: true,
 	}),
-	fn('GetAllSettings', 'getAllSettings', 'pure', 'AppName Section'),
+	fn('GetAllSettings', 'getAllSettings', 'session', 'AppName Section', { async: true }),
 ];
 
 /** Public functions of the standard Financial module (MS-VBAL 6.1.2.6). */
@@ -220,7 +254,7 @@ export const FINANCIAL: readonly LibraryFunction[] = [
  * File system functions, over the session's platform (`VbaPlatform.files`; error 445 without
  * one). Those that reach the platform may wait on it.
  */
-const FILES: LibraryFunction[] = [
+export const FILES: readonly LibraryFunction[] = [
 	...twin('CurDir', 'curDir', 'curDir', 'session', 'Drive', { required: 0 }),
 	...twin('Dir', 'dir', 'dir', 'session', 'PathName Attributes', { required: 0, async: true }),
 	fn('EOF', 'eof', 'session', 'FileNumber'),

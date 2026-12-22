@@ -16,8 +16,8 @@ export const TEXT_COMPARE: CompareMode = 1;
 
 /**
  * Resolves a library function's Compare argument. Omitted Compare uses the module mode.
- * Some functions also accept explicit vbUseCompareOption (-1).
- * Additional numeric modes are not implemented.
+ * Some functions also accept explicit vbUseCompareOption (-1). A locale identifier (LCID) asks
+ * for that locale's text comparison, which here follows the text rules every locale shares.
  */
 export function compareArg(
 	compare: Value | undefined,
@@ -34,6 +34,18 @@ export function compareCode(compare: Value | undefined, env: VbaEnv): number | u
 	return toLng(compare, env);
 }
 
+/**
+ * Whether a number has the form of a Windows locale identifier ([MS-LCID] 2.1): a primary language
+ * in its low ten bits, a sublanguage in the next six and an optional sort order above them. The
+ * user default (1024) and system default (2048) locales count.
+ */
+function isLcid(c: number): boolean {
+	const language = c & 0x3ff;
+	const sublanguage = (c >> 10) & 0x3f;
+	if (c < 0x400 || c > 0xf_ffff || sublanguage === 0) return false;
+	return language === 0 ? c === 0x400 || c === 0x800 : language <= 0x92 && sublanguage <= 0x15;
+}
+
 /** Validate a coerced Compare value, which may need to wait until after other operands. */
 export function resolveCompareCode(
 	c: number | undefined,
@@ -42,5 +54,6 @@ export function resolveCompareCode(
 ): CompareMode {
 	if (c === undefined || (c === -1 && allowExplicitModuleMode)) return moduleCompare;
 	if (c === 0 || c === 1) return c;
+	if (isLcid(c)) return TEXT_COMPARE;
 	throw new VbaRuntimeError(5);
 }

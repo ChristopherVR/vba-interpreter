@@ -1,7 +1,8 @@
 // Custom date and time formats: c d dd ddd dddd ddddd dddddd w ww m mm mmm mmmm q y yy yyyy
 // h hh n nn s ss ttttt AM/PM am/pm A/P a/p AMPM, with "/" and ":" taken from the regional
-// settings. "m" and "mm" right after an hour are minutes.
+// settings, and in Japanese g gg ggg e ee (eras.ts). "m" and "mm" right after an hour are minutes.
 import { dateParts, serialDay, splitSerial } from './date-serial';
+import { eraOf, hasEras } from './eras';
 import { ampmAt, isTtttt, lexSection, type FmtChar } from './format-tokens';
 import type { VbaLocale } from './locale';
 import { checkStringLength, type VbaLimits } from './limits';
@@ -27,7 +28,10 @@ const RUNS: Readonly<Record<string, readonly number[]>> = {
 	c: [1],
 };
 
-function tokenize(chars: readonly FmtChar[]): DateTok[] {
+const ERA_RUNS: typeof RUNS = { ...RUNS, g: [3, 2, 1], e: [2, 1] };
+
+function tokenize(chars: readonly FmtChar[], loc: VbaLocale): DateTok[] {
+	const runs = hasEras(loc) ? ERA_RUNS : RUNS;
 	const out: DateTok[] = [];
 	for (let i = 0; i < chars.length;) {
 		const ch = chars[i] as FmtChar;
@@ -59,7 +63,7 @@ function tokenize(chars: readonly FmtChar[]): DateTok[] {
 			i += 5;
 			continue;
 		}
-		const lengths = RUNS[lower];
+		const lengths = runs[lower];
 		if (lengths) {
 			let run = 0;
 			const max = lengths[0] as number;
@@ -91,9 +95,9 @@ export function renderDate(
 	loc: VbaLocale,
 	opts: DateFormatOptions,
 ): string {
-	const toks = tokenize(lexSection(section));
+	const toks = tokenize(lexSection(section), loc);
 	const twelve = toks.some((t) => t.k === 'ampm');
-	const p = dateParts(serial);
+	const p = dateParts(serial, loc);
 	let out = '';
 	let afterHour = false;
 	for (const tok of toks) {
@@ -107,7 +111,7 @@ export function renderDate(
 			continue;
 		}
 		if (tok.k === 'ampm') {
-			out += ampmText(tok.text, p.hour, loc);
+			out += opts.rawSep ? (p.hour < 12 ? loc.am : loc.pm) : ampmText(tok.text, p.hour, loc);
 			continue;
 		}
 		const t = tok.t;
@@ -141,11 +145,19 @@ export function renderDate(
 			case 'y':
 				out +=
 					t === 'y'
-						? String(dayOfYear(serial, p.year))
+						? String(dayOfYear(serial, p.year, loc))
 						: t === 'yy'
 							? pad(p.year % 100)
 							: pad(p.year, 4);
 				break;
+			case 'g':
+				out += eraOf(p.year, p.month, p.day)?.names[3 - t.length] ?? '';
+				break;
+			case 'e': {
+				const year = eraOf(p.year, p.month, p.day)?.year ?? p.year;
+				out += t === 'ee' ? pad(year) : String(year);
+				break;
+			}
 			case 'h': {
 				const h = twelve ? p.hour % 12 || 12 : p.hour;
 				out += t === 'hh' ? pad(h) : String(h);
@@ -161,7 +173,7 @@ export function renderDate(
 				out += longTime(serial, loc);
 		}
 		if (t[0] === 'h') afterHour = true;
-		else if ('dwmqyns'.includes(t[0] as string)) afterHour = false;
+		else if ('dwmqynsge'.includes(t[0] as string)) afterHour = false;
 		checkStringLength(out.length, opts.limits);
 	}
 	checkStringLength(out.length, opts.limits);
@@ -180,8 +192,8 @@ function ampmText(marker: string, hour: number, loc: VbaLocale): string {
 	return text;
 }
 
-function dayOfYear(serial: number, year: number): number {
-	return splitSerial(serial).day - serialDay(year, 1, 1) + 1;
+function dayOfYear(serial: number, year: number, loc: VbaLocale): number {
+	return splitSerial(serial).day - serialDay(year, 1, 1, loc) + 1;
 }
 
 function dayToken(

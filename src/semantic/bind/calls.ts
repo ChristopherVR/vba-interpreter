@@ -3,11 +3,12 @@
 // arguments of compiled procedures and library functions to their parameters.
 import { isStaticallyTyped, typedLengthVt, type BoundLookup } from '../operands';
 import type { Argument, Expression, Statement } from '../../lang/index';
-import type { Binding, BoundArgument, CallSite, Invocation } from '../bindings';
+import type { ArgumentPassing, Binding, BoundArgument, CallSite, Invocation } from '../bindings';
 import type { LibraryFunction } from '../library/index';
 import type { BoundProcedure, PropertyGroup } from '../procedure';
 import type { ParamSymbol } from '../symbols';
 import { VARIANT, type StaticType } from '../types';
+import { checkVariantValue } from './checks';
 import type { BindContext } from './context';
 import type { ExpressionBinder } from './expressions';
 import { bindArgument, isReference, referenceTarget } from './references';
@@ -51,7 +52,7 @@ export function bindInvocation(
 	for (const a of args)
 		if (a.value) {
 			if (invocation.kind === 'index') binder.value(a.value);
-			else binder.objectValue(a.value);
+			else checkVariantValue(ctx, a.value, binder.objectValue(a.value));
 		}
 	if (invocation.kind === 'index') return invocation.elementType;
 	// A late-bound member receives its arguments by reference: it may write a variable passed.
@@ -122,6 +123,7 @@ export function matchArgs(
 		() => null,
 	);
 	const rest: (Expression | null)[] = [];
+	const restPassing: ArgumentPassing[] = [];
 	let position = 0;
 	for (const a of args) {
 		if (a.name) {
@@ -134,7 +136,9 @@ export function matchArgs(
 			continue;
 		}
 		if (paramArray >= 0 && position >= paramArray) {
-			rest.push(a.value);
+			const byRef = a.value !== null && restIsReference(binder, a.value);
+			rest.push(byRef ? referenceTarget(binder, a.value as Expression) : a.value);
+			restPassing.push(byRef ? 'ref' : 'temp');
 			position++;
 			continue;
 		}
@@ -150,7 +154,15 @@ export function matchArgs(
 		if (!p.optional && !p.paramArray && slots[i] === null && i < slots.length)
 			ctx.report('argument-not-optional', at.span, p.name);
 	});
-	return { params: slots, rest };
+	return { params: slots, rest, ...(rest.length > 0 ? { restPassing } : {}) };
+}
+
+/** A variable in a ParamArray's place is passed by reference, as each other ByRef argument is. */
+function restIsReference(binder: ExpressionBinder, e: Expression): boolean {
+	checkVariantValue(binder.ctx, e, binder.objectValue(e));
+	if (!isReference(binder, e)) return false;
+	binder.markWrite(referenceTarget(binder, e), 'byref');
+	return true;
 }
 
 /** Matches arguments to a library function; every argument is passed by value. */
@@ -180,18 +192,18 @@ function matchLibrary(
 		if (a.name) {
 			const i = entry.params.findIndex((p) => p.toLowerCase() === a.name?.name.toLowerCase());
 			if (i < 0 || i >= fixed) ctx.report('named-argument-not-found', a.name.span, a.name.name);
-			else slots[i] = arg(binder, a.value);
+			else slots[i] = arg(binder, entry, a.value);
 			continue;
 		}
 		if (position >= fixed) {
 			if (entry.paramArray && a.value) rest.push(a.value);
 			else if (entry.name === 'DimArray') ctx.report('argument-not-optional', a.span, entry.name);
 			else if (!entry.paramArray) ctx.report('wrong-number-of-arguments', a.span, entry.name);
-			if (a.value) binder.value(a.value);
+			if (a.value) argument(binder, entry, a.value);
 			position++;
 			continue;
 		}
-		slots[position] = omitted(a) ? null : arg(binder, a.value);
+		slots[position] = omitted(a) ? null : arg(binder, entry, a.value);
 		position++;
 	}
 	const given = slots.filter((s) => s !== null).length + rest.length;
@@ -204,9 +216,21 @@ function matchLibrary(
 	return { params: slots, rest };
 }
 
-const arg = (binder: ExpressionBinder, e: Expression | null): BoundArgument | null => {
+/** The library functions that take a record's storage rather than its value. */
+const TAKES_RECORD = new Set(['Len', 'LenB', 'VarPtr']);
+
+function argument(binder: ExpressionBinder, entry: LibraryFunction, e: Expression): void {
+	const type = binder.value(e);
+	if (!TAKES_RECORD.has(entry.name)) checkVariantValue(binder.ctx, e, type);
+}
+
+const arg = (
+	binder: ExpressionBinder,
+	entry: LibraryFunction,
+	e: Expression | null,
+): BoundArgument | null => {
 	if (!e) return null;
-	binder.value(e);
+	argument(binder, entry, e);
 	return { expression: e, passing: 'value' };
 };
 

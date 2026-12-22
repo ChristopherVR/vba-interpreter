@@ -235,8 +235,21 @@ export interface DeclareSymbol {
 	readonly module: string;
 	/** Visible from other modules (not declared `Private`). */
 	readonly isPublic: boolean;
+	/** Its parameters as declared (`As Any` is Variant). */
+	readonly params: readonly DeclareParam[];
+	/** The declared result of a `Function`; null for a `Sub`. */
+	readonly returns: StaticType | null;
 	/** Its AST node. */
 	readonly declaration: DeclareStatement;
+}
+
+/** A parameter of a `Declare` statement. */
+export interface DeclareParam {
+	readonly name: string;
+	readonly byVal: boolean;
+	readonly optional: boolean;
+	readonly paramArray: boolean;
+	readonly type: StaticType;
 }
 
 /** Hands out program-wide unique ids. */

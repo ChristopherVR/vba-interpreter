@@ -129,6 +129,8 @@ export interface CallSite {
 	readonly params: readonly (BoundArgument | null)[];
 	/** The ParamArray tail; null where an argument was omitted (`F(1, , 3)`: Missing). */
 	readonly rest: readonly (Expression | null)[];
+	/** How each argument of a procedure's `rest` is passed: 'ref' for the caller's own variable. */
+	readonly restPassing?: readonly ArgumentPassing[];
 }
 
 /**

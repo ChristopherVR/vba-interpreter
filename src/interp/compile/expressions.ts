@@ -15,7 +15,6 @@ import {
 	NULL,
 	VbaRuntimeError,
 	curFromNumber,
-	notSupported,
 	vBool,
 	vCur,
 	vDate,
@@ -43,9 +42,10 @@ import { invocationValue } from './calls';
 import type { CompileContext } from './context';
 import { memberValue, nameValue } from './names';
 import { referenceOf, type RefCompiler } from './refs';
+import { notArray } from './addresses';
 import { doubleValue, currencyValue, asCurrency } from './double-expression';
 import { DynamicNames } from './dynamic';
-import type { Access, Eval, RefEval } from './types';
+import { fail, type Access, type Eval, type RefEval } from './types';
 
 type Handler<K extends Expression['kind']> = (
 	x: ExpressionCompiler,
@@ -104,6 +104,8 @@ const HANDLERS: Table = {
 	},
 	Paren: (x, e) => x.value(e.expression),
 	Unary: (x, e) => {
+		if (e.operator === 'Not' && x.ctx.typeOf(e.operand).kind === 'array')
+			return notArray(x, e.operand);
 		const strict = !isVariant(x.ctx.typeOf(e.operand));
 		const op = unaryOperator(e.operator, strict);
 		const a = operand(x.value(e.operand));
@@ -150,7 +152,13 @@ const HANDLERS: Table = {
 		const type = x.ctx.typeOf(e);
 		return (f) => x.ctx.services.createObject(type, f.run);
 	},
-	AddressOf: () => () => notSupported('AddressOf'),
+	// An opaque address: it can be stored, compared and passed on, but no DLL can call it.
+	AddressOf: (x, e) => {
+		const b = x.ctx.binding(e.procedure);
+		const proc = b?.kind === 'procedure' ? b.group.any : null;
+		if (!proc) return fail(35);
+		return (f) => vLLng(BigInt(f.session.addresses.of(proc)));
+	},
 	// `#n` in `Input(count, #n)`: the `#` only marks the file number.
 	FileNumber: (x, e) => x.scalar(e.expression),
 	InvalidExpression: () => () => {

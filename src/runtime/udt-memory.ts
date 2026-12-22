@@ -28,6 +28,7 @@ function scalarStorage(vt: number): Layout {
 		case VT.Date:
 		case VT.LongLong:
 		case VT.String:
+		case VT.Object:
 			return pointer;
 		case VT.Variant:
 			return { bytes: 24, alignment: 8 };

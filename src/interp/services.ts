@@ -11,8 +11,10 @@ import type {
 	UdtSymbol,
 } from '../semantic/index';
 import type { MaybePromise, MaybeValue } from './async';
-import type { CompiledProcedure } from './compile/types';
+import type { AssignmentStatement } from '../lang/index';
+import type { CompiledProcedure, Eval } from './compile/types';
 import type { DebugSettings } from './debugger';
+import type { FormInstances } from './form-instances';
 import type { LibraryDispatch } from './library';
 import type { DataStructs } from './objects/data-structs';
 import type { ClassInstance } from './objects/class-instance';
@@ -35,6 +37,10 @@ export interface HostScope {
 	readonly debugger?: DebugSettings;
 	readonly lazyUserForms: readonly string[];
 	readonly unloadUserForm?: (module: string, form: VbaObject) => MaybePromise<boolean>;
+	readonly createUserForm?: (
+		module: string,
+		form: VbaObject,
+	) => MaybePromise<VbaObject | undefined>;
 	readonly dataStructs: DataStructs;
 	readonly takeHostEvents?: () => readonly HostEvent[];
 	/** `options.globals`, by lower-case name. */
@@ -46,6 +52,7 @@ export interface HostScope {
 
 export interface Services {
 	readonly forms: UserForms;
+	readonly formInstances: FormInstances;
 	readonly program: BoundProgram;
 	readonly session: VbaSession;
 	readonly host: HostScope;
@@ -55,6 +62,8 @@ export interface Services {
 	readonly debug: VbaObject;
 	moduleState(m: BoundModule): ModuleState;
 	compiled(p: BoundProcedure): CompiledProcedure;
+	/** Compiles a debugger's watch or assignment in the scope of a procedure. */
+	watch(p: BoundProcedure, s: AssignmentStatement, kind: 'value' | 'assign'): Eval;
 	/**
 	 * Calls a procedure. `args[i]` is the reference for parameter i (null when omitted), `rest` the
 	 * ParamArray tail; `instance` is `Me` in a class module.
@@ -62,7 +71,7 @@ export interface Services {
 	invoke(
 		p: BoundProcedure,
 		args: readonly (Ref | null)[],
-		rest: readonly Value[],
+		rest: readonly (Ref | null)[],
 		instance: ClassInstance | null,
 		run: RunContext,
 	): MaybeValue;
@@ -73,8 +82,16 @@ export interface Services {
 	createObject(type: StaticType, run: RunContext): MaybeValue;
 	/** The default instance of a class with `VB_PredeclaredId`. */
 	defaultInstance(m: BoundModule, run: RunContext): MaybeValue;
+	/** Lets go of a form's default instance (Unload). */
+	dropDefault(o: ClassInstance): void;
 	/** Converts an object to what a variable of `type` holds (an interface view, or the instance). */
 	castObject(type: StaticType): (v: Value) => Value;
+	/** As `enter`, for an event of a form the run may be waiting on (a modal Show). */
+	enterModal<T>(
+		waiting: () => boolean,
+		work: (run: RunContext) => MaybePromise<T>,
+		halted: T,
+	): MaybePromise<T>;
 	/** The run in progress (compile-time constant evaluation outside a run gets a fresh one). */
 	activeRun(): RunContext;
 	/**

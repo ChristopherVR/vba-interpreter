@@ -5,6 +5,7 @@ import { basicAssignment, type Binding } from '../bindings';
 import { OBJECT, VARIANT, isVariant, scalarType, widerScalar, type StaticType } from '../types';
 import { bindInvocation } from './calls';
 import type { BindContext } from './context';
+import { checkObjectOperand, checkRead, checkTarget } from './checks';
 import { bindDictionary, bindingType, bindMember, bindName, type NameUse } from './names';
 
 const LITERAL_TYPES = {
@@ -25,7 +26,9 @@ export class ExpressionBinder {
 	/** Binds an expression that is read for its value. */
 	value(e: Expression): StaticType {
 		this.ctx.reads.push(e);
-		return this.ctx.type(e, this.bind(e, 'value'));
+		const type = this.ctx.type(e, this.bind(e, 'value'));
+		checkRead(this.ctx, e);
+		return type;
 	}
 
 	/** Binds a value that is passed on as it is (an object stays an object). */
@@ -44,6 +47,7 @@ export class ExpressionBinder {
 	/** Binds an assignment target and marks the variable it writes. */
 	target(e: Expression, assignment: 'Let' | 'Set' | AssignmentStatement): StaticType {
 		const type = this.ctx.type(e, this.bind(e, 'target'));
+		checkTarget(this.ctx, e);
 		if (typeof assignment !== 'string') {
 			const binding = this.ctx.table.bindings.get(e);
 			const basic = basicAssignment(
@@ -176,11 +180,16 @@ export class ExpressionBinder {
 				return this.value(e.expression);
 			case 'Unary': {
 				const t = this.value(e.operand);
-				return e.operator === 'Not' || isVariant(t) ? t : t;
+				// `Not` of an array variable reads its descriptor's address, a LongPtr.
+				return e.operator === 'Not' && t.kind === 'array' ? LITERAL_TYPES.LongLong : t;
 			}
 			case 'Binary':
-				if (e.operator === 'Is')
-					return this.binary(e.operator, this.objectValue(e.left), this.objectValue(e.right));
+				if (e.operator === 'Is') {
+					const [left, right] = [this.objectValue(e.left), this.objectValue(e.right)];
+					checkObjectOperand(this.ctx, e.left, left);
+					checkObjectOperand(this.ctx, e.right, right);
+					return this.binary(e.operator, left, right);
+				}
 				return this.binary(e.operator, this.value(e.left), this.value(e.right));
 			case 'TypeOf':
 				this.objectValue(e.expression);
@@ -190,8 +199,13 @@ export class ExpressionBinder {
 				if (t.kind !== 'object') this.ctx.report('invalid-qualifier', e.type.span, e.type.name);
 				return t;
 			}
-			case 'AddressOf':
+			case 'AddressOf': {
+				this.qualifier(e.procedure);
+				const b = this.ctx.table.bindings.get(e.procedure);
+				if (b?.kind !== 'procedure' && b?.kind !== 'unresolved')
+					this.ctx.report('sub-or-function-not-defined', e.procedure.span);
 				return scalarType('LongLong');
+			}
 			case 'FileNumber':
 				return this.value(e.expression);
 			case 'InvalidExpression':

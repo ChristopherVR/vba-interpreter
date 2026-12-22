@@ -184,3 +184,64 @@ describe('TextStream', () => {
 		expect(out).toEqual([' 14  0 ', ' 14  0 ', ' 14  0 ', ' 0  10 ']);
 	});
 });
+
+describe('FileSystemObject drives, special folders, types and versions', () => {
+	const exe = new Uint8Array(64);
+	exe.set([0x4d, 0x5a]);
+	exe.set([0xbd, 0x04, 0xef, 0xfe, 0, 0, 1, 0, 2, 0, 1, 0, 4, 0, 3, 0], 32);
+	const files = (extra: object = {}) =>
+		browserPlatform({
+			files: Object.assign(
+				new MemoryFileSystem({ files: { 'a.txt': 'x', 'b.dat': 'x', 'tmp/c': 'x', 'p.exe': exe } }),
+				extra,
+			),
+		});
+
+	it("has the platform's one drive", async () => {
+		const { out, result } = await run(
+			[
+				'Dim d As Object: Set d = fso.GetDrive("c:\\")',
+				'Debug.Print d; d.DriveLetter; d.DriveType; d.IsReady; d.RootFolder; fso.Drives.Count',
+				'Debug.Print TypeName(d); d Is fso.GetFile("a.txt").Drive; d.FreeSpace; d.FileSystem',
+				'For Each d In fso.Drives: Debug.Print d.Path: Next',
+				'On Error Resume Next',
+				'Set d = fso.GetDrive("Q"): Debug.Print Err.Number: Err.Clear',
+				'Set d = fso.GetDrive("abc"): Debug.Print Err.Number: Err.Clear',
+				'Debug.Print fso.GetDrive("C").VolumeName: Debug.Print Err.Number',
+			],
+			files({ driveInfo: () => ({ freeSpace: 5e9, fileSystem: 'NTFS' }) }),
+		);
+		expect(result.status).toBe('completed');
+		expect(out).toEqual(
+			['C:C 2 TrueC:\\ 1 ', 'DriveTrue 5000000000 NTFS', 'C:', '68', '5', '445'].map((l) =>
+				/^\d+$/.test(l) ? ` ${l} ` : l,
+			),
+		);
+	});
+
+	it('finds the special folders the platform names', async () => {
+		const { out } = await run(
+			[
+				'Debug.Print fso.GetSpecialFolder(2).Path; fso.GetSpecialFolder(2).Files.Count',
+				'On Error Resume Next',
+				'Debug.Print fso.GetSpecialFolder(0).Path: Debug.Print Err.Number: Err.Clear',
+				'Debug.Print fso.GetSpecialFolder(3).Path: Debug.Print Err.Number',
+			],
+			files({ specialFolders: { temporary: 'C:\\tmp' } }),
+		);
+		expect(out).toEqual(['C:\\tmp 1 ', ' 445 ', ' 5 ']);
+	});
+
+	it('describes types and reads versions', async () => {
+		const { out } = await run(
+			[
+				'Debug.Print fso.GetFile("a.txt").Type; ","; fso.GetFile("b.dat").Type; ","; fso.GetFolder("tmp").Type',
+				'Debug.Print "[" & fso.GetFileVersion("p.exe") & "][" & fso.GetFileVersion("a.txt") & "]"',
+				'On Error Resume Next',
+				'Debug.Print fso.GetFileVersion("none"): Debug.Print Err.Number',
+			],
+			files(),
+		);
+		expect(out).toEqual(['Text Document,DAT File,File folder', '[1.2.3.4][]', ' 53 ']);
+	});
+});

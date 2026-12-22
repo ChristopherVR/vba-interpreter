@@ -8,6 +8,7 @@
 //   as its LAST, optional parameter (a session is an environment);
 // - a function that reads or changes session state (Rnd, Now, MsgBox, Environ) takes the session
 //   as its FIRST parameter.
+import { AddressSpace } from './addresses';
 import { DEFAULT_ENV, machineUtcOffset, type VbaEnv, type WorkMeter } from './env';
 import { ErrObject } from './err-object';
 import type { MaybePromise } from './host';
@@ -20,9 +21,31 @@ import { SANDBOX_PLATFORM, type VbaObjectFactory, type VbaPlatform } from './pla
 /** The dialogs `MsgBox` and `InputBox` delegate to. Either may answer asynchronously. */
 export interface VbaUi {
 	/** Returns the `VbMsgBoxResult` of the button pressed (1 OK, 2 Cancel, 6 Yes, 7 No, ...). */
-	msgBox(prompt: string, buttons: number, title: string): MaybePromise<number>;
+	msgBox(prompt: string, buttons: number, title: string, help?: DialogHelp): MaybePromise<number>;
 	/** Returns the text entered, or `null` for Cancel (InputBox then returns ""). */
-	inputBox(prompt: string, title: string, defaultText: string): MaybePromise<string | null>;
+	inputBox(
+		prompt: string,
+		title: string,
+		defaultText: string,
+		options?: InputBoxOptions,
+	): MaybePromise<string | null>;
+	/** `Beep`. Without it a Beep makes no sound, as on a machine with none. */
+	beep?(): void;
+}
+
+/** The `HelpFile` and `Context` arguments of a dialog, when the program gave them. */
+export interface DialogHelp {
+	readonly file: string;
+	readonly context: number;
+}
+
+/** The arguments of `InputBox` beyond its texts; each is present only when the program gave it. */
+export interface InputBoxOptions {
+	/** The distance of the dialog from the left of the screen, in twips. */
+	readonly x?: number;
+	/** The distance of the dialog from the top of the screen, in twips. */
+	readonly y?: number;
+	readonly help?: DialogHelp;
 }
 
 /** Where `Debug.Print` writes; `Debug.Assert False` calls `assertFailed`. */
@@ -64,6 +87,23 @@ export interface VbaSession extends VbaEnv {
 	 * string is ignored, so a host may back it with a plain object.
 	 */
 	readonly environ: (name: string) => string | undefined;
+	/** The `"NAME=value"` entries `Environ(n)` counts through. */
+	readonly environList: () => readonly string[];
+	/** What `Command()` returns. */
+	readonly commandLine: string;
+	/** How far `Date =` and `Time =` moved this program's clock from the host's. */
+	readonly clockAdjust: { millis: number };
+	/** The regional settings; `Calendar = vbCalHijri` swaps in their Hijri form. */
+	locale: VbaLocale;
+	/** What `Calendar = vbCalGreg` goes back to. */
+	readonly calendar: { readonly gregorian: VbaLocale };
+	/** The addresses VarPtr, StrPtr and ObjPtr gave out. */
+	readonly addresses: AddressSpace;
+	/**
+	 * The line a `Debug.Print` ending in `;` or `,` left open; null when the executor asked for
+	 * one sink line per statement.
+	 */
+	readonly debugLine: { text: string; open: boolean } | null;
 	/** The project name, the default `Err.Source`. */
 	readonly projectName: string;
 	/** The capabilities the program runs with (files, environment, objects); the sandbox by default. */
@@ -86,6 +126,15 @@ export interface SessionOptions {
 	readonly debug?: DebugSink;
 	/** Looks up `Environ` variables (default none are defined). */
 	readonly environ?: (name: string) => string | undefined;
+	/** The `"NAME=value"` entries `Environ(n)` counts through (default none). */
+	readonly environList?: () => readonly string[];
+	/** What `Command()` returns (default ""). */
+	readonly commandLine?: string;
+	/**
+	 * Keep a `Debug.Print` line open after a trailing separator, as VBA does. The executor must
+	 * then call `flushDebug` when a run ends (default false: every statement ends its line).
+	 */
+	readonly continueDebugLines?: boolean;
 	/** The current instant (default the machine's clock). */
 	readonly clock?: () => Date;
 	/** Minutes east of UTC at an instant (default: the machine's time zone). */
@@ -111,10 +160,23 @@ export function createSession(options: SessionOptions = {}): VbaSession {
 	const objectFactories = new Map<string, VbaObjectFactory>();
 	for (const [id, make] of Object.entries(platform.objects ?? {}))
 		objectFactories.set(id.toLowerCase(), make);
+	const hostClock = options.clock ?? platform.clock ?? DEFAULT_ENV.clock;
+	const clockAdjust = { millis: 0 };
+	const locale = options.locale ?? EN_US;
 	return {
-		locale: options.locale ?? EN_US,
+		locale,
 		limits: options.limits ?? DEFAULT_LIMITS,
-		clock: options.clock ?? platform.clock ?? DEFAULT_ENV.clock,
+		clock: () =>
+			clockAdjust.millis === 0 ? hostClock() : new Date(hostClock().getTime() + clockAdjust.millis),
+		clockAdjust,
+		calendar: {
+			gregorian:
+				locale.calendar === 'hijri'
+					? Object.freeze({ ...locale, calendar: 'gregorian' as const })
+					: locale,
+		},
+		addresses: new AddressSpace(),
+		debugLine: options.continueDebugLines ? { text: '', open: false } : null,
 		utcOffset: options.utcOffset ?? machineUtcOffset,
 		likeCache: new LikePatternCache(),
 		meter: options.meter,
@@ -123,6 +185,8 @@ export function createSession(options: SessionOptions = {}): VbaSession {
 		ui: options.ui,
 		debug: options.debug ?? { print: () => undefined },
 		environ: options.environ ?? platform.environ ?? (() => undefined),
+		environList: options.environList ?? platform.environList ?? (() => []),
+		commandLine: options.commandLine ?? '',
 		projectName,
 		platform,
 		objectFactories,

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { makeEnv } from '../env';
 import { VbaRuntimeError } from '../errors';
 import type { VbaObject } from '../host';
 import { makeLimits } from '../limits';
@@ -7,6 +8,7 @@ import { EMPTY, NULL, vBool, vInt, vStr, type Value } from '../value';
 import { createRegExp } from './regexp';
 import { foldText, foldUnit } from './regexp-fold';
 import { parsePattern } from './regexp-syntax';
+import { findMatches } from './regexp-match';
 import { compilePattern } from './regexp-program';
 
 /** A string of UTF-16 code units. */
@@ -145,32 +147,43 @@ describe('VBScript.RegExp', () => {
 		expect(matches(regExp('(a)\\101'), 'aA')).toEqual(['aA@0']);
 	});
 
-	it('refuses what JavaScript would match differently', () => {
-		const refused = [
-			'(?:(a)|b)+',
-			'((a)|b)+',
-			'(?:(a)?b)+',
-			'(z)((a+)?(b+)?(c))*',
-			'(a*)*',
-			'(a*)+',
-			'(?:|a)*',
-			'(a|)*',
-			'(a*)?',
-			'(a\\1)+',
-			'\\c1',
-			'\\c',
-			'[\\c_]',
-		];
-		for (const p of refused) {
+	it('keeps captures from earlier rounds and accepts an empty last round', () => {
+		const groups = (pattern: string, subject: string) => {
+			const { root: _, groups: n } = parsePattern(pattern);
+			const [m] = findMatches(
+				compilePattern(pattern, { ignoreCase: false, multiLine: false }),
+				subject,
+				false,
+				makeEnv(),
+			);
+			expect(m?.groups).toHaveLength(n);
+			return [m?.value, ...(m?.groups ?? [])];
+		};
+		expect(groups('(?:(a)|b)+', 'ab')).toEqual(['ab', 'a']);
+		expect(groups('((a)|b)+', 'ab')).toEqual(['ab', 'b', 'a']);
+		expect(groups('(?:(a)?b)+', 'abb')).toEqual(['abb', 'a']);
+		expect(groups('(z)((a+)?(b+)?(c))*', 'zaacbbbcac')).toEqual([
+			'zaacbbbcac',
+			'z',
+			'ac',
+			'a',
+			'bbb',
+			'c',
+		]);
+		expect(groups('(a*)*', 'b')).toEqual(['', '']);
+		expect(groups('(a*)*', 'aab')).toEqual(['aa', '']);
+		expect(groups('(?:|a)*', 'aa')).toEqual(['']);
+		expect(groups('(?:|a)*b', 'aab')).toEqual(['aab']);
+		expect(groups('(a*)?', 'b')).toEqual(['', '']);
+		expect(groups('(a+)+', 'aa')).toEqual(['aa', 'aa']);
+	});
+
+	it('refuses the constructs whose matching is not known', () => {
+		for (const p of ['(a\\1)+', '\\c1', '\\c', '[\\c_]']) {
 			const e = error(() => compilePattern(p, { ignoreCase: false, multiLine: false }));
 			expect([p, e?.number]).toEqual([p, 445]);
 			expect(e?.description).toMatch(/not supported in this environment$/);
 		}
-		const allowed = ['(a)+', '(a|b)+', '(?:(a)b)+', '(?=a)*', '(\\w)\\1*', '(a*){2}', '(?:a*b)*'];
-		for (const p of allowed)
-			expect(
-				error(() => compilePattern(p, { ignoreCase: false, multiLine: false })),
-			).toBeUndefined();
 	});
 
 	it('respects the collection and string limits', () => {

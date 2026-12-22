@@ -17,6 +17,7 @@ import { createSession, type Ref, type Value, type VbaObject } from '../runtime/
 import { bindProgram, type BoundProcedure, type BoundProgram } from '../semantic/index';
 import { CompileGate } from '../exec/compile-gate';
 import { DebugSettings, type InterpreterDebugger } from './debugger';
+import { findDeclare } from './compile/declares';
 import { DataStructs } from './objects/data-structs';
 import { InterpreterCore } from './core';
 import type { RunContext } from './run-context';
@@ -35,6 +36,14 @@ export interface InterpreterOptions extends VbaProgramOptions {
 	/** Close a selected form after QueryClose accepts Unload. Return whether it
 	 * was visible so the interpreter can raise Deactivate before dropping state. */
 	readonly unloadUserForm?: (module: string, form: VbaObject) => boolean | Promise<boolean>;
+	/** The object behind each instance of a form module (`kind: 'form'`): its members (`Show`,
+	 * `Caption`, the controls) complete the instance's, and the events it raises run the module's
+	 * handlers (`Click` runs UserForm_Click, `OK_Click` the handler of the control OK). Return
+	 * undefined for a form that only runs as code. `form` is the instance itself. */
+	readonly createUserForm?: (
+		module: string,
+		form: VbaObject,
+	) => VbaObject | undefined | Promise<VbaObject | undefined>;
 	/** Exact external type names available to plain Basic New. Each synchronous factory
 	 * supplies a fresh data object. No host service or class discovery is performed. */
 	readonly dataStructs?: Readonly<Record<string, () => VbaObject>>;
@@ -62,11 +71,15 @@ class Interpreter implements VbaProgram {
 		this.bound = bindProgram(options.modules, {
 			userForms: options.modules.some(
 				(m) =>
-					m.kind === 'document' &&
-					selected.has(m.name.toLowerCase()) &&
-					documentObjects.has(m.name.toLowerCase()),
+					m.kind === 'form' ||
+					(m.kind === 'document' &&
+						selected.has(m.name.toLowerCase()) &&
+						documentObjects.has(m.name.toLowerCase())),
 			),
+			formObjects: options.createUserForm !== undefined,
 			dataStructs: dataStructs.names(),
+			declares: (lib, entry) =>
+				findDeclare(options.session?.platform?.declares, lib, entry) !== undefined,
 			...(options.constants ? { constants: options.constants } : {}),
 			globals: Object.keys(options.globals ?? {}),
 			globalObject: options.globalObject !== undefined,
@@ -88,6 +101,10 @@ class Interpreter implements VbaProgram {
 			...(s.debug ? { debug: s.debug } : {}),
 			...(s.environ ? { environ: s.environ } : {}),
 			...(s.clock ? { clock: s.clock } : {}),
+			...(s.utcOffset ? { utcOffset: s.utcOffset } : {}),
+			...(s.environList ? { environList: s.environList } : {}),
+			...(s.commandLine ? { commandLine: s.commandLine } : {}),
+			continueDebugLines: true,
 			...(s.projectName ? { projectName: s.projectName } : {}),
 			...(s.platform ? { platform: s.platform } : {}),
 		});
@@ -99,6 +116,7 @@ class Interpreter implements VbaProgram {
 				...(options.debugger ? { debugger: new DebugSettings(options.debugger) } : {}),
 				lazyUserForms,
 				...(options.unloadUserForm ? { unloadUserForm: options.unloadUserForm } : {}),
+				...(options.createUserForm ? { createUserForm: options.createUserForm } : {}),
 				globals: normalizeDocumentObjects(options.globals),
 				...(options.takeHostEvents ? { takeHostEvents: options.takeHostEvents } : {}),
 				globalObject: options.globalObject,
@@ -181,7 +199,12 @@ class Interpreter implements VbaProgram {
 	): Promise<VbaRunResult> {
 		const blocked = this.gate.blocking(proc);
 		if (blocked) return Promise.resolve(compileFailure(blocked));
-		const body = (run: RunContext) => this.core.invoke(proc, args(), [], null, run);
+		const fixed = proc.params.at(-1)?.paramArray ? proc.params.length - 1 : undefined;
+		const body = (run: RunContext) => {
+			const refs = args();
+			const rest = fixed === undefined ? [] : refs.slice(fixed);
+			return this.core.invoke(proc, refs.slice(0, fixed), rest, null, run);
+		};
 		const joined = this.scheduler.joinable;
 		if (joined) return this.scheduler.nested(joined, body, isFunction);
 		return this.scheduler.serial(() => this.scheduler.execute(body, isFunction));

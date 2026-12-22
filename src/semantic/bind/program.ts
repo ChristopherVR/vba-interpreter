@@ -14,7 +14,9 @@ import { BindingTable, BoundProgram, readMayCall } from '../program';
 import type { BoundProcedure } from '../procedure';
 import { ProcedureScope, ProjectScope, ScopeChain, type HostNames } from '../scope';
 import { IdSource, type ConstSymbol } from '../symbols';
+import { usesScripting } from '../library/index';
 import { TypeIndex, TypeResolver } from '../types-resolve';
+import { checkInterfaces, checkPublicMembers } from './checks';
 import { BindContext } from './context';
 import { ExpressionBinder } from './expressions';
 import { collectLocals } from './locals';
@@ -46,6 +48,10 @@ export interface BindOptions {
 	readonly documentObjects?: Iterable<string>;
 	/** Bind Load, Unload and vbFormCode for a project with host-backed UserForms. */
 	readonly userForms?: boolean;
+	/** Instances of form modules have a host object (undeclared names in a form may be its). */
+	readonly formObjects?: boolean;
+	/** Whether the host provides the procedure `entry` of a `Declare`d library. */
+	readonly declares?: (lib: string, entry: string) => boolean;
 	/** Parser limits and the current year for date literals without one. */
 	readonly parse?: Pick<ParseOptions, 'limits' | 'currentYear'>;
 }
@@ -59,8 +65,9 @@ export function bindProgram(
 	const ids = new IdSource();
 	const index = new TypeIndex();
 	const types = new TypeResolver(index, options.dataStructs);
+	types.scripting = inputs.some((input) => usesScripting(input.source));
 	const table = new BindingTable();
-	const declarer = new ModuleDeclarer(ids, index, types, sink);
+	const declarer = new ModuleDeclarer(ids, index, types, sink, options.declares);
 	const modules = inputs.map((input) => {
 		const { module: ast, diagnostics } = parseModule(input.source, {
 			...options.parse,
@@ -84,29 +91,36 @@ export function bindProgram(
 		globalObject: options.globalObject ?? false,
 		documents: lower(options.documentObjects),
 		userForms: options.userForms === true,
+		formObjects: options.formObjects === true,
+		scripting: types.scripting,
 	};
 	const project = new ProjectScope(modules, host);
 	const make = (m: BoundModule, p: BoundProcedure | null, scope: ProcedureScope | null) =>
 		new BindContext(m, p, new ScopeChain(m, project, scope), scope, table, sink, ids, types);
+	const contexts = new Map<BoundProcedure, BindContext>();
 	for (const m of modules) {
 		bindModuleLevel(new ExpressionBinder(make(m, null, null)), m);
 		for (const p of m.procedures) {
 			const scope = new ProcedureScope();
 			for (const param of p.params) scope.declare(param);
 			const ctx = make(m, p, scope);
+			contexts.set(p, ctx);
 			collectLocals(ctx, p.declaration.body);
 			new StatementBinder(new ExpressionBinder(ctx)).block(p.declaration.body);
 			summarizeImplicitCalls(ctx, p);
+			ctx.reads.length = 0;
 		}
 		orderConsts(m, table);
 		connectHandlers(m, sink);
+		checkInterfaces(m, sink);
+		checkPublicMembers(m, sink);
 	}
 	for (const d of sink.items) {
 		if (d.severity !== 'error') continue;
 		const m = modules.find((x) => x.name === d.module);
 		if (m) m.hasErrors = true;
 	}
-	return new BoundProgram(modules, sink.items, table);
+	return new BoundProgram(modules, sink.items, table, contexts);
 }
 
 /** Binds the constant expressions at module level: Const values, Enum values, bounds, defaults. */

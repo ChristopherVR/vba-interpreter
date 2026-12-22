@@ -82,7 +82,7 @@ Function Main() As String
 
 it.each([
 	['RSet a = b', { status: 'compile' }],
-	['boxed = a: RSet boxed = b', { status: 'runtime', error: { number: 13 } }],
+	['boxed = a: RSet boxed = b', { status: 'compile' }],
 	['LSet a = b: Main = a.Field', { ok: true, value: { vt: 8, v: 'NEW' } }],
 	['RSet a.Field = "X": Main = a.Field', { ok: true, value: { vt: 8, v: '  X' } }],
 ] as const)('distinguishes record copies from right alignment: %s', async (statement, expected) => {

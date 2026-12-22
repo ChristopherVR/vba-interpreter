@@ -4,6 +4,7 @@ import type { Expression } from '../../lang/index';
 import type { ArgumentPassing, BoundArgument } from '../bindings';
 import type { ParamSymbol } from '../symbols';
 import type { StaticType } from '../types';
+import { checkVariantValue } from './checks';
 import type { ExpressionBinder } from './expressions';
 
 /** The passing form of one argument, marking a variable passed ByRef. */
@@ -15,7 +16,8 @@ export function bindArgument(
 	if (!e) return null;
 	// An object passed to a Variant or Object parameter stays an object; a typed parameter reads
 	// its default member.
-	if (p.type.kind === 'variant' || p.type.kind === 'object') binder.objectValue(e);
+	if (p.type.kind === 'variant') checkVariantValue(binder.ctx, e, binder.objectValue(e));
+	else if (p.type.kind === 'object') binder.objectValue(e);
 	else binder.value(e);
 	let passing: ArgumentPassing = 'value';
 	if (p.passing === 'ByRef') {

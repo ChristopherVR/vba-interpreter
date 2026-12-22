@@ -2,14 +2,8 @@
 // a procedure of the project, a library function, an array element, a member of a run-time
 // object, or the default member / element decided at run time.
 import type { Argument, Expression, Statement } from '../../lang/index';
-import {
-	VbaRuntimeError,
-	lenOfType,
-	letAs,
-	notSupported,
-	type Ref,
-	type Value,
-} from '../../runtime/index';
+import { VbaRuntimeError, lenOfType, letAs, type Ref, type Value } from '../../runtime/index';
+import { declareCall } from './declares';
 import { andThen, type MaybeValue } from '../async';
 import type { Binding, Invocation, PropertyGroup, CallSite } from '../../semantic/index';
 import type { Frame } from '../frame';
@@ -18,6 +12,7 @@ import { InterfaceView } from '../objects/interface-view';
 import { indexOf, indexValue, member, objectOf } from '../objects/members';
 import { scalarOf } from '../ops';
 import { TempCell } from '../storage';
+import { addressCall } from './addresses';
 import { collect, lateArgs, libraryArgs, memberArguments, siteArgs, type Part } from './args';
 import { fail, type Access, type Compiler, type Eval } from './types';
 
@@ -41,12 +36,14 @@ export function invocationValue(
 			return indexed(x, base, args, access, value);
 		}
 		case 'declare':
-			return () => notSupported(`Calling the DLL procedure ${inv.symbol.name} (Declare)`);
+			return declareCall(x, inv.symbol, args);
 		case 'library': {
 			if (inv.typedLength !== undefined) {
 				const size = lenOfType(inv.typedLength);
 				return () => size;
 			}
+			const address = addressCall(x, inv.entry, inv.site);
+			if (address) return address;
 			const call = x.ctx.services.library.compile(
 				inv.entry,
 				x.ctx.module,
@@ -104,7 +101,7 @@ export function procedureCall(
 	};
 }
 
-type Args = { refs: (Ref | null)[]; rest: Value[] };
+type Args = { refs: (Ref | null)[]; rest: (Ref | null)[] };
 
 /** Where `Me` of the called procedure comes from: none, the caller's own, or the member's object. */
 function receiverOf(

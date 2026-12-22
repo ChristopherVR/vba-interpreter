@@ -1,6 +1,6 @@
 // The File, Folder, Files and Folders objects of Scripting.FileSystemObject, and CreateFolder,
 // which the FileSystemObject shares with Folders.Add.
-import { VbaRuntimeError, notSupported, raise } from '../errors';
+import { VbaRuntimeError, raise } from '../errors';
 import { makeFolder as makeFolderEntry } from '../files/changes';
 import { childPath } from '../files/paths';
 import { andThen } from '../files/work';
@@ -9,6 +9,7 @@ import type { MaybePromise, VbaObject } from '../host';
 import type { VbaFilePath } from '../platform';
 import type { VbaSession } from '../session';
 import { EMPTY, NOTHING, vBool, vLng, vObj, vStr, type Value } from '../value';
+import { driveObject, fileType } from './fso-drives';
 import {
 	createTextFile,
 	dateOf,
@@ -91,8 +92,14 @@ function common(kind: 'file' | 'directory', missing: number) {
 					? NOTHING
 					: vObj(makeFolder({ session: it.session, path: it.path.slice(0, -1) })),
 		},
-		Drive: { get: () => notSupported('Drive') },
-		Type: { get: () => notSupported('Type') },
+		Drive: { params: [], get: (it: Item) => driveObject(it.session, makeFolder) },
+		Type: {
+			params: [],
+			get: (it: Item) =>
+				andThen(stat(it, kind, missing), () =>
+					vStr(kind === 'directory' ? 'File folder' : fileType(it.path.at(-1) ?? '')),
+				),
+		},
 	};
 }
 

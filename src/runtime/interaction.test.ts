@@ -121,7 +121,9 @@ describe('Interaction', () => {
 	});
 
 	it('names what the sandbox cannot do', async () => {
-		expect(failure(() => shell())).toBe('445 Shell is not supported in this environment');
+		expect(failure(() => shell(createSession(), vStr('x')))).toBe(
+			'445 Shell is not supported in this environment',
+		);
 		expect(failure(() => createObject(createSession(), vStr('Excel.Application')))).toMatch(
 			/^429 /,
 		);

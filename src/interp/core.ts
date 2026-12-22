@@ -13,9 +13,11 @@ import type {
 	UdtSymbol,
 } from '../semantic/index';
 import type { MaybePromise, MaybeValue } from './async';
-import type { CompiledProcedure } from './compile/types';
+import type { AssignmentStatement } from '../lang/index';
+import type { CompiledProcedure, Eval } from './compile/types';
 import { DeclaredValues } from './declared-values';
 import { ProcedureInvoker } from './invoke';
+import { FormInstances } from './form-instances';
 import { LibraryDispatch } from './library';
 import { LimitGuard, type CancelSources } from '../exec/limit-guard';
 import { ModuleRuntime } from './module-runtime';
@@ -35,6 +37,7 @@ export class InterpreterCore implements Services {
 	readonly library = new LibraryDispatch();
 	readonly err: VbaObject;
 	readonly debug: VbaObject;
+	readonly formInstances: FormInstances = new FormInstances(this);
 	/** The run in progress (runs are serialised by the scheduler). */
 	current: RunContext | null = null;
 	readonly scheduler: RunScheduler;
@@ -117,6 +120,10 @@ export class InterpreterCore implements Services {
 		return c;
 	}
 
+	watch(p: BoundProcedure, s: AssignmentStatement, kind: 'value' | 'assign'): Eval {
+		return this.runtime(p.module).watch(p, s, kind);
+	}
+
 	newRun(cancel: CancelSources = {}): RunContext {
 		return new RunContext(this.session, new LimitGuard(this.limits, cancel), this);
 	}
@@ -127,6 +134,16 @@ export class InterpreterCore implements Services {
 
 	enter<T>(work: (run: RunContext) => MaybePromise<T>, halted: T): MaybePromise<T> {
 		return this.scheduler.enter(work, halted);
+	}
+
+	enterModal<T>(
+		waiting: () => boolean,
+		work: (run: RunContext) => MaybePromise<T>,
+		halted: T,
+	): MaybePromise<T> {
+		return this.scheduler.joinable
+			? this.scheduler.enter(work, halted)
+			: this.scheduler.enterModal(waiting, work, halted);
 	}
 
 	lastReleased(o: Terminable): void {
@@ -142,7 +159,7 @@ export class InterpreterCore implements Services {
 	invoke(
 		p: BoundProcedure,
 		args: readonly (Ref | null)[],
-		rest: readonly Value[],
+		rest: readonly (Ref | null)[],
 		instance: ClassInstance | null,
 		run: RunContext,
 	): MaybeValue {
@@ -169,6 +186,10 @@ export class InterpreterCore implements Services {
 
 	defaultInstance(m: BoundModule, run: RunContext): MaybeValue {
 		return this.objects.defaultInstance(m, run);
+	}
+
+	dropDefault(o: ClassInstance): void {
+		this.objects.dropDefault(o);
 	}
 
 	castObject(type: StaticType): (v: Value) => Value {

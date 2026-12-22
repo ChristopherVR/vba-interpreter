@@ -4,7 +4,9 @@
 // statements, 429 for objects nobody registered). The runtime never reaches Node's or the
 // browser's APIs itself: `vba-interpreter/node` and `vba-interpreter/browser` build platforms.
 import type { MaybePromise, VbaObject } from './host';
+import type { Ref } from './ref';
 import type { VbaSession } from './session';
+import type { Value } from './value';
 
 /**
  * A path inside a platform's file system: the names under its root, in order, already checked by
@@ -41,6 +43,19 @@ export interface VbaFileAttributes {
 export interface VbaDirEntry extends VbaFileStat {
 	/** The name as stored (its case kept). */
 	readonly name: string;
+}
+
+/** The properties of a `Drive` object only the platform can know. */
+export interface VbaDriveInfo {
+	/** 0 unknown, 1 removable, 2 fixed (the default), 3 network, 4 CD-ROM, 5 RAM disk. */
+	readonly driveType?: number;
+	/** `NTFS`, `FAT32`, ... */
+	readonly fileSystem?: string;
+	readonly volumeName?: string;
+	readonly serialNumber?: number;
+	/** Bytes. */
+	readonly totalSize?: number;
+	readonly freeSpace?: number;
 }
 
 /** Limits a file system puts on what a program may hold or write. */
@@ -93,9 +108,25 @@ export interface VbaFileSystem {
 	removeDirectory(path: VbaFilePath): MaybePromise<void>;
 	/** Moves a file or folder; the target must not exist (error 58). */
 	rename(from: VbaFilePath, to: VbaFilePath): MaybePromise<void>;
+	/** What `FileSystemObject.GetDrive` tells about the drive; a value left out raises 445. */
+	driveInfo?(): MaybePromise<VbaDriveInfo>;
+	/** What `GetSpecialFolder` returns, as paths on this drive; one left out raises 445. */
+	readonly specialFolders?: {
+		readonly windows?: string;
+		readonly system?: string;
+		readonly temporary?: string;
+	};
 	/** `SetAttr`: sets the flags exactly as given (a flag it cannot keep is ignored); absent means error 75. */
 	setAttributes?(path: VbaFilePath, attributes: VbaFileAttributes): MaybePromise<void>;
 }
+
+/**
+ * Stands in for a DLL procedure. `args` has one reference per declared parameter, its value
+ * converted to the declared type; setting one changes the caller's variable when it was passed
+ * ByRef, or is a String variable passed ByVal (a DLL writes into its buffer). The result is
+ * converted to the declared type.
+ */
+export type VbaDeclare = (args: readonly Ref[], session: VbaSession) => MaybePromise<Value | void>;
 
 /** Makes the object `CreateObject("ProgId")` returns. Synchronous; its members may wait. */
 export type VbaObjectFactory = (session: VbaSession) => VbaObject;
@@ -111,6 +142,13 @@ export interface VbaPlatform {
 	readonly files?: VbaFileSystem;
 	/** `Environ(name)`; absent: every variable reads as "". */
 	readonly environ?: (name: string) => string | undefined;
+	/**
+	 * What `Environ(n)` counts through: `"NAME=value"` entries, in order. Absent: `Environ(n)`
+	 * reads as "" for every number.
+	 */
+	readonly environList?: () => readonly string[];
+	/** What GetSetting and SaveSetting read and write; absent: error 445. */
+	readonly settings?: VbaSettings;
 	/** The current instant for Now, Date, Time, Timer and Randomize; absent: the machine clock. */
 	readonly clock?: () => Date;
 	/**
@@ -119,8 +157,35 @@ export interface VbaPlatform {
 	 * other ProgID raises 429: there is no COM.
 	 */
 	readonly objects?: Readonly<Record<string, VbaObjectFactory>>;
+	/**
+	 * The host's own functions for `Declare`d DLL procedures, by library and entry point
+	 * (`'kernel32!GetTickCount'`; case and `.dll` do not matter, and an `Alias` is the entry
+	 * point). No DLL is ever loaded: a procedure without a function here raises 445.
+	 */
+	readonly declares?: Readonly<Record<string, VbaDeclare>>;
+	/** `Shell(command, windowStyle)`: starts a program and answers its task ID. Absent: error 445. */
+	readonly shell?: (command: string, windowStyle: number) => MaybePromise<number>;
+	/** `SendKeys keys, wait`; absent: error 445. */
+	readonly sendKeys?: (keys: string, wait: boolean) => MaybePromise<void>;
+	/** `AppActivate title, wait`, with the title or a task ID as text; absent: error 445. */
+	readonly appActivate?: (title: string, wait: boolean) => MaybePromise<void>;
 	/** `GetObject(path, class)`; absent: error 429. */
 	readonly getObject?: (path: string, progId: string) => MaybePromise<VbaObject>;
+}
+
+/**
+ * What `GetSetting`, `SaveSetting`, `DeleteSetting` and `GetAllSettings` keep: a table of the
+ * host's own, never the registry. `memorySettings()` makes one in memory. Names compare without
+ * case. An implementation bounds what a program may store.
+ */
+export interface VbaSettings {
+	/** A setting's text; undefined when it was never saved. */
+	get(app: string, section: string, key: string): MaybePromise<string | undefined>;
+	set(app: string, section: string, key: string, value: string): MaybePromise<void>;
+	/** Deletes a key, a whole section or a whole application; false when there was nothing. */
+	remove(app: string, section?: string, key?: string): MaybePromise<boolean>;
+	/** The keys and values of a section, in the order they were saved. */
+	list(app: string, section: string): MaybePromise<readonly (readonly [string, string])[]>;
 }
 
 /** The sandbox: no capability at all. */

@@ -22,7 +22,7 @@ import { andThen, type MaybePromise, type MaybeValue } from '../async';
 import type { RunContext } from '../run-context';
 import type { Services } from '../services';
 import { AutoNewCell, letPlaceOfRef, TempCell } from '../storage';
-import { counted, type Counted } from './lifetime';
+import { counted, escape, type Counted } from './lifetime';
 
 /** Internal VBA calls may lend named storage. The public object protocol carries only values. */
 export type NamedRefs = ReadonlyMap<string, Ref>;
@@ -44,6 +44,11 @@ export class ClassInstance implements VbaObject, Counted {
 	private refs = 0;
 	private escaped = false;
 	private terminated = false;
+	/** A form's host object: members the module does not declare are its. */
+	base: VbaObject | null = null;
+	/** Calls to the host object that have not answered yet (a modal Show). */
+	awaited = 0;
+	onTerminated: (() => void) | null = null;
 
 	constructor(
 		readonly module: BoundModule,
@@ -160,7 +165,7 @@ export class ClassInstance implements VbaObject, Counted {
 	): MaybeValue {
 		const group =
 			name === '' ? this.module.defaultMember : this.module.members.get(name.toLowerCase());
-		if (!group) throw new VbaRuntimeError(438);
+		if (!group) return this.inherited(name, access, args, named, value);
 		if (!(group instanceof PropertyGroup)) {
 			if (group.kind !== 'variable' || (!group.isPublic && !internal))
 				throw new VbaRuntimeError(438);
@@ -189,6 +194,41 @@ export class ClassInstance implements VbaObject, Counted {
 		}
 		const placed = place(contract ?? proc, args, named, value);
 		return this.services.invoke(proc, placed.args, placed.rest, this, run);
+	}
+
+	private inherited(...call: Parameters<ClassInstance['askBase']>): MaybeValue {
+		const r = this.askBase(...call);
+		if (!(r instanceof Promise)) return r;
+		this.awaited++;
+		return r.finally(() => this.awaited--);
+	}
+
+	private askBase(
+		name: string,
+		access: Access,
+		args: readonly (Ref | null)[],
+		named: NamedRefs | undefined,
+		value: Value | undefined,
+	): MaybeValue {
+		const o = this.base;
+		if (!o) throw new VbaRuntimeError(438);
+		// The host may keep what it is given: those objects are no longer counted.
+		const given = (v: Value): Value => {
+			escape(v);
+			return v;
+		};
+		const list = args.map((a) => (a ? given(a.get()) : MISSING));
+		const byName = named && new Map([...named].map(([k, ref]) => [k, given(ref.get())] as const));
+		switch (access) {
+			case 'get':
+				return o.get(name, list, byName);
+			case 'call':
+				return o.call(name, list, byName);
+			case 'let':
+				return andThen(o.let(name, list, given(value ?? MISSING)), () => EMPTY);
+			case 'set':
+				return andThen(o.set(name, list, given(value ?? MISSING) as VObj), () => EMPTY);
+		}
 	}
 
 	private field(
@@ -230,12 +270,15 @@ export class ClassInstance implements VbaObject, Counted {
 	terminate(run: RunContext): MaybeValue | undefined {
 		if (this.terminated || this.escaped || this.refs > 0) return undefined;
 		this.terminated = true;
-		const p = this.module.groups.get('class_terminate')?.method;
+		const p = this.module.groups.get(
+			this.module.kind === 'form' ? 'userform_terminate' : 'class_terminate',
+		)?.method;
 		const done = (): undefined => {
 			for (const ref of this.vars) {
 				const v = ref instanceof AutoNewCell ? ref.peek() : ref.get();
 				if (v.vt === 9 && v.v !== null) ref.set({ vt: 9, v: null });
 			}
+			this.onTerminated?.();
 			return undefined;
 		};
 		if (!p) return done();
@@ -260,7 +303,7 @@ export function place(
 	args: readonly (Ref | null)[],
 	named: NamedRefs | undefined,
 	value: Value | undefined,
-): { args: (Ref | null)[]; rest: Value[] } {
+): { args: (Ref | null)[]; rest: (Ref | null)[] } {
 	const params = proc.params;
 	const fixed = params.at(-1)?.paramArray ? params.length - 1 : params.length;
 	const valueSlot = value === undefined ? -1 : fixed - 1;
@@ -278,7 +321,7 @@ export function place(
 		);
 	}
 	while (out.length < limit) out.push(null);
-	const rest = args.slice(limit).map((a) => a?.get() ?? MISSING);
+	const rest = args.slice(limit);
 	if (valueSlot >= 0) out[valueSlot] = new TempCell(value as Value);
 	return { args: out, rest };
 }

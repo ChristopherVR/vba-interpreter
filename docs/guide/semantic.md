@@ -31,6 +31,11 @@ on bad code. Options say what the host provides, since that changes how names bi
 - `BoundProgram`: the modules and diagnostics, and lookups keyed by syntax tree node:
   `binding(node)`, `invocation(node)`, `withBlock(node)`, `typeOf(node)`, plus
   `module(name)` and `findGroup('Module1.Foo')`.
+- `Diagnostic`: a compile error as the VBA editor reports it, with a stable `code`. Besides
+  undeclared names and wrong arguments it covers assigning to a constant or a whole array, the
+  control variable of `For Each`, a record put in a Variant, a missing `Implements` member and what
+  an object module may not declare `Public`. Only what the declared types make certain is reported;
+  the rest is left to run time.
 - `BoundModule`: one module's options (`Option Base`, `Compare`, `Explicit`, `Private Module`),
   variables, constants, enums, user-defined types, events, `Declare`s, procedures grouped by name,
   `Implements`, default member and `WithEvents` handlers, and whether it has compile errors.

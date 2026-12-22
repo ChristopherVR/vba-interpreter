@@ -47,6 +47,8 @@ export interface ObjectType {
 	readonly className: string | null;
 	/** The class module of the project it names, when it names one. */
 	readonly classModule: string | null;
+	/** The name as written when a library qualifies it (`Scripting.Dictionary`). */
+	readonly qualifiedName?: string;
 	/** Exact host-registered type name for a plain Basic data structure. */
 	readonly dataStruct?: string;
 }

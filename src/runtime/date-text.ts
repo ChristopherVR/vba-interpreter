@@ -1,7 +1,9 @@
 // Dates to and from text under the regional settings ([MS-VBAL] 5.5.1.2.4): the default display
 // of a Date (`CStr`), and the date/time parser behind CDate, DateValue, TimeValue and IsDate.
-import { combine, dateParts, isDateResult, partsToSerial } from './date-serial';
+import { combine, dateParts, isDateResult, serialDay, splitSerial } from './date-serial';
 import { currentYear, DEFAULT_ENV } from './env';
+import { eraDate, hasEras } from './eras';
+import { HIJRI_TWO_DIGIT_YEAR_MAX, hijriMonthDays } from './hijri';
 import { EN_US, type VbaLocale } from './locale';
 
 const pad = (n: number, width = 2): string => n.toString().padStart(width, '0');
@@ -11,6 +13,10 @@ const pad = (n: number, width = 2): string => n.toString().padStart(width, '0');
  * 2049 by default and on the capture machine): 0..49 is 2000..2049, 50..99 is 1950..1999.
  */
 export const TWO_DIGIT_YEAR_MAX = 2049;
+
+/** The two-digit year window of the calendar a locale selects. */
+export const twoDigitYearMax = (loc: VbaLocale): number =>
+	loc.calendar === 'hijri' ? HIJRI_TWO_DIGIT_YEAR_MAX : TWO_DIGIT_YEAR_MAX;
 
 /**
  * Applies the two-digit year window to a year below 100. DateSerial passes negative years too,
@@ -32,7 +38,7 @@ export function formatDatePattern(
 	loc: VbaLocale = EN_US,
 	padYear = false,
 ): string {
-	const p = dateParts(serial);
+	const p = dateParts(serial, loc);
 	const twelve = /AM\/PM|A\/P/i.test(pattern);
 	const tokens =
 		pattern.match(/AM\/PM|A\/P|d{1,4}|m{1,4}|y{2,4}|h{1,2}|n{1,2}|s{1,2}|[\s\S]/gi) ?? [];
@@ -85,19 +91,18 @@ export function formatDatePattern(
  * `padYear` for Format.
  */
 export function dateToStr(serial: number, loc: VbaLocale = EN_US, padYear = false): string {
-	const p = dateParts(serial);
-	const hasTime = p.hour !== 0 || p.minute !== 0 || p.second !== 0;
-	const isEpochDay = p.year === 1899 && p.month === 12 && p.day === 30;
-	if (isEpochDay) return formatDatePattern(serial, loc.longTime, loc);
+	const { day, seconds } = splitSerial(serial);
+	if (day === 0) return formatDatePattern(serial, loc.longTime, loc);
 	const date = formatDatePattern(serial, loc.shortDate, loc, padYear);
-	return hasTime ? `${date} ${formatDatePattern(serial, loc.longTime, loc)}` : date;
+	return seconds !== 0 ? `${date} ${formatDatePattern(serial, loc.longTime, loc)}` : date;
 }
 
 type DateNum = { value: number; digits: number };
 
 function monthOf(word: string, loc: VbaLocale): number | undefined {
 	const lower = word.toLowerCase();
-	for (const names of [loc.monthNames, loc.monthAbbr, EN_US.monthNames, EN_US.monthAbbr]) {
+	const english = loc.calendar === 'hijri' ? [] : [EN_US.monthNames, EN_US.monthAbbr];
+	for (const names of [loc.monthNames, loc.monthAbbr, ...english]) {
 		const index = names.findIndex(
 			(n) => n.toLowerCase() === lower || (lower.length >= 3 && n.toLowerCase().startsWith(lower)),
 		);
@@ -109,12 +114,12 @@ function monthOf(word: string, loc: VbaLocale): number | undefined {
 const leap = (y: number): boolean => y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0);
 const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
-function validYmd(y: number, m: number, d: number): boolean {
+function validYmd(y: number, m: number, d: number, loc: VbaLocale): boolean {
+	if (loc.calendar === 'hijri')
+		return y >= 1 && y <= 9666 && m >= 1 && m <= 12 && d >= 1 && d <= hijriMonthDays(y, m);
 	if (m < 1 || m > 12 || d < 1 || y < 100 || y > 9999) return false;
 	return d <= (m === 2 && leap(y) ? 29 : (MONTH_DAYS[m - 1] ?? 0));
 }
-
-const yr = (t: DateNum): number => (t.digits <= 2 ? windowYear(t.value) : t.value);
 
 /** The y/m/d a list of date numbers means, trying the locale order first as VBA does. */
 function resolveDate(
@@ -123,6 +128,8 @@ function resolveDate(
 	loc: VbaLocale,
 	year: number,
 ): [number, number, number] | undefined {
+	const yr = (t: DateNum): number =>
+		t.digits <= 2 ? windowYear(t.value, twoDigitYearMax(loc)) : t.value;
 	const tries: [number, number, number][] = [];
 	const [a, b, c] = n;
 	if (month !== undefined) {
@@ -153,7 +160,7 @@ function resolveDate(
 			loc.dateOrder === 'dmy' ? [year, b.value, a.value] : [year, a.value, b.value];
 		tries.push(md, [year, md[2], md[1]]);
 	} else return undefined;
-	return tries.find(([y, m, d]) => validYmd(y, m, d));
+	return tries.find(([y, m, d]) => validYmd(y, m, d, loc));
 }
 
 /** The time a list of h[:m[:s]] numbers means, with an optional AM/PM; undefined if invalid. */
@@ -166,6 +173,16 @@ function resolveTime(nums: readonly number[], pm: boolean | undefined): number |
 	else if (pm === true && hour < 12) hour += 12;
 	if (hour > 23) return undefined;
 	return (hour * 3600 + m * 60 + s) / 86_400;
+}
+
+/** `2024年3月4日`, `2024년 3월 4일`: numbers followed by the locale's words for the parts. */
+function eastAsianDate(text: string, loc: VbaLocale): string {
+	const written = /^(ja|zh)-/.test(loc.tag)
+		? /^(\d{1,4})年(\d{1,2})月(\d{1,2})日(?=\s|$)/u
+		: loc.tag === 'ko-KR'
+			? /^(\d{1,4})년 ?(\d{1,2})월 ?(\d{1,2})일(?=\s|$)/u
+			: undefined;
+	return written ? text.replace(written, '$1/$2/$3') : text;
 }
 
 /**
@@ -183,10 +200,7 @@ export function parseDate(
 ): number | undefined {
 	const source = text.trim();
 	if (source === '' || source.length > 64) return undefined;
-	const dateText =
-		loc.tag === 'ja-JP'
-			? source.replace(/^(\d{1,4})年(\d{1,2})月(\d{1,2})日(?=\s|$)/u, '$1/$2/$3')
-			: source;
+	const dateText = (hasEras(loc) ? eraDate(source) : undefined) ?? eastAsianDate(source, loc);
 	const parts = dateText.normalize('NFC').match(/\d+|[\p{L}\p{M}]+|[:/.,\- ]+|\S/gu) ?? [];
 	const timeSeps = new Set([':', loc.timeSep, ...(loc.dateSep === '.' ? [] : ['.'])]);
 	const isTimeSep = (sep: string | undefined): boolean => timeSeps.has(sep?.trim() ?? '');
@@ -225,6 +239,6 @@ export function parseDate(
 	if (dateNums.length === 1 && month === undefined) return undefined;
 	const ymd = resolveDate(dateNums, month, loc, year);
 	if (!ymd) return undefined;
-	const serial = combine(partsToSerial(ymd[0], ymd[1], ymd[2]), time);
+	const serial = combine(serialDay(ymd[0], ymd[1], ymd[2], loc), time);
 	return isDateResult(serial) ? serial : undefined;
 }
