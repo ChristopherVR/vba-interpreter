@@ -7,6 +7,7 @@ import { DEFAULT_ENV, chargeWork, pollWork, type VbaEnv } from './env';
 import { VbaRuntimeError } from './errors';
 import { roundEven } from './fixed';
 import { Holder } from './holder';
+import { isHeld } from './lifetime';
 import { checkArraySize, checkFixedLength, checkNestedSize } from './limits';
 import { defaultFor } from './default-value';
 import { assignRecord } from './udt';
@@ -174,6 +175,11 @@ export class VbaArray extends Holder implements CopySlots {
 
 	private store(offset: number, value: Value): void {
 		const old = this.data[offset] as Value;
+		if (!isHeld(old) && !isHeld(value)) {
+			// Nothing to count, the common case.
+			this.data[offset] = this.coerce(value);
+			return;
+		}
 		// The element stays the same storage: its address and references to its fields remain good.
 		if (this.elemVt === 36 && old.vt === 36 && value.vt === 36 && old.v.type === value.v.type)
 			return assignRecord(old.v, value.v);
@@ -281,6 +287,11 @@ export class VbaArray extends Holder implements CopySlots {
 	/** `Erase`: a fixed array is reset to default values, a resizable one loses its storage. */
 	erase(): void {
 		if (this.locked > 0) throw new VbaRuntimeError(10);
+		this.reset();
+	}
+
+	/** `erase` of an array whose variable goes: nothing can lock it then. */
+	reset(): void {
 		const dropped = this.data;
 		if (this.fixed) this.data = dropped.map(() => this.init());
 		else {

@@ -167,6 +167,11 @@ export class ArrayCell implements Ref {
 		this.value = next;
 		release(vArr(current));
 	}
+	/** Drops the objects in it; what a procedure still running stores in it later is counted. */
+	clear(): void {
+		const { v } = this.value as { v: VbaArray };
+		if (v.elemVt === VT.Variant || v.elemVt === VT.Object || v.elemVt === 36) v.reset();
+	}
 }
 
 /** A user-defined type variable: assignment copies the record. */
@@ -182,6 +187,10 @@ export class UdtCell implements Ref {
 	set(v: Value): void {
 		if (v.vt !== 36 || v.v.type !== this.type) throw new VbaRuntimeError(13);
 		assignRecord((this.value as { v: Udt }).v, v.v);
+	}
+	/** Drops what it holds, as `ArrayCell.clear`. */
+	clear(): void {
+		if (this.type.holds) this.set(vUdt(this.type.create()));
 	}
 }
 
@@ -266,7 +275,7 @@ export function clearCell(cell: Ref): void {
 	if (cell instanceof ObjectCell) {
 		if (cell.value.v !== null) cell.set(NOTHING);
 	} else if (cell instanceof VariantCell) cell.adopt(EMPTY);
-	else releaseCell(cell);
+	else if (cell instanceof ArrayCell || cell instanceof UdtCell) cell.clear();
 }
 
 /**
