@@ -20,6 +20,8 @@ export interface UdtField {
 	readonly type?: UdtType;
 	/** Builds the initial array of an array field (`a(1 To 3) As Long`). */
 	readonly array?: () => VbaArray;
+	/** Checks an object stored in an `As Class` field, or gives the interface it is held by. */
+	readonly cast?: (v: Value) => Value;
 }
 
 /**
@@ -130,7 +132,7 @@ function coerceField(f: UdtField, current: Value, value: Value, env: VbaEnv): Va
 			return copyValue(value);
 		case VT.Object:
 			if (value.vt !== 9) throw new VbaRuntimeError(424);
-			return value;
+			return f.cast ? f.cast(value) : value;
 		case VT.UserDefinedType:
 			if (value.vt !== 36 || (f.type && value.v.type !== f.type)) throw new VbaRuntimeError(13);
 			return copyValue(value);

@@ -86,7 +86,7 @@ export class DeclaredValues {
 					? { name, vt: type.vt, fixedLength: rt.consts.number(type.fixedLength) }
 					: { name, vt: type.vt };
 			case 'object':
-				return { name, vt: VT.Object };
+				return { name, vt: VT.Object, cast: rt.cells.cast(type) };
 			case 'udt':
 				return { name, vt: VT.UserDefinedType, type: this.udtType(type.udt) };
 			case 'array': {

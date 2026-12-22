@@ -93,7 +93,10 @@ export class CellFactories {
 				if (options.isNew && element.kind === 'object') {
 					const create = this.creator(element);
 					return () =>
-						new ArrayCell(new AutoNewArray(vt, bounds, { fixed, env, counting }, create), env);
+						new ArrayCell(
+							new AutoNewArray(vt, bounds, { ...elementOptions, fixed, env, counting }, create),
+							env,
+						);
 				}
 				return () =>
 					new ArrayCell(new VbaArray(vt, bounds, { ...elementOptions, fixed, env, counting }), env);
@@ -113,13 +116,18 @@ export class CellFactories {
 			return r;
 		};
 	}
+	/** What a place of an object type does with an object stored in it. */
+	cast(type: StaticType): (v: Value) => Value {
+		return this.services.castObject(type);
+	}
+
 	/** Element storage for declared arrays; the remaining types use their normal defaults. */
-	elementOptions(t: StaticType): Pick<ArrayOptions, 'init' | 'fixedStringLength'> {
+	elementOptions(t: StaticType): Pick<ArrayOptions, 'init' | 'fixedStringLength' | 'cast'> {
 		if (t.kind === 'udt') {
 			const udt = this.services.udtType(t.udt);
 			return { init: () => ({ vt: 36, v: udt.create() }) };
 		}
-		if (t.kind === 'object') return { init: () => vObj(null) };
+		if (t.kind === 'object') return { init: () => vObj(null), cast: this.cast(t) };
 		if (t.kind === 'scalar' && t.fixedLength)
 			return { fixedStringLength: this.consts.number(t.fixedLength) };
 		return {};
