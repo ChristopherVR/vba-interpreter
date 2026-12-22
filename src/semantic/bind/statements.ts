@@ -2,7 +2,7 @@
 // Each binds the statement's expressions, marks how variables are written, records With blocks
 // and collects the procedure facts (jumps, error handling, End).
 import type { Expression, Statement } from '../../lang/index';
-import { VARIANT } from '../types';
+import { VARIANT, type StaticType } from '../types';
 import { isReference } from './references';
 import { checkAssignment, checkForEachVariable, checkForVariable } from './checks';
 import { bindInvocation, propertySite } from './calls';
@@ -205,17 +205,37 @@ export class StatementBinder {
 	/** `target = value` / `Set target = value`, including Property Let/Set targets. */
 	assignment(statement: StatementOf<'Assignment'>): void {
 		const { target, value, assignment } = statement;
-		const type = assignment === 'Set' ? this.expr.objectValue(value) : this.expr.value(value);
+		const valueType = assignment === 'Set' ? this.expr.objectValue(value) : this.expr.value(value);
 		const ctx = this.expr.ctx;
 		const args = target.kind === 'CallOrIndex' ? target.args : [];
 		const head = target.kind === 'CallOrIndex' ? target.target : target;
-		checkAssignment(ctx, statement, this.expr.target(target, statement), type);
+		const targetType = this.expr.target(target, statement);
+		checkAssignment(ctx, statement, targetType, valueType);
 		const b = ctx.table.bindings.get(head);
+		if (
+			assignment === 'Let' &&
+			target.kind === 'Name' &&
+			(b?.kind === 'variable' || b?.kind === 'param' || b?.kind === 'result') &&
+			this.letsObjectDefault(targetType, valueType)
+		)
+			ctx.report('type-mismatch', value.span);
 		if (b?.kind === 'procedure' && (head.kind === 'Name' || head.kind === 'MemberAccess')) {
 			const site = propertySite(this.expr, b.group, assignment, args, target);
 			if (site) ctx.invoke(target, { kind: 'call', group: b.group, site });
 			else ctx.report('wrong-number-of-arguments', target.span, b.group.name);
 		}
+	}
+
+	/**
+	 * `s = o`, where the class of `o` has a default member declared as an object, does not compile
+	 * in Excel when `s` is a String or Long variable (the types observed there).
+	 */
+	private letsObjectDefault(target: StaticType, value: StaticType): boolean {
+		if (target.kind !== 'scalar' || (target.name !== 'String' && target.name !== 'Long'))
+			return false;
+		if (value.kind !== 'object' || !value.classModule) return false;
+		const d = this.expr.ctx.scope.project.module(value.classModule)?.defaultMember;
+		return d?.reader?.returnType?.kind === 'object';
 	}
 
 	stringStatement(target: Expression, value: Expression) {

@@ -255,4 +255,20 @@ describe('bindProgram', () => {
 			.map((s) => p.invocation((s as { value: Expression }).value));
 		expect(call?.kind === 'library' && call.entry.mayReturnObject).toBe(true);
 	});
+
+	it('refuses a Let of a default member declared as an object into a String or Long', () => {
+		const wrap = (type: string) =>
+			cls(
+				'W',
+				`Public Property Get Item() As ${type}\r\nAttribute Item.VB_UserMemId = 0\r\nEnd Property\r\n`,
+			);
+		const use = (type: string, value = 'w') =>
+			std('M', `Sub Main()\r\nDim w As New W, x As ${type}\r\nx = ${value}\r\nEnd Sub\r\n`);
+		for (const inner of ['Object', 'W'])
+			for (const type of ['String', 'Long'])
+				expect(errors(bindProgram([wrap(inner), use(type)]))).toEqual(['Type mismatch']);
+		expect(errors(bindProgram([wrap('Object'), use('Variant')]))).toEqual([]);
+		expect(errors(bindProgram([wrap('Variant'), use('String')]))).toEqual([]);
+		expect(errors(bindProgram([wrap('String'), use('String')]))).toEqual([]);
+	});
 });
