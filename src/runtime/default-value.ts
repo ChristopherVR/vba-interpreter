@@ -2,9 +2,9 @@
 // 5.4.3.3): zero of its numeric type, "" for a String, False, Nothing, or Empty for a Variant.
 import {
 	EMPTY,
-	EMPTY_STR,
 	FALSE,
 	NOTHING,
+	NULL_STR,
 	VT,
 	vByte,
 	vCur,
@@ -40,7 +40,7 @@ export function defaultFor(vt: number): Value {
 		case VT.Date:
 			return vDate(0);
 		case VT.String:
-			return EMPTY_STR;
+			return NULL_STR;
 		case VT.Boolean:
 			return FALSE;
 		case VT.Object:

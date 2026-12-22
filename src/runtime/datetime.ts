@@ -1,8 +1,8 @@
 // VBA.DateTime ([MS-VBAL] 6.1.2.4): the clock, DateSerial/TimeSerial/DateValue/TimeValue, the
 // part readers (Year ... Second, Weekday) and the names (WeekdayName, MonthName).
 import { scalar, toDate, toInt, toLng, toBool } from './coerce';
-import { dateParts, isDateResult, partsToSerial, splitSerial } from './date-serial';
-import { parseDate, windowYear } from './date-text';
+import { dateParts, isDateResult, partsToSerial, serialDay, splitSerial } from './date-serial';
+import { parseDate, twoDigitYearMax, windowYear } from './date-text';
 import { VbaRuntimeError } from './errors';
 import { currentYear, DEFAULT_ENV, localNow, type LocalTime, type VbaEnv } from './env';
 import { NULL, vDate, vInt, vSng, vStr, type Value, given } from './value';
@@ -27,7 +27,7 @@ const part =
 	(read: (p: ReturnType<typeof dateParts>) => number) =>
 	(v: Value, env: VbaEnv = DEFAULT_ENV): Value => {
 		const d = dateArg(v, env);
-		return d === undefined ? NULL : vInt(read(dateParts(d)));
+		return d === undefined ? NULL : vInt(read(dateParts(d, env.locale)));
 	};
 
 /** VBA's `Year` function: the year of a date as an Integer; Null for Null. */
@@ -77,7 +77,7 @@ export function dateSerial(y: Value, m: Value, d: Value, env: VbaEnv = DEFAULT_E
 	const yy = toInt(y, env);
 	const carried = yy + Math.floor((mm - 1) / 12);
 	const month = ((((mm - 1) % 12) + 12) % 12) + 1;
-	const serial = partsToSerial(windowYear(carried), month, dd);
+	const serial = serialDay(windowYear(carried, twoDigitYearMax(env.locale)), month, dd, env.locale);
 	if (!isDateResult(serial)) throw new VbaRuntimeError(5);
 	return vDate(serial);
 }
@@ -149,7 +149,8 @@ const serialOf = (t: LocalTime): number =>
 	partsToSerial(t.year, t.month, t.day) + (t.hour * 3600 + t.minute * 60 + t.second) / 86_400;
 
 /** `Now`: the environment clock's local date and time, to the second. */
-export const now = (env: VbaEnv = DEFAULT_ENV): Value => vDate(serialOf(localNow(env)));
+export const now = (env: VbaEnv = DEFAULT_ENV): Extract<Value, { vt: 7 }> =>
+	vDate(serialOf(localNow(env)));
 
 /** `Date`: today. */
 export function date(env: VbaEnv = DEFAULT_ENV): Value {
@@ -177,7 +178,7 @@ const pad2 = (n: number): string => n.toString().padStart(2, '0');
 
 /** `Date$`: "mm-dd-yyyy". */
 export function dateS(env: VbaEnv = DEFAULT_ENV): Value {
-	const t = localNow(env);
+	const t = dateParts(now(env).v, env.locale);
 	return vStr(`${pad2(t.month)}-${pad2(t.day)}-${t.year.toString().padStart(4, '0')}`);
 }
 

@@ -3,7 +3,7 @@
 // host's named globals. What none of them declares is left to the caller (dynamic or implicit).
 import type { Binding } from './bindings';
 import { basicEntries } from './library/basic';
-import { libraryEntry } from './library/index';
+import { SCRIPTING, SCRIPTING_CONSTANTS, libraryEntry } from './library/index';
 import type { BoundModule, ModuleMemberSymbol } from './module';
 import { PropertyGroup } from './procedure';
 import type { ConstSymbol, ParamSymbol, VariableSymbol } from './symbols';
@@ -51,6 +51,8 @@ export interface HostNames {
 	/** Document modules that have a host object. */
 	readonly documents: ReadonlySet<string>;
 	readonly userForms?: boolean;
+	/** The project uses the Scripting library early bound: its constants and qualifier resolve. */
+	readonly scripting?: boolean;
 }
 
 /** The project: module names, classes and the Public members of standard modules. */
@@ -163,6 +165,11 @@ export class ScopeChain {
 			return { kind: 'libraryObject', entry };
 		}
 		if (this.project.host.globals.has(name.toLowerCase())) return { kind: 'hostGlobal', name };
+		if (this.project.host.scripting) {
+			if (name.toLowerCase() === 'scripting') return { kind: 'libraryObject', entry: SCRIPTING };
+			const constant = SCRIPTING_CONSTANTS.get(name.toLowerCase());
+			if (constant) return { kind: 'libraryConstant', entry: constant };
+		}
 		return undefined;
 	}
 

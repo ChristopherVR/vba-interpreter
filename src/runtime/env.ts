@@ -4,6 +4,7 @@
 //
 // `DEFAULT_ENV` exists so a host can call an operation without a session; it reads the machine's
 // clock and time zone and caches nothing.
+import { dateParts, serialDay } from './date-serial';
 import { DEFAULT_LIMITS, type VbaLimits } from './limits';
 import type { LikePatternCache } from './like-cache';
 import { EN_US, type VbaLocale } from './locale';
@@ -138,4 +139,9 @@ export function localNow(env: VbaEnv): LocalTime {
 }
 
 /** The current local year: what a date string without a year means. */
-export const currentYear = (env: VbaEnv): number => localNow(env).year;
+export function currentYear(env: VbaEnv): number {
+	const { year, month, day } = localNow(env);
+	return env.locale.calendar === 'hijri'
+		? dateParts(serialDay(year, month, day), env.locale).year
+		: year;
+}

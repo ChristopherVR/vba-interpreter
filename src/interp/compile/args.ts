@@ -51,7 +51,8 @@ function tempOf(x: Compiler, e: Expression, copy: boolean, destination?: StaticT
 
 export interface SiteArgs {
 	readonly refs: (Ref | null)[];
-	readonly rest: Value[];
+	/** The ParamArray's elements: the caller's variables, temporaries, null where omitted. */
+	readonly rest: (Ref | null)[];
 }
 
 /** The arguments of a call to a compiled procedure, as the binder matched them. */
@@ -65,7 +66,14 @@ export function siteArgs(
 		if (a.passing === 'ref') return x.ref(a.expression);
 		return tempOf(x, a.expression, a.passing === 'temp', params[i]?.type);
 	});
-	const rest: Part<Value>[] = site.rest.map((e) => (e ? x.value(e) : () => MISSING));
+	const rest: Part<Ref | null>[] = site.rest.map((e, i) => {
+		if (!e) return NONE;
+		if (site.restPassing?.[i] !== 'ref') return tempOf(x, e, true);
+		const ref = x.ref(e);
+		// A Variant holds an As New variable's object, which reading it creates.
+		return (f) =>
+			andThen(ref(f), (r) => (r instanceof AutoNewCell ? andThen(r.ensure(f.run), () => r) : r));
+	});
 	if (rest.length === 0) {
 		if (parts.length === 0) return () => ({ refs: [], rest: [] });
 		return (f) => {
@@ -73,13 +81,13 @@ export function siteArgs(
 			return r instanceof Promise ? r.then((refs) => ({ refs, rest: [] })) : { refs: r, rest: [] };
 		};
 	}
-	const all: Part<Ref | null | Value>[] = [...parts, ...rest];
+	const all: Part<Ref | null>[] = [...parts, ...rest];
 	const n = parts.length;
 	return (f) => {
 		const r = collect(all, f);
-		const split = (list: (Ref | null | Value)[]): SiteArgs => ({
-			refs: list.slice(0, n) as (Ref | null)[],
-			rest: list.slice(n) as Value[],
+		const split = (list: (Ref | null)[]): SiteArgs => ({
+			refs: list.slice(0, n),
+			rest: list.slice(n),
 		});
 		return r instanceof Promise ? r.then(split) : split(r);
 	};

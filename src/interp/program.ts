@@ -88,6 +88,10 @@ class Interpreter implements VbaProgram {
 			...(s.debug ? { debug: s.debug } : {}),
 			...(s.environ ? { environ: s.environ } : {}),
 			...(s.clock ? { clock: s.clock } : {}),
+			...(s.utcOffset ? { utcOffset: s.utcOffset } : {}),
+			...(s.environList ? { environList: s.environList } : {}),
+			...(s.commandLine ? { commandLine: s.commandLine } : {}),
+			continueDebugLines: true,
 			...(s.projectName ? { projectName: s.projectName } : {}),
 			...(s.platform ? { platform: s.platform } : {}),
 		});
@@ -181,7 +185,12 @@ class Interpreter implements VbaProgram {
 	): Promise<VbaRunResult> {
 		const blocked = this.gate.blocking(proc);
 		if (blocked) return Promise.resolve(compileFailure(blocked));
-		const body = (run: RunContext) => this.core.invoke(proc, args(), [], null, run);
+		const fixed = proc.params.at(-1)?.paramArray ? proc.params.length - 1 : undefined;
+		const body = (run: RunContext) => {
+			const refs = args();
+			const rest = fixed === undefined ? [] : refs.slice(fixed);
+			return this.core.invoke(proc, refs.slice(0, fixed), rest, null, run);
+		};
 		const joined = this.scheduler.joinable;
 		if (joined) return this.scheduler.nested(joined, body, isFunction);
 		return this.scheduler.serial(() => this.scheduler.execute(body, isFunction));

@@ -190,8 +190,13 @@ export class ExpressionBinder {
 				if (t.kind !== 'object') this.ctx.report('invalid-qualifier', e.type.span, e.type.name);
 				return t;
 			}
-			case 'AddressOf':
+			case 'AddressOf': {
+				this.qualifier(e.procedure);
+				const b = this.ctx.table.bindings.get(e.procedure);
+				if (b?.kind !== 'procedure' && b?.kind !== 'unresolved')
+					this.ctx.report('sub-or-function-not-defined', e.procedure.span);
 				return scalarType('LongLong');
+			}
 			case 'FileNumber':
 				return this.value(e.expression);
 			case 'InvalidExpression':

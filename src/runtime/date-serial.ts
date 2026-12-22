@@ -2,6 +2,8 @@
 // fraction is the time of day. Before the epoch the integer part counts back but the fraction
 // still counts forward from midnight: -1.25 is 1899-12-29 06:00.
 import { VbaRuntimeError } from './errors';
+import { daysFromHijri, hijriFromDays } from './hijri';
+import type { VbaLocale } from './locale';
 
 /** The serial at midnight on 0100-01-01, the earliest VBA calendar day. */
 export const DATE_MIN = -657_434;
@@ -58,8 +60,8 @@ export function civilFromDays(z: number): { year: number; month: number; day: nu
 const EPOCH = -25_569;
 
 /** The serial day number (no time) of a date; months and days may overflow, as DateSerial allows. */
-export const serialDay = (year: number, month: number, day: number): number =>
-	daysFromCivil(year, month, 1) + day - 1 - EPOCH;
+export const serialDay = (year: number, month: number, day: number, loc?: VbaLocale): number =>
+	(loc?.calendar === 'hijri' ? daysFromHijri : daysFromCivil)(year, month, 1) + day - 1 - EPOCH;
 
 /** Combines a day number and a time fraction (0 <= t < 1) into a serial. */
 export const combine = (day: number, time: number): number =>
@@ -97,11 +99,11 @@ export function splitSerial(serial: number): { day: number; seconds: number } {
 
 /**
  * The calendar fields and weekday of a date serial, with the time rounded to the second as
- * {@link splitSerial} does.
+ * {@link splitSerial} does. The calendar is Gregorian unless the locale selects another.
  */
-export function dateParts(serial: number): DateParts {
+export function dateParts(serial: number, loc?: VbaLocale): DateParts {
 	const { day, seconds } = splitSerial(serial);
-	const civil = civilFromDays(day + EPOCH);
+	const civil = (loc?.calendar === 'hijri' ? hijriFromDays : civilFromDays)(day + EPOCH);
 	return {
 		...civil,
 		hour: Math.floor(seconds / 3600),

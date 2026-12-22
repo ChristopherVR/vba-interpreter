@@ -14,6 +14,7 @@ import { BindingTable, BoundProgram, readMayCall } from '../program';
 import type { BoundProcedure } from '../procedure';
 import { ProcedureScope, ProjectScope, ScopeChain, type HostNames } from '../scope';
 import { IdSource, type ConstSymbol } from '../symbols';
+import { usesScripting } from '../library/index';
 import { TypeIndex, TypeResolver } from '../types-resolve';
 import { BindContext } from './context';
 import { ExpressionBinder } from './expressions';
@@ -59,6 +60,7 @@ export function bindProgram(
 	const ids = new IdSource();
 	const index = new TypeIndex();
 	const types = new TypeResolver(index, options.dataStructs);
+	types.scripting = inputs.some((input) => usesScripting(input.source));
 	const table = new BindingTable();
 	const declarer = new ModuleDeclarer(ids, index, types, sink);
 	const modules = inputs.map((input) => {
@@ -84,6 +86,7 @@ export function bindProgram(
 		globalObject: options.globalObject ?? false,
 		documents: lower(options.documentObjects),
 		userForms: options.userForms === true,
+		scripting: types.scripting,
 	};
 	const project = new ProjectScope(modules, host);
 	const make = (m: BoundModule, p: BoundProcedure | null, scope: ProcedureScope | null) =>

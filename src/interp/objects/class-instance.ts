@@ -260,7 +260,7 @@ export function place(
 	args: readonly (Ref | null)[],
 	named: NamedRefs | undefined,
 	value: Value | undefined,
-): { args: (Ref | null)[]; rest: Value[] } {
+): { args: (Ref | null)[]; rest: (Ref | null)[] } {
 	const params = proc.params;
 	const fixed = params.at(-1)?.paramArray ? params.length - 1 : params.length;
 	const valueSlot = value === undefined ? -1 : fixed - 1;
@@ -278,7 +278,7 @@ export function place(
 		);
 	}
 	while (out.length < limit) out.push(null);
-	const rest = args.slice(limit).map((a) => a?.get() ?? MISSING);
+	const rest = args.slice(limit);
 	if (valueSlot >= 0) out[valueSlot] = new TempCell(value as Value);
 	return { args: out, rest };
 }

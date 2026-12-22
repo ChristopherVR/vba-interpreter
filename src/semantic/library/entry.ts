@@ -2,6 +2,7 @@
 // the runtime export that implements it and how to call that export, so the interpreter's dispatch
 // table and the compiler's generated calls are built from one list.
 import { scalarType, VARIANT, type ScalarTypeName, type StaticType } from '../types';
+import type { LibraryEnumName } from './enums';
 
 /**
  * How a runtime export is called: `env` (args, env), `conversion` (the one argument, env, typed:
@@ -50,6 +51,8 @@ export interface LibraryFunction {
 	 * result as a value may read its default member.
 	 */
 	readonly mayReturnObject: boolean;
+	/** The runtime export `(session, value)` a Let to the name calls (`Date = d`); null for none. */
+	readonly setter: string | null;
 }
 
 /** A built-in constant (`vbCrLf`, `vbTextCompare`). */
@@ -73,14 +76,17 @@ export type LibraryModuleName =
 	| 'Math'
 	| 'Financial'
 	| 'Information'
-	| 'Interaction';
+	| 'Interaction'
+	| 'FileSystem';
 
-/** Runtime objects (`Err`, `Debug`) and compile-time library qualifiers. */
+/** Runtime objects (`Err`, `Debug`) and compile-time qualifiers: modules and enumerations. */
 export interface LibraryObject {
 	/** Marks an object entry. */
 	readonly kind: 'object';
 	/** Which object. */
-	readonly name: 'Err' | 'Debug' | 'VBA' | LibraryModuleName;
+	readonly name: 'Err' | 'Debug' | 'VBA' | LibraryModuleName | LibraryEnumName | 'Scripting';
+	/** An enumeration of the Scripting library (`Scripting.IOMode`), by its lower-case name. */
+	readonly scriptingEnum?: string;
 }
 
 /** Any entry of VBA's library, told apart by `kind`. */
@@ -99,6 +105,8 @@ export interface FunctionOptions {
 	/** See {@link LibraryFunction.leadingOptional}. Defaults to false. */
 	readonly leadingOptional?: boolean;
 	readonly mayReturnObject?: boolean;
+	/** See {@link LibraryFunction.setter}. */
+	readonly setter?: string;
 }
 
 /**
@@ -134,6 +142,7 @@ export function fn(
 		async: options.async ?? false,
 		mayReturnObject: options.mayReturnObject ?? false,
 		statement: options.statement ?? false,
+		setter: options.setter ?? null,
 	});
 }
 

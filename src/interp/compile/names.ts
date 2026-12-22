@@ -3,6 +3,7 @@
 import type { DictionaryAccess, Expression, MemberAccess, NameExpression } from '../../lang/index';
 import {
 	NOTHING,
+	NULL_STR,
 	VbaRuntimeError,
 	letAs,
 	vDbl,
@@ -20,6 +21,7 @@ import { fail, type Access, type Compiler, type Eval } from './types';
 import { variableRef } from './variables';
 
 export function libraryConstantValue(entry: LibraryConstant): Value {
+	if (entry.value === '') return NULL_STR;
 	if (typeof entry.value === 'string') return vStr(entry.value);
 	if (entry.type.kind === 'scalar') return letAs(entry.type.vt, vDbl(entry.value));
 	return vLng(entry.value);

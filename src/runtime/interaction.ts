@@ -1,6 +1,6 @@
 // VBA.Interaction ([MS-VBAL] 6.1.2.8): IIf, Choose, Switch, Partition, Environ, CallByName,
 // MsgBox, InputBox, DoEvents, and honest errors for what a sandboxed runtime cannot do (Shell,
-// SendKeys, AppActivate, CreateObject/GetObject of external servers, the registry settings).
+// SendKeys, AppActivate, CreateObject/GetObject of external servers).
 import { scalar, toLLng, toLng, toSng, toStr } from './coerce';
 import { VbaRuntimeError, notSupported } from './errors';
 import { pow10, roundEven } from './fixed';
@@ -8,8 +8,8 @@ import type { MaybePromise } from './host';
 import { cond } from './logical';
 import { DEFAULT_ENV, type VbaEnv } from './env';
 import { checkStringLength } from './limits';
-import { type VbaSession } from './session';
-import { EMPTY, EMPTY_STR, NULL, VT, vInt, vObj, vStr, type Value, given } from './value';
+import type { DialogHelp, InputBoxOptions, VbaSession } from './session';
+import { EMPTY, EMPTY_STR, NULL, NULL_STR, VT, vInt, vObj, vStr, type Value, given } from './value';
 import { BUILTIN_OBJECTS } from './objects/index';
 
 /** `IIf(expr, truePart, falsePart)`: both parts are already evaluated, as in VBA. */
@@ -97,7 +97,7 @@ export function partition(
 }
 
 /**
- * `Environ(name)` or `Environ(n)`: the host decides what is visible; by default nothing is, so
+ * `Environ(name)` or `Environ(n)` (the nth `NAME=value`): the host decides what is visible; by default nothing is, so
  * every name reads as "" (a program cannot read the machine's environment).
  */
 export function environ(s: VbaSession, expr: Value): Value {
@@ -111,7 +111,10 @@ export function environ(s: VbaSession, expr: Value): Value {
 	}
 	const n = toLng(v, s);
 	if (n < 1 || n > 255) throw new VbaRuntimeError(5);
-	return EMPTY_STR;
+	const entry: unknown = s.environList()[n - 1];
+	if (typeof entry !== 'string' || entry === '') return EMPTY_STR;
+	checkStringLength(entry.length, s.limits);
+	return vStr(entry);
 }
 
 /** `vbMethod` (VbCallType): {@link callByName} calls a method. */
@@ -159,6 +162,13 @@ export function callByName(
 const after = (r: MaybePromise<void>): MaybePromise<Value> =>
 	r instanceof Promise ? r.then(() => EMPTY) : EMPTY;
 
+/** The `HelpFile` and `Context` arguments: error 5 for one without the other. */
+function helpOf(s: VbaSession, file?: Value, context?: Value): DialogHelp | undefined {
+	if (given(file) !== given(context)) throw new VbaRuntimeError(5);
+	if (!given(file) || !given(context)) return undefined;
+	return { file: toStr(scalar(file), s), context: toLng(scalar(context), s) };
+}
+
 /**
  * `MsgBox(prompt[, buttons[, title]])`: the `VbMsgBoxResult`. Without a host UI there is nobody to
  * answer, so it raises error 445 rather than pretending a button was pressed.
@@ -168,28 +178,46 @@ export function msgBox(
 	prompt: Value,
 	buttons?: Value,
 	title?: Value,
+	helpFile?: Value,
+	context?: Value,
 ): MaybePromise<Value> {
 	if (!s.ui) notSupported('MsgBox');
+	const help = helpOf(s, helpFile, context);
 	const text = toStr(scalar(prompt), s);
 	const style = given(buttons) ? toLng(scalar(buttons), s) : 0;
 	const caption = given(title) ? toStr(scalar(title), s) : '';
-	const r = s.ui.msgBox(text, style, caption);
+	const r = help ? s.ui.msgBox(text, style, caption, help) : s.ui.msgBox(text, style, caption);
 	return r instanceof Promise ? r.then((n) => vInt(n)) : vInt(r);
 }
 
-/** `InputBox(prompt[, title[, default]])`: "" when cancelled. */
+/** `InputBox(prompt[, title[, default[, xpos[, ypos[, helpfile, context]]]]])`: "" when cancelled. */
 export function inputBox(
 	s: VbaSession,
 	prompt: Value,
 	title?: Value,
 	defaultText?: Value,
+	xPos?: Value,
+	yPos?: Value,
+	helpFile?: Value,
+	context?: Value,
 ): MaybePromise<Value> {
 	if (!s.ui) notSupported('InputBox');
+	const help = helpOf(s, helpFile, context);
+	const options: InputBoxOptions = {
+		...(given(xPos) ? { x: toSng(scalar(xPos), s) } : {}),
+		...(given(yPos) ? { y: toSng(scalar(yPos), s) } : {}),
+		...(help ? { help } : {}),
+	};
 	const text = toStr(scalar(prompt), s);
 	const caption = given(title) ? toStr(scalar(title), s) : '';
 	const initial = given(defaultText) ? toStr(scalar(defaultText), s) : '';
-	const wrap = (answer: string | null): Value => (answer ? vStr(answer) : EMPTY_STR);
-	const r = s.ui.inputBox(text, caption, initial);
+	// A cancelled dialog gives the null string, which is how a program tells it from "" (StrPtr).
+	const wrap = (answer: string | null): Value =>
+		answer === null ? NULL_STR : answer === '' ? EMPTY_STR : vStr(answer);
+	const r =
+		Object.keys(options).length > 0
+			? s.ui.inputBox(text, caption, initial, options)
+			: s.ui.inputBox(text, caption, initial);
 	return r instanceof Promise ? r.then(wrap) : wrap(r);
 }
 
@@ -198,8 +226,15 @@ export function doEvents(): Promise<Value> {
 	return new Promise((resolve) => setTimeout(() => resolve(vInt(0)), 0));
 }
 
-/** `Command()`: no command line in this environment. */
-export const command = (): Value => EMPTY_STR;
+/** `Command()`: the command line the host gave, "" by default. */
+export const command = (s: VbaSession): Value =>
+	s.commandLine === '' ? EMPTY_STR : vStr(s.commandLine);
+
+/** `Beep`: the host's sound, when it has one. */
+export const beep = (s: VbaSession): void => s.ui?.beep?.();
+
+/** `IMEStatus`: 0 (`vbIMENoOp`), as on a system without an input method editor. */
+export const imeStatus = (): Value => vInt(0);
 
 /** VBA's `Shell` function. Always raises error 445: this environment cannot run it. */
 export const shell = (): never => notSupported('Shell');
@@ -231,11 +266,3 @@ export function getObject(s: VbaSession, path?: Value, cls?: Value): MaybePromis
 	const r = get(p, c);
 	return r instanceof Promise ? r.then(vObj) : vObj(r);
 }
-/** VBA's `GetSetting` function (the registry): always error 445, as there is no registry here. */
-export const getSetting = (): never => notSupported('GetSetting');
-/** VBA's `SaveSetting` statement: always error 445, as there is no registry here. */
-export const saveSetting = (): never => notSupported('SaveSetting');
-/** VBA's `DeleteSetting` statement: always error 445, as there is no registry here. */
-export const deleteSetting = (): never => notSupported('DeleteSetting');
-/** VBA's `GetAllSettings` function: always error 445, as there is no registry here. */
-export const getAllSettings = (): never => notSupported('GetAllSettings');

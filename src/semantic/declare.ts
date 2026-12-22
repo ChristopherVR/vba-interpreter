@@ -47,7 +47,8 @@ export class ModuleDeclarer {
 					base = member.base;
 					break;
 				case 'OptionCompare':
-					compareText = member.mode === 'Text';
+					// Access's General sort order also ignores case, and there is no database to ask.
+					compareText = member.mode !== 'Binary';
 					break;
 				case 'OptionExplicit':
 					explicit = true;

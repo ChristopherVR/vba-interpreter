@@ -137,6 +137,11 @@ export const TRUE: VBool = Object.freeze({ vt: 11, v: true });
 export const FALSE: VBool = Object.freeze({ vt: 11, v: false });
 /** The zero-length String `""`. */
 export const EMPTY_STR: VStr = Object.freeze({ vt: 8, v: '' });
+/**
+ * The null String: `vbNullString` and a String nothing was assigned to. It equals `""` everywhere;
+ * only `StrPtr`, which gives 0 for it, tells this one object apart.
+ */
+export const NULL_STR: VStr = Object.freeze({ vt: 8, v: '' });
 /** DISP_E_PARAMNOTFOUND: the value of an omitted optional Variant parameter (`IsMissing`). */
 export const MISSING_CODE = -2147352572;
 /** The Error value an omitted optional Variant parameter holds; `IsMissing` is true for it. */

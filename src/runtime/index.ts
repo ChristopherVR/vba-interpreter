@@ -97,9 +97,13 @@ export * from './basic-date';
 export * from './strings-conv';
 export * from './conversion';
 export * from './interaction';
+export * from './settings';
+export * from './addresses';
+export * from './clock-set';
 export * from './platform';
 export {
 	BUILTIN_OBJECTS,
+	earlyBoundProgId,
 	createDictionary,
 	createFileSystemObject,
 	createRegExp,

@@ -7,7 +7,7 @@
 import type { VbaRunResult } from '../exec/contract';
 import type { CancelSources } from '../exec/limit-guard';
 import { VbaCallbackFailure, completed, notRun, outcomeOf } from '../exec/outcome';
-import { VbaAbort, type Value } from '../runtime/index';
+import { VbaAbort, flushDebug, type Value } from '../runtime/index';
 import { andThen, type MaybePromise } from './async';
 import type { InterpreterCore } from './core';
 import { collectGarbage } from './executor';
@@ -190,6 +190,7 @@ export class RunScheduler {
 
 	private finish(run: RunContext): void {
 		run.guard.close();
+		flushDebug(this.core.session);
 		// File work the run started and left waiting on the platform stops at its next call.
 		this.core.session.files.endWork();
 		if (this.core.current === run) this.core.current = null;

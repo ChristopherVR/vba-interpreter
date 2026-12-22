@@ -236,7 +236,7 @@ End Function`),
 		expect(await p.run('Main')).toMatchObject({ ok: true, value: { vt: 11, v: true } });
 	});
 
-	it.each(['Information.Array(1)', 'Information.Abs(-1)', 'VBA.Information.IMEStatus()'])(
+	it.each(['Information.Array(1)', 'Information.Abs(-1)', 'VBA.Information.MsgBox(1)'])(
 		'does not claim unimplemented or nonstandard Information member %s',
 		async (expression) => {
 			const { p } = program([
@@ -294,7 +294,7 @@ End Function`),
 		expect(await p.run('Main')).toMatchObject({ ok: true, value: { vt: 11, v: true } });
 	});
 
-	it.each(['VBA.DateTime.MonthName(1)', 'VBA.Conversion.Abs(-1)', 'VBA.DateTime.Calendar'])(
+	it.each(['VBA.DateTime.MonthName(1)', 'VBA.Conversion.Abs(-1)', 'VBA.DateTime.IMEStatus'])(
 		'refuses unimplemented or cross-module library member %s',
 		async (expression) => {
 			const { p } = program([

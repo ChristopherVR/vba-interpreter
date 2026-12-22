@@ -20,12 +20,14 @@ import {
 	basicAssignment,
 	isVariant,
 	type Binding,
+	type LibraryFunction,
 	type VariableSymbol,
 	type ParamSymbol,
 } from '../../semantic/index';
-import type { MaybeValue } from '../async';
+import { andThen, type MaybeValue } from '../async';
 import type { Frame } from '../frame';
 import { letRef, member, objectOf } from '../objects/members';
+import { scalarOf } from '../ops';
 import { TempCell } from '../storage';
 import { asCurrency } from './double-expression';
 import { dynamicCall, invocationValue } from './calls';
@@ -164,6 +166,8 @@ export function assignTo(x: Compiler, target: Expression, kind: 'let' | 'set', v
 					return invocationValue(x, target, target, [], kind, value);
 				case 'dynamic':
 					return dynamicStore(x, b, kind, value);
+				case 'libraryFunction':
+					return libraryStore(x, b.entry, kind, value);
 				case 'unresolved':
 					return () => {
 						throw new VbaRuntimeError(b.number);
@@ -189,6 +193,17 @@ export function assignTo(x: Compiler, target: Expression, kind: 'let' | 'set', v
 	}
 }
 
+/** `Date = d`, `Time = t`, `Calendar = c`: the assignable names of VBA's library. */
+function libraryStore(x: Compiler, entry: LibraryFunction, kind: 'let' | 'set', value: Eval): Eval {
+	const store = kind === 'let' ? x.ctx.services.library.setter(entry) : undefined;
+	if (!store)
+		return () => {
+			throw new VbaRuntimeError(5, 'Invalid assignment target');
+		};
+	return (f) =>
+		andThen(value(f), (v) => andThen(scalarOf(v), (simple) => store(f.session, simple)));
+}
+
 function memberStore(
 	x: Compiler,
 	target: MemberAccess | DictionaryAccess,
@@ -199,6 +214,8 @@ function memberStore(
 	switch (b?.kind) {
 		case 'variable':
 			return variableStore(x, b.symbol, kind, value);
+		case 'libraryFunction':
+			return libraryStore(x, b.entry, kind, value);
 		case 'udtField':
 			return storeRef(x.ref(target), kind, value);
 		case 'procedure':

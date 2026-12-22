@@ -1,7 +1,7 @@
 // `vba-interpreter/browser`: a platform for a page or a Web Worker. Files live in memory (seeded
 // by the page and read back after the run) or in the origin private file system; environment
 // variables are the ones the page lists. There is no network capability, no Shell and no COM.
-import type { VbaFileSystem, VbaObjectFactory, VbaPlatform } from '../runtime/index';
+import type { VbaFileSystem, VbaObjectFactory, VbaPlatform, VbaSettings } from '../runtime/index';
 import { MemoryFileSystem, type MemoryFileSystemOptions } from './memory';
 
 export { MemoryFileSystem, type MemoryFileSystemOptions } from './memory';
@@ -20,6 +20,8 @@ export interface BrowserPlatformOptions {
 	readonly files?: VbaFileSystem | MemoryFileSystemOptions;
 	/** `Environ` variables, by name (case-insensitive). Omitted: none. */
 	readonly env?: Readonly<Record<string, string>>;
+	/** What GetSetting and SaveSetting keep, e.g. `memorySettings()` (default: error 445). */
+	readonly settings?: VbaSettings;
 	/** The clock for Now, Date, Time and Timer (default the machine clock). */
 	readonly clock?: () => Date;
 	/** Extra `CreateObject` classes by ProgID. */
@@ -48,7 +50,13 @@ export function browserPlatform(options: BrowserPlatformOptions = {}): VbaPlatfo
 	return Object.freeze({
 		name: 'browser',
 		...(files ? { files } : {}),
-		...(options.env ? { environ: environFrom(options.env) } : {}),
+		...(options.env
+			? {
+					environ: environFrom(options.env),
+					environList: () => Object.entries(options.env ?? {}).map(([k, v]) => `${k}=${v}`),
+				}
+			: {}),
+		...(options.settings ? { settings: options.settings } : {}),
 		...(options.clock ? { clock: options.clock } : {}),
 		...(options.objects ? { objects: options.objects } : {}),
 	});

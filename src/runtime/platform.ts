@@ -111,6 +111,13 @@ export interface VbaPlatform {
 	readonly files?: VbaFileSystem;
 	/** `Environ(name)`; absent: every variable reads as "". */
 	readonly environ?: (name: string) => string | undefined;
+	/**
+	 * What `Environ(n)` counts through: `"NAME=value"` entries, in order. Absent: `Environ(n)`
+	 * reads as "" for every number.
+	 */
+	readonly environList?: () => readonly string[];
+	/** What GetSetting and SaveSetting read and write; absent: error 445. */
+	readonly settings?: VbaSettings;
 	/** The current instant for Now, Date, Time, Timer and Randomize; absent: the machine clock. */
 	readonly clock?: () => Date;
 	/**
@@ -121,6 +128,21 @@ export interface VbaPlatform {
 	readonly objects?: Readonly<Record<string, VbaObjectFactory>>;
 	/** `GetObject(path, class)`; absent: error 429. */
 	readonly getObject?: (path: string, progId: string) => MaybePromise<VbaObject>;
+}
+
+/**
+ * What `GetSetting`, `SaveSetting`, `DeleteSetting` and `GetAllSettings` keep: a table of the
+ * host's own, never the registry. `memorySettings()` makes one in memory. Names compare without
+ * case. An implementation bounds what a program may store.
+ */
+export interface VbaSettings {
+	/** A setting's text; undefined when it was never saved. */
+	get(app: string, section: string, key: string): MaybePromise<string | undefined>;
+	set(app: string, section: string, key: string, value: string): MaybePromise<void>;
+	/** Deletes a key, a whole section or a whole application; false when there was nothing. */
+	remove(app: string, section?: string, key?: string): MaybePromise<boolean>;
+	/** The keys and values of a section, in the order they were saved. */
+	list(app: string, section: string): MaybePromise<readonly (readonly [string, string])[]>;
 }
 
 /** The sandbox: no capability at all. */

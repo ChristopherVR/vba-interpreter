@@ -17,6 +17,10 @@ export interface VbaLocale {
 	readonly tag: string;
 	/** Independent of the regional date and number settings. Defaults to Windows-1252. */
 	readonly ansiCodePage?: WindowsCodePage;
+	/** The calendar dates are read and written in. Gregorian by default; `Calendar` selects it. */
+	readonly calendar?: 'gregorian' | 'hijri';
+	/** Month names while the Hijri calendar is selected; transliterated English names by default. */
+	readonly hijriMonthNames?: readonly string[];
 	/** Decimal symbol, e.g. "." or ",". */
 	readonly decimal: string;
 	/** Digit grouping symbol, e.g. "," or ".". */

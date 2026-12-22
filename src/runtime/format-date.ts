@@ -93,7 +93,7 @@ export function renderDate(
 ): string {
 	const toks = tokenize(lexSection(section));
 	const twelve = toks.some((t) => t.k === 'ampm');
-	const p = dateParts(serial);
+	const p = dateParts(serial, loc);
 	let out = '';
 	let afterHour = false;
 	for (const tok of toks) {
@@ -141,7 +141,7 @@ export function renderDate(
 			case 'y':
 				out +=
 					t === 'y'
-						? String(dayOfYear(serial, p.year))
+						? String(dayOfYear(serial, p.year, loc))
 						: t === 'yy'
 							? pad(p.year % 100)
 							: pad(p.year, 4);
@@ -180,8 +180,8 @@ function ampmText(marker: string, hour: number, loc: VbaLocale): string {
 	return text;
 }
 
-function dayOfYear(serial: number, year: number): number {
-	return splitSerial(serial).day - serialDay(year, 1, 1) + 1;
+function dayOfYear(serial: number, year: number, loc: VbaLocale): number {
+	return splitSerial(serial).day - serialDay(year, 1, 1, loc) + 1;
 }
 
 function dayToken(

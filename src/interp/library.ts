@@ -97,6 +97,12 @@ export class LibraryDispatch {
 		return call;
 	}
 
+	/** The Let of an assignable library name (`Date = d`, `Calendar = vbCalGreg`). */
+	setter(entry: LibraryFunction): ((session: VbaSession, value: Value) => Value) | undefined {
+		const fn = entry.setter ? exports[entry.setter] : undefined;
+		return typeof fn === 'function' ? (fn as (s: VbaSession, v: Value) => Value) : undefined;
+	}
+
 	private build(
 		entry: LibraryFunction,
 		module: BoundModule,

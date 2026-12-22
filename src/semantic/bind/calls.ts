@@ -3,7 +3,7 @@
 // arguments of compiled procedures and library functions to their parameters.
 import { isStaticallyTyped, typedLengthVt, type BoundLookup } from '../operands';
 import type { Argument, Expression, Statement } from '../../lang/index';
-import type { Binding, BoundArgument, CallSite, Invocation } from '../bindings';
+import type { ArgumentPassing, Binding, BoundArgument, CallSite, Invocation } from '../bindings';
 import type { LibraryFunction } from '../library/index';
 import type { BoundProcedure, PropertyGroup } from '../procedure';
 import type { ParamSymbol } from '../symbols';
@@ -122,6 +122,7 @@ export function matchArgs(
 		() => null,
 	);
 	const rest: (Expression | null)[] = [];
+	const restPassing: ArgumentPassing[] = [];
 	let position = 0;
 	for (const a of args) {
 		if (a.name) {
@@ -134,7 +135,9 @@ export function matchArgs(
 			continue;
 		}
 		if (paramArray >= 0 && position >= paramArray) {
-			rest.push(a.value);
+			const byRef = a.value !== null && restIsReference(binder, a.value);
+			rest.push(byRef ? referenceTarget(binder, a.value as Expression) : a.value);
+			restPassing.push(byRef ? 'ref' : 'temp');
 			position++;
 			continue;
 		}
@@ -150,7 +153,15 @@ export function matchArgs(
 		if (!p.optional && !p.paramArray && slots[i] === null && i < slots.length)
 			ctx.report('argument-not-optional', at.span, p.name);
 	});
-	return { params: slots, rest };
+	return { params: slots, rest, ...(rest.length > 0 ? { restPassing } : {}) };
+}
+
+/** A variable in a ParamArray's place is passed by reference, as each other ByRef argument is. */
+function restIsReference(binder: ExpressionBinder, e: Expression): boolean {
+	binder.objectValue(e);
+	if (!isReference(binder, e)) return false;
+	binder.markWrite(referenceTarget(binder, e), 'byref');
+	return true;
 }
 
 /** Matches arguments to a library function; every argument is passed by value. */

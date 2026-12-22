@@ -18,6 +18,7 @@ import { InterfaceView } from '../objects/interface-view';
 import { indexOf, indexValue, member, objectOf } from '../objects/members';
 import { scalarOf } from '../ops';
 import { TempCell } from '../storage';
+import { addressCall } from './addresses';
 import { collect, lateArgs, libraryArgs, memberArguments, siteArgs, type Part } from './args';
 import { fail, type Access, type Compiler, type Eval } from './types';
 
@@ -47,6 +48,8 @@ export function invocationValue(
 				const size = lenOfType(inv.typedLength);
 				return () => size;
 			}
+			const address = addressCall(x, inv.entry, inv.site);
+			if (address) return address;
 			const call = x.ctx.services.library.compile(
 				inv.entry,
 				x.ctx.module,
@@ -104,7 +107,7 @@ export function procedureCall(
 	};
 }
 
-type Args = { refs: (Ref | null)[]; rest: Value[] };
+type Args = { refs: (Ref | null)[]; rest: (Ref | null)[] };
 
 /** Where `Me` of the called procedure comes from: none, the caller's own, or the member's object. */
 function receiverOf(

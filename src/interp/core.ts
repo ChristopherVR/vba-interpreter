@@ -142,7 +142,7 @@ export class InterpreterCore implements Services {
 	invoke(
 		p: BoundProcedure,
 		args: readonly (Ref | null)[],
-		rest: readonly Value[],
+		rest: readonly (Ref | null)[],
 		instance: ClassInstance | null,
 		run: RunContext,
 	): MaybeValue {

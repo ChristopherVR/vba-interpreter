@@ -1,7 +1,14 @@
 // Where the program's objects come from: `New Class` (a class module's instance, after its
 // Class_Initialize, or a Collection), the default instance of a class with VB_PredeclaredId, and
 // the conversion of an object to what a variable of a class type holds (an interface view).
-import { VbaRuntimeError, collectionObject, vObj, type Value } from '../../runtime/index';
+import {
+	BUILTIN_OBJECTS,
+	VbaRuntimeError,
+	collectionObject,
+	earlyBoundProgId,
+	vObj,
+	type Value,
+} from '../../runtime/index';
 import type { BoundModule, BoundProgram, StaticType } from '../../semantic/index';
 import { andThen, type MaybeValue } from '../async';
 import type { ModuleRuntime } from '../module-runtime';
@@ -10,6 +17,24 @@ import type { Services } from '../services';
 import { ClassInstance, classInstanceOf } from './class-instance';
 import { InterfaceView } from './interface-view';
 import { defaultInterface } from './lifetime';
+
+/**
+ * What a variable declared as a class of a built-in library takes: only objects of that class
+ * (error 13), as `Set c = dict` fails for `c As Collection`. A class of the project is never one.
+ */
+function libraryClass(type: StaticType): ((v: Value) => Value) | undefined {
+	if (type.kind !== 'object' || type.className === null || type.dataStruct) return undefined;
+	const name = type.className.toLowerCase();
+	const collection =
+		name === 'collection' && /^(vba\.)?collection$/i.test(type.qualifiedName ?? name);
+	if (!collection && earlyBoundProgId(type.qualifiedName ?? name) !== 'scripting.dictionary')
+		return undefined;
+	return (v) => {
+		if (v.vt !== 9 || v.v === null) return v;
+		if (v.v.typeName().toLowerCase() !== name) throw new VbaRuntimeError(13);
+		return v;
+	};
+}
 
 export class ObjectFactory {
 	/** The default instances made so far, by class module (End and Reset drop them). */
@@ -36,6 +61,14 @@ export class ObjectFactory {
 		if (cls && cls.kind === 'class') return this.instantiate(cls, run);
 		if ((type.className ?? '').toLowerCase().replace(/^vba\./, '') === 'collection')
 			return vObj(collectionObject(this.services.session));
+		// `New ADODB.Connection`: a class the platform registered, else a built-in one.
+		const session = this.services.session;
+		const name = type.qualifiedName ?? type.className ?? '';
+		const early = earlyBoundProgId(name);
+		const make =
+			session.objectFactories.get(name.toLowerCase()) ??
+			(early ? (session.objectFactories.get(early) ?? BUILTIN_OBJECTS.get(early)) : undefined);
+		if (make) return vObj(make(session));
 		throw new VbaRuntimeError(
 			429,
 			`ActiveX component can't create object (${type.className ?? 'Object'})`,
@@ -63,7 +96,7 @@ export class ObjectFactory {
 	}
 
 	castObject(type: StaticType): (v: Value) => Value {
-		if (type.kind !== 'object' || !type.classModule) return defaultInterface;
+		if (type.kind !== 'object' || !type.classModule) return libraryClass(type) ?? defaultInterface;
 		const target = this.program.module(type.classModule);
 		if (!target) return defaultInterface;
 		return (v) => {

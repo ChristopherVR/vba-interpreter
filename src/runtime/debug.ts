@@ -92,9 +92,40 @@ export function printLine(
 	return { text, newline };
 }
 
-/** `Debug.Print ...`: one sink line per printed line (a trailing separator still ends it here). */
+/** An open line longer than this goes to the sink as it is, so it cannot grow without bound. */
+const MAX_OPEN_LINE = 65_536;
+
+/**
+ * `Debug.Print ...`: one sink line per printed line. A trailing separator leaves the line open for
+ * the next Debug.Print when the session keeps lines open (`continueDebugLines`), else it ends it.
+ */
 export function debugPrint(s: VbaSession, parts: readonly PrintPart[]): void {
-	for (const line of printLine(parts, s).text.split(CRLF)) s.debug.print(line);
+	const line = s.debugLine;
+	if (!line) {
+		for (const text of printLine(parts, s).text.split(CRLF)) s.debug.print(text);
+		return;
+	}
+	const { text, newline } = printLine(parts, s, line.text.length);
+	const lines = text.split(CRLF);
+	const last = line.text + (lines[0] as string);
+	for (const [i, next] of [last, ...lines.slice(1)].entries()) {
+		if (i < lines.length - 1) s.debug.print(next);
+		else {
+			line.text = next;
+			line.open = true;
+		}
+	}
+	if (newline || line.text.length > MAX_OPEN_LINE) flushDebug(s);
+}
+
+/** Ends a line a trailing separator left open: an executor calls it when a run ends. */
+export function flushDebug(s: VbaSession): void {
+	const line = s.debugLine;
+	if (!line?.open) return;
+	const { text } = line;
+	line.text = '';
+	line.open = false;
+	s.debug.print(text);
 }
 
 /** `Debug.Assert expr`: reports a false assertion to the sink (VBA would break into the debugger). */
