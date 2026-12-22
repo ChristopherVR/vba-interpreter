@@ -32,7 +32,11 @@ describe('Japanese eras', () => {
 		expect(show(partsToSerial(2019, 5, 1), 'ggg e')).toBe('令和 1');
 		expect(show(partsToSerial(1926, 12, 24), 'ge')).toBe('T15');
 		expect(show(partsToSerial(1800, 1, 1), 'ggge')).toBe('1800');
+		expect(show(day, 'aaa')).toBe('月');
+		expect(show(day + 1, 'yyyy/m/d(aaa) aaaa ddd')).toBe('2024/3/5(火) 火曜日 Tue');
+		expect(show(day, 'yyyy a oo aa/p')).toBe('2024 a oo aa');
 		// Elsewhere the letters are text.
+		expect(formatValue(vDate(day), 'yyyy aaa', 1, 1)).toBe('2024 aaa');
 		expect(formatValue(vDate(day), 'g yyyy', 1, 1)).toBe('g 2024');
 		expect(formatValue(vDbl(1234), '0.0E+00', 1, 1, env)).toBe('1.2E+03');
 	});
@@ -78,7 +82,8 @@ describe('Chinese and Korean profiles', () => {
 		expect(toStr(date, env)).toBe(c.short);
 		expect(formatValue(date, 'c', 1, 1, env)).toBe(c.short);
 		expect(formatDateTime(date, vInt(1), env)).toEqual(vStr(c.long));
-		expect(formatValue(date, 'ddd dddd mmmm', 1, 1, env)).toBe(c.names);
+		expect(formatValue(date, 'aaa aaaa oooo', 1, 1, env)).toBe(c.names);
+		expect(formatValue(date, 'ddd dddd mmm mmmm', 1, 1, env)).toBe('Mon Monday Mar March');
 		expect(formatCurrency(vDbl(-1234.5), undefined, undefined, undefined, undefined, env)).toEqual(
 			vStr(c.money),
 		);

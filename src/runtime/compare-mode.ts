@@ -9,6 +9,9 @@ import { MISSING_CODE, type Value } from './value';
 /** 0 binary (code units), 1 text (Option Compare Text rules). */
 export type CompareMode = 0 | 1;
 
+/** What a Compare argument resolves to: a mode, or text rules with the Turkish dotless i. */
+export type SearchMode = CompareMode | 'turkic';
+
 /** `vbBinaryCompare` (0): strings compare by UTF-16 code units (`Option Compare Binary`). */
 export const BINARY_COMPARE: CompareMode = 0;
 /** `vbTextCompare` (1): strings compare without case, by the locale (`Option Compare Text`). */
@@ -25,7 +28,12 @@ export function compareArg(
 	env: VbaEnv,
 	{ allowExplicitModuleMode = true }: { allowExplicitModuleMode?: boolean } = {},
 ): CompareMode {
-	return resolveCompareCode(compareCode(compare, env), moduleCompare, allowExplicitModuleMode);
+	const mode = resolveCompareCode(
+		compareCode(compare, env),
+		moduleCompare,
+		allowExplicitModuleMode,
+	);
+	return mode === 'turkic' ? TEXT_COMPARE : mode;
 }
 
 /** Coerce Compare to a Long before the caller applies its validation rules. */
@@ -46,14 +54,21 @@ function isLcid(c: number): boolean {
 	return language === 0 ? c === 0x400 || c === 0x800 : language <= 0x92 && sublanguage <= 0x15;
 }
 
+/** Turkish and Azerbaijani in Latin script, where I is the capital of ı and İ that of i. */
+const TURKIC = new Set([0x041f, 0x042c]);
+
+/** `s` with the capitals of i and ı in lower case by the Turkish rule, one unit for one. */
+export const foldTurkic = (s: string): string =>
+	s.replace(/[I\u0130]/g, (c) => (c === 'I' ? '\u0131' : 'i'));
+
 /** Validate a coerced Compare value, which may need to wait until after other operands. */
 export function resolveCompareCode(
 	c: number | undefined,
 	moduleCompare: CompareMode,
 	allowExplicitModuleMode: boolean,
-): CompareMode {
+): SearchMode {
 	if (c === undefined || (c === -1 && allowExplicitModuleMode)) return moduleCompare;
 	if (c === 0 || c === 1) return c;
-	if (isLcid(c)) return TEXT_COMPARE;
+	if (isLcid(c)) return TURKIC.has(c & 0xffff) ? 'turkic' : TEXT_COMPARE;
 	throw new VbaRuntimeError(5);
 }

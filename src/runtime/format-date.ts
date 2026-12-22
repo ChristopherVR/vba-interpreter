@@ -2,9 +2,9 @@
 // h hh n nn s ss ttttt AM/PM am/pm A/P a/p AMPM, with "/" and ":" taken from the regional
 // settings, and in Japanese g gg ggg e ee (eras.ts). "m" and "mm" right after an hour are minutes.
 import { dateParts, serialDay, splitSerial } from './date-serial';
-import { eraOf, hasEras } from './eras';
+import { eraOf, hasEras, hasLocalNames } from './eras';
 import { ampmAt, isTtttt, lexSection, type FmtChar } from './format-tokens';
-import type { VbaLocale } from './locale';
+import { EN_US, type VbaLocale } from './locale';
 import { checkStringLength, type VbaLimits } from './limits';
 import { weekdayOf, weekOfYear } from './week';
 
@@ -28,10 +28,11 @@ const RUNS: Readonly<Record<string, readonly number[]>> = {
 	c: [1],
 };
 
-const ERA_RUNS: typeof RUNS = { ...RUNS, g: [3, 2, 1], e: [2, 1] };
+const LOCAL_RUNS: typeof RUNS = { ...RUNS, a: [4, 3], o: [4] };
+const ERA_RUNS: typeof RUNS = { ...LOCAL_RUNS, g: [3, 2, 1], e: [2, 1] };
 
 function tokenize(chars: readonly FmtChar[], loc: VbaLocale): DateTok[] {
-	const runs = hasEras(loc) ? ERA_RUNS : RUNS;
+	const runs = hasEras(loc) ? ERA_RUNS : hasLocalNames(loc) ? LOCAL_RUNS : RUNS;
 	const out: DateTok[] = [];
 	for (let i = 0; i < chars.length;) {
 		const ch = chars[i] as FmtChar;
@@ -68,7 +69,12 @@ function tokenize(chars: readonly FmtChar[], loc: VbaLocale): DateTok[] {
 			let run = 0;
 			const max = lengths[0] as number;
 			while (run < max && !chars[i + run]?.lit && chars[i + run]?.c.toLowerCase() === lower) run++;
-			const len = lengths.find((l) => l <= run) ?? 1;
+			const len = lengths.find((l) => l <= run);
+			if (len === undefined) {
+				out.push({ k: 'lit', s: ch.c });
+				i++;
+				continue;
+			}
 			out.push({ k: 'tok', t: lower.repeat(len) });
 			i += len;
 			continue;
@@ -98,6 +104,8 @@ export function renderDate(
 	const toks = tokenize(lexSection(section), loc);
 	const twelve = toks.some((t) => t.k === 'ampm');
 	const p = dateParts(serial, loc);
+	// A regional pattern (rawSep) always uses the regional names.
+	const names = !opts.rawSep && hasLocalNames(loc) ? EN_US : loc;
 	let out = '';
 	let afterHour = false;
 	for (const tok of toks) {
@@ -120,7 +128,7 @@ export function renderDate(
 				out += generalDate(serial, loc);
 				break;
 			case 'd':
-				out += dayToken(t, serial, p, loc);
+				out += dayToken(t, serial, p, loc, names);
 				break;
 			case 'w':
 				out +=
@@ -135,8 +143,8 @@ export function renderDate(
 						[
 							String(p.month),
 							pad(p.month),
-							loc.monthAbbr[p.month - 1],
-							loc.monthNames[p.month - 1],
+							names.monthAbbr[p.month - 1],
+							names.monthNames[p.month - 1],
 						][t.length - 1] ?? '';
 				break;
 			case 'q':
@@ -149,6 +157,12 @@ export function renderDate(
 						: t === 'yy'
 							? pad(p.year % 100)
 							: pad(p.year, 4);
+				break;
+			case 'a':
+				out += (t === 'aaa' ? loc.dayAbbr : loc.dayNames)[p.weekday - 1] ?? '';
+				break;
+			case 'o':
+				out += loc.monthNames[p.month - 1] ?? '';
 				break;
 			case 'g':
 				out += eraOf(p.year, p.month, p.day)?.names[3 - t.length] ?? '';
@@ -173,7 +187,7 @@ export function renderDate(
 				out += longTime(serial, loc);
 		}
 		if (t[0] === 'h') afterHour = true;
-		else if ('dwmqynsge'.includes(t[0] as string)) afterHour = false;
+		else if ('dwmqynsgeao'.includes(t[0] as string)) afterHour = false;
 		checkStringLength(out.length, opts.limits);
 	}
 	checkStringLength(out.length, opts.limits);
@@ -201,6 +215,7 @@ function dayToken(
 	serial: number,
 	p: ReturnType<typeof dateParts>,
 	loc: VbaLocale,
+	names: VbaLocale,
 ): string {
 	switch (t.length) {
 		case 1:
@@ -208,9 +223,9 @@ function dayToken(
 		case 2:
 			return pad(p.day);
 		case 3:
-			return loc.dayAbbr[p.weekday - 1] ?? '';
+			return names.dayAbbr[p.weekday - 1] ?? '';
 		case 4:
-			return loc.dayNames[p.weekday - 1] ?? '';
+			return names.dayNames[p.weekday - 1] ?? '';
 		case 5:
 			return shortDate(serial, loc);
 		default:
