@@ -110,6 +110,9 @@ const HANDLERS: Table = {
 				declareLocal(b.expr.ctx, clause.target.name, null, clause.asClause, [], false);
 			b.expr.target(clause.target, 'Let');
 			b.expr.markWrite(clause.target, 'redim');
+			const { ctx } = b.expr;
+			const as = clause.asClause;
+			if (as) ctx.table.redims.set(clause, ctx.types.named(as.type, ctx.module, as.fixedLength));
 			for (const bound of clause.bounds) {
 				if (bound.lower) b.expr.value(bound.lower);
 				b.expr.value(bound.upper);
