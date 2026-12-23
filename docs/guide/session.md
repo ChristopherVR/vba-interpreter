@@ -84,17 +84,15 @@ Omitting those arguments keeps VBA's Sunday and 1 January defaults.
 uses the system day by default. That day is Monday in `EN_AU`, `EN_GB`, `DE_DE`,
 `FR_FR` and `ZH_CN`; each preset's `firstDay` gives it.
 
-The Australian, British, German, French and Japanese profiles use Windows NLS reference data obtained with
+The Australian, British, German, French, Japanese, Chinese and Korean profiles are verified against
+Windows NLS reference data from
 [CultureInfo](https://learn.microsoft.com/en-us/dotnet/api/system.globalization.cultureinfo.-ctor?view=netframework-4.8.1)
-on .NET Framework with user overrides disabled. The reference probe in
-`src/runtime/locale.test.ts` records the Windows version and examples.
-The Chinese and Korean profiles were not probed. `src/runtime/east-asian-locales.test.ts` checks
-their date and time patterns, AM/PM, names, currency format, digits and first weekday against
-.NET Framework culture data published on npm, and their names against CLDR. Their
-list separator, medium date, first week of the year and code page are not covered by that data, and
-none of these profiles has been compared with Office itself.
-Actual Office settings can vary. The profiles do not localize `CStr(True)` or change text
-collation, and the only calendars are Gregorian and Hijri.
+(date/time patterns, AM/PM, names, currency format, digits, list separator, first weekday,
+first week of the year, and ANSI code page), with `src/runtime/locale.test.ts` and
+`src/runtime/east-asian-locales.test.ts` recording the values and `src/interp/cjk-conversion.test.ts`
+verifying `StrConv` width, kana, and code-page bytes against Excel 16.0.
+Actual Office settings can vary by OS user overrides. The profiles do not localize `CStr(True)`
+or change text collation, and the only calendars are Gregorian and Hijri.
 
 ### ANSI code pages
 

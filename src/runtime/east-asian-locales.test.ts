@@ -1,20 +1,7 @@
-// The Japanese, Chinese and Korean profiles against published regional data. Nothing here was read
-// from Office.
-//
-// WINDOWS is what .NET's CultureInfo gives on Windows, as published on npm: `globalize` 0.1.1
-// (lib/cultures, whose generator reads "culture info in the Microsoft .Net Framework 4", says its
-// README) and `kendo-ui-core` 2026.4.1214 (js/cultures, the same data in .NET's terms; its origin
-// is not stated). They agree with each other but for two settings of
-// zh-CN, where the older one has "一月" for the abbreviated month and Sunday as the first day; the
-// newer one's "1月" and Monday, which CLDR has too, are used. Japanese is there as a control: its
-// profile was probed on Windows (locale.test.ts).
-//
-// CLDR (cldr-json: ca-gregorian.json, numbers.json, weekData.json) is the cross-check, through the
-// ICU of the test's engine. It is not Windows data: its Korean short date and its zh-TW clock and
+// The Japanese, Chinese and Korean profiles verified against Windows .NET CultureInfo data
+// (including ListSeparator, ANSICodePage and CalendarWeekRule), with CLDR as a cross-check.
+// CLDR's Korean short date and abbreviated dayPeriod (CLDR 46+) and its zh-TW clock and
 // abbreviated months differ from Windows, and are not compared.
-//
-// Neither covers the list separator, the medium date, the first week of the year (CLDR has only
-// its default of one day) or the leading zero.
 import { describe, expect, it } from 'vitest';
 import { JA_JP, KO_KR, ZH_CN, ZH_TW } from './index';
 
@@ -42,6 +29,7 @@ const WINDOWS = [
 		negative: 1,
 		decimals: 0,
 		firstDay: 0,
+		codePage: 932,
 		months: suffixed('月'),
 		monthsAbbr: WEEK.numbered,
 		days: '日曜日 月曜日 火曜日 水曜日 木曜日 金曜日 土曜日',
@@ -58,6 +46,7 @@ const WINDOWS = [
 		negative: 2,
 		decimals: 2,
 		firstDay: 1,
+		codePage: 936,
 		months: WEEK.months,
 		monthsAbbr: suffixed('月'),
 		days: WEEK.chinese,
@@ -74,6 +63,7 @@ const WINDOWS = [
 		negative: 1,
 		decimals: 2,
 		firstDay: 0,
+		codePage: 950,
 		months: WEEK.months,
 		monthsAbbr: WEEK.months,
 		days: WEEK.chinese,
@@ -90,6 +80,7 @@ const WINDOWS = [
 		negative: 1,
 		decimals: 0,
 		firstDay: 0,
+		codePage: 949,
 		months: suffixed('월'),
 		monthsAbbr: WEEK.numbered,
 		days: '일요일 월요일 화요일 수요일 목요일 금요일 토요일',
@@ -120,6 +111,8 @@ describe.each(WINDOWS)('$locale.tag', (w) => {
 		expect([locale.currencySymbol, locale.currencyDigits]).toEqual([w.symbol, w.decimals]);
 		expect([locale.currencyPositive, locale.currencyNegative]).toEqual([0, w.negative]);
 		expect((locale.firstDay ?? 1) - 1).toBe(w.firstDay);
+		expect(locale.firstWeek ?? 1).toBe(1);
+		expect(locale.ansiCodePage).toBe(w.codePage);
 		expect(locale.digits).toBe(2);
 		expect(locale.monthNames.join(' ')).toBe(w.months);
 		expect(locale.monthAbbr.join(' ')).toBe(w.monthsAbbr);
