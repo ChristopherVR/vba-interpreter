@@ -19,6 +19,9 @@ function pushReturn(f: Frame, back: number): void {
 	f.gosub.push(back);
 }
 
+/** Where a GoSub jumps from, for a For Each: it comes back, so it frees nothing, but may go in. */
+const GOSUB = -1;
+
 export const FLOW: Pick<
 	StatementHandlers,
 	'Label' | 'GoTo' | 'GoSub' | 'Return' | 'OnGoTo' | 'Exit' | 'End' | 'Stop' | 'OnError' | 'Resume'
@@ -39,7 +42,7 @@ export const FLOW: Pick<
 			const back = c.b.pc + 1;
 			c.b.emit((f) => {
 				pushReturn(f, back);
-				return t.pc;
+				return jumpedTo(f, t.pc, GOSUB);
 			});
 		} else {
 			const from = c.b.pc;
@@ -68,7 +71,7 @@ export const FLOW: Pick<
 				if (n === 0 || !t) return undefined;
 				if (!gosub) return jumpedTo(f, t.pc, back - 1);
 				pushReturn(f, back);
-				return t.pc;
+				return jumpedTo(f, t.pc, GOSUB);
 			};
 			const v = selector(f);
 			return v instanceof Promise ? v.then(pick) : pick(v);

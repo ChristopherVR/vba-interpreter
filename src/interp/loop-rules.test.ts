@@ -112,6 +112,8 @@ describe('the Variant a For Each walks', () => {
 		['Resume Next', 'Resume Next'],
 		['Resume with a label', 'Resume Back'],
 		['GoTo', 'On Error GoTo -1\nGoTo Back'],
+		['GoSub', 'On Error GoTo -1\nGoSub Back'],
+		['On...GoSub', 'On Error GoTo -1\nOn 1 GoSub Back'],
 	])('is locked again when %s goes back into the loop', async (_name, back) => {
 		const r = await run(
 			`Dim a, x\na = Array(1, 2)\nOn Error GoTo Failed\nFor Each x In a\nErr.Raise 5\nBack: a = 7\nDebug.Print "taken"\nNext\nExit Sub\nFailed: Debug.Print Err.Number\nIf Err.Number = 10 Then Exit Sub\n${back}`,
