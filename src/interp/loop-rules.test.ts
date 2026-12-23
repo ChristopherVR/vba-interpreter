@@ -108,6 +108,28 @@ describe('the Variant a For Each walks', () => {
 		);
 		expect(r).toMatchObject({ out: ['1'], error: 10 });
 	});
+	it.each([
+		['Resume Next', 'Resume Next'],
+		['Resume with a label', 'Resume Back'],
+		['GoTo', 'On Error GoTo -1\nGoTo Back'],
+	])('is locked again when %s goes back into the loop', async (_name, back) => {
+		const r = await run(
+			`Dim a, x\na = Array(1, 2)\nOn Error GoTo Failed\nFor Each x In a\nErr.Raise 5\nBack: a = 7\nDebug.Print "taken"\nNext\nExit Sub\nFailed: Debug.Print Err.Number\nIf Err.Number = 10 Then Exit Sub\n${back}`,
+		);
+		expect(r).toMatchObject({ out: ['5', '10'], status: 'completed' });
+	});
+	it('stays locked while a GoSub routine outside the loop runs, and after it', async () => {
+		const r = await run(
+			'Dim a, x\na = Array(1)\nOn Error Resume Next\nFor Each x In a\nGoSub Part\na = 7\nDebug.Print Err.Number\nNext\na = 8\nDebug.Print a\nExit Sub\nPart: Err.Raise 5\nGoTo Rest\nRest: Err.Clear\na = 7\nDebug.Print Err.Number\nErr.Clear\nReturn',
+		);
+		expect(r).toMatchObject({ out: ['10', '10', '8'], status: 'completed' });
+	});
+	it('takes a value in the handler outside the loop, which goes on with the old array', async () => {
+		const r = await run(
+			'Dim a, x\na = Array(1, 2)\nOn Error GoTo Failed\nFor Each x In a\nDebug.Print x\nIf x = 1 Then Err.Raise 5\nNext\nDebug.Print a\nExit Sub\nFailed: a = 7\nResume Next',
+		);
+		expect(r).toMatchObject({ out: ['1', '2', '7'], error: 0 });
+	});
 	it('may be assigned in plain Basic', async () => {
 		expect((await run(loop('a = 301'), true)).error).toBe(0);
 	});
