@@ -147,15 +147,21 @@ export class RunContext {
 		if (done.failure) throw done.failure.error;
 	}
 
-	/** Runs an event handler inside the open wait of the run. */
-	during<T>(work: (run: RunContext) => MaybePromise<T>): Promise<T> {
+	/**
+	 * Runs work (an event handler, a call back from the host) inside the open wait of the run. An
+	 * error it leaves with ends the run when `fatal` says so, whatever the host does with it.
+	 */
+	during<T>(
+		work: (run: RunContext) => MaybePromise<T>,
+		fatal: (error: unknown) => boolean = () => true,
+	): Promise<T> {
 		const wait = this.waiting as Wait;
 		this.waiting = null;
 		this.suspended = false;
 		const job = (async () => work(this))();
 		const settled = job
 			.catch((error: unknown) => {
-				wait.failure ??= { error };
+				if (fatal(error)) wait.failure ??= { error };
 			})
 			.then(() => {
 				this.waiting = wait;

@@ -3,11 +3,13 @@
 // collected, guard closed, outcome mapped). A call that arrives while a run is computing (a
 // runtime operation reading a default member, a host member the macro called calling back
 // synchronously) runs inside that run instead, as VBA does. A call that arrives while the run is
-// parked (waiting on its host, or yielding) queues behind it, so runs never interleave.
-import type { VbaRunResult } from '../exec/contract';
+// parked (waiting on its host, or yielding) queues behind it, so runs never interleave, unless it
+// is known to come from a host member the run waits for (`reentry`, or the platform's async
+// context): that one runs inside the wait, which would otherwise never end.
+import type { VbaReenter, VbaRunResult } from '../exec/contract';
 import type { CancelSources } from '../exec/limit-guard';
-import { VbaCallbackFailure, completed, notRun, outcomeOf } from '../exec/outcome';
-import { VbaAbort, flushDebug, type Value } from '../runtime/index';
+import { VbaCallbackFailure, completed, isTrappable, notRun, outcomeOf } from '../exec/outcome';
+import { VbaAbort, flushDebug, type Value, type VbaAsyncContext } from '../runtime/index';
 import { andThen, type MaybePromise } from './async';
 import type { InterpreterCore } from './core';
 import { collectGarbage } from './executor';
@@ -37,12 +39,16 @@ export class RunScheduler {
 	private queue: Promise<unknown> = Promise.resolve();
 	/** Queued or running work. */
 	private pending = 0;
-	disposed = false;
+	private disposed = false;
+	/** Tells which run a call comes from, also after an await; absent where the platform has none. */
+	private readonly context: VbaAsyncContext | undefined;
 
 	constructor(
 		private readonly core: InterpreterCore,
 		private readonly cancel: CancelSources,
-	) {}
+	) {
+		this.context = core.session.platform.asyncContext?.();
+	}
 
 	get isRunning(): boolean {
 		return this.pending > 0 || this.core.current !== null;
@@ -52,6 +58,82 @@ export class RunScheduler {
 	get joinable(): RunContext | null {
 		const cur = this.core.current;
 		return cur && !cur.suspended ? cur : null;
+	}
+
+	/** The run in progress, when the caller is known to be a host member that it called. */
+	private get own(): RunContext | null {
+		const cur = this.core.current;
+		return cur && this.context?.getStore() === cur ? cur : null;
+	}
+
+	/** Runs `work` so that `own` knows `run` in it and in whatever it leaves waiting. */
+	private within<T>(run: RunContext, work: () => T): T {
+		return this.context ? this.context.run(run, work) : work();
+	}
+
+	/**
+	 * Runs `work` inside `run` for a host member the run called: at once while it computes, else
+	 * in its wait on the host. `over` answers when the run has ended.
+	 */
+	private async inside<T>(
+		run: RunContext,
+		work: (run: RunContext) => MaybePromise<T>,
+		over: () => MaybePromise<T>,
+	): Promise<T> {
+		for (;;) {
+			if (this.core.current !== run) return over();
+			if (!run.suspended) return work(run);
+			// `answer`: what the work waits for is a wait on the host, like that of any member.
+			if (run.receptive)
+				return run.during(
+					(r) => r.answer(work(r)),
+					(e) => !isTrappable(e),
+				);
+			await run.nextWait();
+		}
+	}
+
+	/** `VbaReentrantProgram.reentry`: the run computing now, for a member that will await. */
+	reentry(): VbaReenter {
+		const run = this.joinable ?? this.own;
+		if (!run) return async (work) => work();
+		return (work) =>
+			this.inside(run, work, () => {
+				throw new VbaCallbackFailure({ status: 'cancel', ok: false, message: 'The run is over' });
+			});
+	}
+
+	/** A program run: inside the run it was called from, else in the queue. */
+	run(body: (run: RunContext) => MaybePromise<Value>, isFunction: boolean): Promise<VbaRunResult> {
+		if (this.disposed) return Promise.resolve(notRun(51, 'The program was disposed'));
+		const joined = this.joinable;
+		if (joined) return this.nested(joined, body, isFunction);
+		const queued = () => this.serial(() => this.execute(body, isFunction));
+		const own = this.own;
+		return own ? this.inside(own, (run) => this.nested(run, body, isFunction), queued) : queued();
+	}
+
+	/** Resets the program after the work in progress; a member of that run gets its answer now. */
+	reset(): Promise<void> {
+		const done = this.serial(() => this.core.reset());
+		if (!this.joinable && !this.own) return done;
+		done.catch(() => undefined);
+		return Promise.resolve();
+	}
+
+	/**
+	 * Ends the run in progress with a cancel and lets nothing start any more. The program's state
+	 * is reset when that run has left its procedures, which still use it; at once without a run.
+	 */
+	dispose(): void {
+		if (this.disposed) return;
+		this.disposed = true;
+		const run = this.core.current;
+		run?.guard.abort(new VbaAbort('cancel', 'The program was disposed'));
+		run?.debugger?.dispose();
+		// File work in progress stops at its next platform call; what is open is written back.
+		this.core.session.files.endWork();
+		if (!run) void settled(() => this.core.reset());
 	}
 
 	/** Runs `work` after everything queued before it. */
@@ -64,7 +146,7 @@ export class RunScheduler {
 	}
 
 	/** A program run: `body` in a run of its own, its ending mapped to a result. */
-	async execute(
+	private async execute(
 		body: (run: RunContext) => MaybePromise<Value>,
 		isFunction: boolean,
 	): Promise<VbaRunResult> {
@@ -72,10 +154,11 @@ export class RunScheduler {
 		const run = this.start();
 		try {
 			this.initialize(run);
-			const value = await body(run);
+			const value = await this.within(run, () => body(run));
+			if (this.disposed) run.guard.checkEnded();
 			// The host holds what it receives: it never terminates behind the host's back.
 			if (isFunction) escape(value);
-			await collectGarbage(run);
+			await this.within(run, () => collectGarbage(run));
 			// Files still open are written back, so the host sees what the run wrote.
 			await this.core.session.files.flush();
 			return completed(isFunction ? value : undefined, run.guard.executed);
@@ -90,7 +173,7 @@ export class RunScheduler {
 	}
 
 	/** `run` called from inside a run (as `Application.Run`): runs in that run. */
-	async nested(
+	private async nested(
 		run: RunContext,
 		body: (run: RunContext) => MaybePromise<Value>,
 		isFunction: boolean,
@@ -114,9 +197,14 @@ export class RunScheduler {
 	enter<T>(work: (run: RunContext) => MaybePromise<T>, halted: T): MaybePromise<T> {
 		const cur = this.joinable;
 		if (cur) return work(cur);
-		if (this.disposed) throw new VbaCallbackFailure(notRun(51, 'The program was disposed'));
-		if (this.pending === 0 && this.core.current === null) return this.callback(work, halted);
-		return this.serial(() => this.callback(work, halted));
+		const alone = () => {
+			if (this.disposed) throw new VbaCallbackFailure(notRun(51, 'The program was disposed'));
+			return this.callback(work, halted);
+		};
+		const queued = () => this.serial(alone);
+		const own = this.own;
+		if (own) return this.inside(own, work, queued);
+		return this.disposed || (this.pending === 0 && this.core.current === null) ? alone() : queued();
 	}
 
 	/** An event of a form whose host member the run waits on (a modal Show): it runs in that wait. */
@@ -137,8 +225,12 @@ export class RunScheduler {
 		const run = this.start();
 		this.pending++;
 		const done = (value: T): MaybePromise<T> => {
+			if (this.disposed) run.guard.checkEnded();
 			if (isValue(value)) escape(value);
-			const g = andThen(collectGarbage(run), () => this.core.session.files.flush());
+			const g = andThen(
+				this.within(run, () => collectGarbage(run)),
+				() => this.core.session.files.flush(),
+			);
 			if (g instanceof Promise)
 				return g.then(
 					() => this.close(run, value),
@@ -157,7 +249,7 @@ export class RunScheduler {
 		let r: MaybePromise<T>;
 		try {
 			this.initialize(run);
-			r = work(run);
+			r = this.within(run, () => work(run));
 		} catch (e) {
 			return this.fail(run, e, halted);
 		}
@@ -208,6 +300,8 @@ export class RunScheduler {
 		// File work the run started and left waiting on the platform stops at its next call.
 		this.core.session.files.endWork();
 		if (this.core.current === run) this.core.current = null;
+		// Disposed meanwhile: nothing uses the program's state any more.
+		if (this.disposed) void settled(() => this.core.reset());
 		run.notify();
 	}
 

@@ -4,9 +4,10 @@
 import type {
 	VbaExecLimits,
 	VbaProcedure,
-	VbaProgram,
 	VbaProgramDiagnostic,
 	VbaProgramOptions,
+	VbaReenter,
+	VbaReentrantProgram,
 	VbaRunResult,
 } from '../exec/contract';
 import { DEFAULT_EXEC_LIMITS } from '../exec/contract';
@@ -54,7 +55,7 @@ export interface InterpreterOptions extends VbaProgramOptions {
 	readonly takeHostEvents?: () => readonly HostEvent[];
 }
 
-class Interpreter implements VbaProgram {
+class Interpreter implements VbaReentrantProgram {
 	readonly supportsHostEventContinuation = true;
 	readonly supportsDebugger = true;
 	readonly diagnostics: readonly VbaProgramDiagnostic[];
@@ -182,20 +183,15 @@ class Interpreter implements VbaProgram {
 	}
 
 	reset(): Promise<void> {
-		return this.scheduler.serial(() => this.core.reset());
+		return this.scheduler.reset();
 	}
 
 	dispose(): void {
-		this.scheduler.disposed = true;
-		this.core.current?.debugger?.dispose();
-		// File work in progress stops at its next platform call; what is open is written back.
-		this.core.session.files.endWork();
-		try {
-			const r = this.core.reset();
-			if (r instanceof Promise) r.catch(() => undefined);
-		} catch {
-			// Open files are written back on a best-effort basis when the program is disposed.
-		}
+		this.scheduler.dispose();
+	}
+
+	reentry(): VbaReenter {
+		return this.scheduler.reentry();
 	}
 
 	/** Runs `proc` in a run of its own, or inside the run in progress when called from it. */
@@ -212,15 +208,14 @@ class Interpreter implements VbaProgram {
 			const rest = fixed === undefined ? [] : refs.slice(fixed);
 			return this.core.invoke(proc, refs.slice(0, fixed), rest, null, run);
 		};
-		const joined = this.scheduler.joinable;
-		if (joined) return this.scheduler.nested(joined, body, isFunction);
-		return this.scheduler.serial(() => this.scheduler.execute(body, isFunction));
+		return this.scheduler.run(body, isFunction);
 	}
 }
 
 /** The tree-walking interpreter: binds `options.modules` and returns the runnable program. */
-export function createInterpreter(
-	options: InterpreterOptions,
-): VbaProgram & { readonly supportsHostEventContinuation: true; readonly supportsDebugger: true } {
+export function createInterpreter(options: InterpreterOptions): VbaReentrantProgram & {
+	readonly supportsHostEventContinuation: true;
+	readonly supportsDebugger: true;
+} {
 	return new Interpreter(options);
 }

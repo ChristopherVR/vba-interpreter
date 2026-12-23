@@ -92,6 +92,21 @@ describe('file work and the run that started it', () => {
 		expect(fs.writes - atEnd).toBeLessThanOrEqual(1);
 		expect(atEnd).toBeLessThan(400);
 	});
+
+	it('writes open files back before a disposed run answers', async () => {
+		const mem = new MemoryFileSystem();
+		const { p, out } = program(
+			['Sub Main()', '  Open "a.txt" For Output As #1: Print #1, "kept"', '  Do: Loop', 'End Sub'],
+			slow(mem),
+			{ maxMillis: 5000 },
+		);
+		const running = p.run('Main');
+		await settle();
+		p.dispose();
+		expect(await running).toMatchObject({ status: 'cancel' });
+		expect(new TextDecoder().decode(mem.snapshot()['a.txt'])).toBe('kept\r\n');
+		expect(out).toEqual([]);
+	});
 });
 
 describe('files a host callback leaves open', () => {

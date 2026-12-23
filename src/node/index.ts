@@ -3,6 +3,7 @@
 // is refused, and no link or junction is ever followed. Writing is off unless asked for and
 // bounded when on, and only the environment variables the host lists are visible. No network, no
 // Shell, no COM.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type {
 	VbaDeclare,
 	VbaFileLimits,
@@ -83,6 +84,7 @@ export function nodePlatform(options: NodePlatformOptions = {}): VbaPlatform {
 				});
 	return Object.freeze({
 		name: 'node',
+		asyncContext: () => new AsyncLocalStorage<unknown>(),
 		...(files ? { files } : {}),
 		...(options.env
 			? { environ: environFrom(options.env), environList: environListFrom(options.env) }

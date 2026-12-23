@@ -46,10 +46,10 @@ progress waits for it; `isRunning` tells you whether one is. A call made synchro
 the running macro (a host member that calls `Application.Run`, an event your object raises at
 once) runs inside that run instead, as it does in Office.
 
-::: warning
-Do not await `run` or `fireEvent` from inside a host member while the macro waits on that
-member's Promise: it would wait for itself until the time limit stops it.
-:::
+A host member that awaits something first and then calls `run` or `fireEvent` takes
+`program.reentry()` before its first `await`, or runs on a platform that recognises the call, as
+`nodePlatform` does: see
+[Calling back after an await](./host-objects#calling-back-after-an-await).
 
 ## Results and errors
 
@@ -100,7 +100,8 @@ Module-level variables keep their values from one run to the next, as they do in
 workbook. `End` stops the program and resets every module variable. By default, `Stop`
 halts the run and keeps state. Both count as `ok`, and `status` says which.
 `reset()` does what the VBA editor's Reset button does: module variables back to their initial
-values, `WithEvents` disconnected. `dispose()` resets and releases the program; every later
+values, `WithEvents` disconnected. `dispose()` resets and releases the program (a run in progress ends with
+status `cancel` first, and what was queued behind it fails with error 51); every later
 call fails with error 51.
 
 ::: code-group

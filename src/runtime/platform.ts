@@ -161,6 +161,16 @@ export interface VbaStandardStreams {
 }
 
 /**
+ * Carries a value through the awaits of whatever it runs; an `AsyncLocalStorage` of Node, Bun or
+ * Deno is one. With it a program knows a call that comes from a host member it is waiting for.
+ */
+export interface VbaAsyncContext {
+	/** The value of the innermost `run` this code was started from; undefined outside one. */
+	getStore(): unknown;
+	run<T>(store: unknown, work: () => T): T;
+}
+
+/**
  * The capabilities a program runs with. Every field is optional and opt-in: an empty platform is
  * the sandbox (no files, no environment variables, the machine clock, only the built-in objects).
  */
@@ -200,6 +210,11 @@ export interface VbaPlatform {
 	readonly sendKeys?: (keys: string, wait: boolean) => MaybePromise<void>;
 	/** `AppActivate title, wait`, with the title or a task ID as text; absent: error 445. */
 	readonly appActivate?: (title: string, wait: boolean) => MaybePromise<void>;
+	/**
+	 * Makes the async context of one program. With it a host member may await something and then
+	 * call back into the program; absent, such a member uses `program.reentry()`.
+	 */
+	readonly asyncContext?: () => VbaAsyncContext;
 	/** `GetObject(path, class)`; absent: error 429. */
 	readonly getObject?: (path: string, progId: string) => MaybePromise<VbaObject>;
 }

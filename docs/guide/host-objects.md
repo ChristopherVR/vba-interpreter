@@ -244,6 +244,33 @@ to an asynchronous member costs several times a synchronous one, so keep hot mem
 synchronous where you can, and make only the slow ones asynchronous. Every wait on a host
 Promise is also bounded by the run's time limit and its abort signal.
 
+### Calling back after an await
+
+While a macro waits on a member's Promise, other calls into the program queue behind that macro.
+A call the member itself makes before its first `await` runs inside the macro's run. After an
+`await` JavaScript no longer says who is calling, so the member says it: `program.reentry()`,
+taken before the first `await`, returns a function that runs work inside that run.
+
+::: code-group
+<<< @/examples/host-reentry.ts [host-reentry.ts]
+<<< @/examples/host-reentry.output.txt [output]
+:::
+
+The work may be `run`, `fireEvent` or a member of an object the program made, and it counts
+against the limits of the run. `reset()` answers at once there, and the program is reset when the
+run has ended. An error reaches the member; `End`, `Stop` or a limit that leaves
+the work also ends the run. When the run is over, the function rejects with a
+[`VbaCallbackError`](../api/exec/interfaces/VbaCallbackError).
+
+With `nodePlatform` this is automatic: its `asyncContext` (Node's `AsyncLocalStorage`) follows
+the member through its awaits, so a plain `program.run` is recognised. Your own platform can pass
+`asyncContext` too, where the engine has one. Browsers have none yet, so use `reentry()` there.
+
+::: warning
+Without either of them, a member that awaits `run` after another `await` waits for itself until
+the time limit stops the run.
+:::
+
 ## Returning objects to the host
 
 A Function may return an object, including an instance of a class module. It arrives as a
@@ -254,11 +281,8 @@ A call like that made outside a run becomes a run of its own, with the same limi
 signal, queued behind any run in progress. If it fails, the host gets a
 [`VbaCallbackError`](../api/exec/interfaces/VbaCallbackError) whose `result` says how.
 
-::: warning Do not wait for the program from inside the program
-While a macro waits on a Promise your object returned, every other call into the program queues
-behind it. A member that needs to call back into VBA should do so before it returns its Promise,
-or not wait for the callback.
-:::
+A member the macro is waiting on calls back as described in
+[Calling back after an await](#calling-back-after-an-await).
 
 ## Next
 

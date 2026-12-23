@@ -260,8 +260,10 @@ export interface VbaProgram {
 	 * at any time through the host object protocol, under the same rule: inside the computing
 	 * run, else as a run of its own with the same limits, cancel and queue, whose failure reaches
 	 * the host as a `VbaCallbackError`. While a run waits on its host (a member returned a
-	 * Promise), every call into the program queues behind it: a host member that must call back
-	 * into the program does so before it returns its Promise, or does not wait for the callback.
+	 * Promise), a call into the program queues behind it. A host member that awaits something
+	 * before it calls back into the program would wait for itself: it uses
+	 * {@link VbaReentrantProgram.reentry}, unless the platform has an `asyncContext`
+	 * (`nodePlatform` does), which recognises the call.
 	 */
 	run(name: string, args?: readonly Value[]): Promise<VbaRunResult>;
 	/**
@@ -272,11 +274,37 @@ export interface VbaProgram {
 	fireEvent(objectName: string, event: string, args: readonly Ref[]): Promise<VbaRunResult>;
 	/**
 	 * The VBE's Reset: module variables and Static locals back to their initial values, default
-	 * instances dropped, WithEvents disconnected. Waits for the run in progress.
+	 * instances dropped, WithEvents disconnected. Waits for the run in progress. Called by a
+	 * host member of that run (see {@link VbaReentrantProgram.reentry}), it answers at once and
+	 * the reset follows when the run has ended.
 	 */
 	reset(): Promise<void>;
-	/** Resets and disconnects everything. Later calls fail with error 51. */
+	/**
+	 * Resets and disconnects everything. A run in progress ends with status `cancel` at its next
+	 * statement, or at once when it waits on its host. Later calls fail with error 51.
+	 */
 	dispose(): void;
+}
+
+/** Runs `work` inside the run that {@link VbaReentrantProgram.reentry} was called in. */
+export type VbaReenter = <T>(work: () => T | Promise<T>) => Promise<T>;
+
+/** A program that a host member can call back into after it awaited something. */
+export interface VbaReentrantProgram extends VbaProgram {
+	/**
+	 * Remembers the run that is computing, for a host member that awaits something and then calls
+	 * back into the program. Take it before the first `await`; what the function it returns runs
+	 * (`run`, `fireEvent`, a member of a program object) then belongs to that run and its limits:
+	 *
+	 *     const reenter = program.reentry();
+	 *     await somethingSlow();
+	 *     await reenter(() => program.run('Module1.Refresh'));
+	 *
+	 * An error of the work reaches the member; `End`, `Stop`, a limit or a cancel that leaves the
+	 * work also ends the run. Once the run is over the function rejects with a
+	 * {@link VbaCallbackError} (status `cancel`). Taken outside a run, it only calls `work`.
+	 */
+	reentry(): VbaReenter;
 }
 
 /** Builds a runnable program from source modules (the interpreter's `createInterpreter`). */

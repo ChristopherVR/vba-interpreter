@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createInterpreter } from '../interp/program';
+import { hostClass, vLng } from '../runtime/index';
 import { NodeFileSystem, nodePlatform } from './index';
 
 let base: string;
@@ -263,4 +264,32 @@ describe('nodePlatform environment', () => {
 			delete process.env.VBA_PLATFORM_HIDDEN;
 		}
 	});
+});
+
+it('nodePlatform recognises a host member that calls back after an await', async () => {
+	const Host = hostClass<null>({
+		name: 'Host',
+		members: {
+			Work: {
+				call: async () => {
+					await new Promise((resolve) => setTimeout(resolve, 2));
+					return (await program.run('Inner')).value ?? vLng(-1);
+				},
+			},
+		},
+	})(null);
+	const program = createInterpreter({
+		modules: [
+			{
+				name: 'M',
+				kind: 'standard',
+				source:
+					'Function Inner(): Inner = 7: End Function\nFunction Main(): Main = Host.Work(): End Function',
+			},
+		],
+		globals: { Host },
+		session: { platform: nodePlatform() },
+		limits: { maxMillis: 1000 },
+	});
+	expect(await program.run('Main')).toMatchObject({ status: 'completed', value: { v: 7 } });
 });

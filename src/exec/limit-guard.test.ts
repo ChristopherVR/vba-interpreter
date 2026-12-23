@@ -2,6 +2,7 @@
 // unhandled: its later rejection must not surface as an unhandled rejection.
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_EXEC_LIMITS } from './contract';
+import { VbaAbort } from '../runtime/index';
 import { LimitGuard } from './limit-guard';
 
 /** Runs `body`, then reports every unhandled rejection seen within a few event-loop turns. */
@@ -113,5 +114,19 @@ describe('LimitGuard.poll', () => {
 		expect(() => host.poll()).not.toThrow();
 		cancelled = true;
 		expect(() => host.poll()).toThrow(/cancel/i);
+	});
+});
+
+describe('LimitGuard.abort', () => {
+	it('ends a wait in progress, every later one and the next statement, for the first reason', async () => {
+		const guard = new LimitGuard(DEFAULT_EXEC_LIMITS);
+		const waiting = guard.wait(new Promise<void>(() => undefined));
+		const why = new VbaAbort('cancel', 'enough');
+		guard.abort(why);
+		guard.abort(new VbaAbort('cancel', 'again'));
+		await expect(waiting).rejects.toBe(why);
+		expect(() => guard.wait(Promise.resolve())).toThrow(why);
+		expect(() => guard.step()).toThrow(why);
+		expect(() => guard.enter()).toThrow(why);
 	});
 });

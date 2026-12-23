@@ -45,6 +45,7 @@ export class LimitGuard implements WorkMeter {
 	 */
 	private race: LastingRace | undefined;
 	private release: (() => void) | undefined;
+	private rejectWait: ((why: VbaAbort) => void) | undefined;
 	/** What ended the run: thrown again by whatever goes on in it. */
 	private ended: VbaAbort | undefined;
 
@@ -123,6 +124,7 @@ export class LimitGuard implements WorkMeter {
 	 */
 	wait<T>(pending: Promise<T>): Promise<T> {
 		try {
+			this.checkEnded();
 			this.checkCancel();
 			if (this.now() > this.deadline) throw this.end(limitHit(this.limits));
 		} catch (e) {
@@ -143,6 +145,7 @@ export class LimitGuard implements WorkMeter {
 		const p = new Promise<never>((_, r) => {
 			reject = r;
 		});
+		this.rejectWait = reject;
 		const timer = setTimeout(
 			() => reject(this.end(limitHit(this.limits))),
 			Math.max(0, this.deadline - this.now()),
@@ -169,6 +172,16 @@ export class LimitGuard implements WorkMeter {
 
 	private end(why: VbaAbort): VbaAbort {
 		return (this.ended ??= why);
+	}
+
+	/**
+	 * Ends the run from outside for `why`: its next statement, or the wait it is in, throws it. The
+	 * executor still closes the guard when the run has left its procedures.
+	 */
+	abort(why: VbaAbort): void {
+		const ended = this.end(why);
+		this.charge(0);
+		this.rejectWait?.(ended);
 	}
 
 	/** Ends the run: stops the abort timer and listener, and whatever still runs in it. */

@@ -21,6 +21,7 @@ as `options.session.platform`; nothing is ambient. Without one the program runs 
 | `GetStandardStream`                                                                                         | 445                 | the `standardStreams` you pass                    | the `standardStreams` you pass                  |
 | `Declare`d procedures                                                                                       | 445                 | the functions you pass                            | the functions you pass                          |
 | `Shell`, `SendKeys`, `AppActivate`                                                                          | 445                 | refused                                           | refused                                         |
+| Calls back [after an await](./host-objects#calling-back-after-an-await)                                     | `reentry()`         | `reentry()`                                       | recognised                                      |
 | Network, DLLs, other COM servers                                                                            | refused             | refused                                           | refused                                         |
 
 The smallest case: a folder in memory that the macro reads and writes.
