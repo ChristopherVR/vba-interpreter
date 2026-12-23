@@ -32,6 +32,8 @@ export class CollectionState extends CountingStore {
 	readonly entries: Entry[] = [];
 	/** The keyed entries, by their text-compare key. */
 	readonly keys = new Map<string, Entry>();
+	/** Active For Each cursors, kept live as entries are added or removed. */
+	private readonly cursors = new Set<{ next: Entry | null }>();
 
 	/** @param env the environment for index conversion and the item limit. */
 	constructor(readonly env: VbaEnv = DEFAULT_ENV) {
@@ -95,8 +97,30 @@ export class CollectionState extends CountingStore {
 	remove(index: Value): void {
 		const at = this.position(index, 9);
 		const [entry] = this.entries.splice(at, 1);
-		if (entry?.key !== undefined) this.keys.delete(textKey(entry.key));
-		if (entry) this.letGo(entry.value);
+		if (entry) {
+			const next = this.entries[at] ?? null;
+			for (const cursor of this.cursors) {
+				if (cursor.next === entry) cursor.next = next;
+			}
+			if (entry.key !== undefined) this.keys.delete(textKey(entry.key));
+			this.letGo(entry.value);
+		}
+	}
+
+	/** Live For Each enumeration matching Excel's next-entry cursor semantics. */
+	*enumerate(): Iterable<Value> {
+		const cursor: { next: Entry | null } = { next: this.entries[0] ?? null };
+		this.cursors.add(cursor);
+		try {
+			while (cursor.next !== null) {
+				const cur = cursor.next;
+				const idx = this.entries.indexOf(cur);
+				cursor.next = idx >= 0 ? (this.entries[idx + 1] ?? null) : null;
+				yield cur.value;
+			}
+		} finally {
+			this.cursors.delete(cursor);
+		}
 	}
 }
 
@@ -138,8 +162,7 @@ const makeCollection = hostClass<CollectionState>({
 			},
 		},
 	},
-	// A snapshot, so removing items inside the loop does not skip any.
-	enumerate: (self) => self.entries.map((e) => e.value),
+	enumerate: (self) => self.enumerate(),
 });
 
 /** `New Collection`. */

@@ -388,3 +388,58 @@ describe('review regressions: UDT array fields', () => {
 		expect(a.vt === 8192 && a.v.get([2])).toEqual(vLng(7));
 	});
 });
+
+// Observed on desktop Excel 16.0.20625: Collection For Each keeps a live next-entry cursor.
+describe('live Collection For Each', () => {
+	const make = (items: string[]) => {
+		const c = collectionObject();
+		for (const s of items) c.call('Add', [vStr(s), vStr(s)]);
+		return c;
+	};
+	const visit = (c: ReturnType<typeof collectionObject>, act: (s: string) => void): string => {
+		let out = '';
+		for (const v of c.enumerate!() as Iterable<Value>) {
+			const s = v.vt === VT.String ? v.v : '';
+			out += s;
+			act(s);
+		}
+		return out;
+	};
+
+	it('matches Excel when items are added or removed during iteration', () => {
+		const c1 = make(['a', 'b', 'c']);
+		expect(visit(c1, (s) => s === 'b' && void c1.call('Remove', [vStr('b')]))).toBe('abc');
+
+		const c2 = make(['a', 'b', 'c']);
+		expect(visit(c2, (s) => s === 'a' && void c2.call('Remove', [vStr('b')]))).toBe('ac');
+
+		const c3 = make(['a', 'b', 'c']);
+		expect(visit(c3, (s) => s === 'b' && void c3.call('Remove', [vStr('a')]))).toBe('abc');
+
+		const c4 = make(['a', 'b', 'c']);
+		expect(
+			visit(c4, (s) => {
+				if (s === 'b') {
+					c4.call('Add', [vStr('x'), vStr('x'), vStr('a')]);
+					c4.call('Add', [vStr('y'), vStr('y'), undefined as unknown as Value, vStr('b')]);
+				}
+			}),
+		).toBe('abc');
+
+		const c5 = make(['a', 'b', 'c', 'd']);
+		expect(
+			visit(c5, (s) => {
+				if (s === 'b') {
+					c5.call('Remove', [vStr('b')]);
+					c5.call('Remove', [vStr('c')]);
+				}
+			}),
+		).toBe('abd');
+
+		const c6 = make(['a', 'b']);
+		expect(visit(c6, (s) => s === 'a' && void c6.call('Add', [vStr('c'), vStr('c')]))).toBe('abc');
+
+		const c7 = make(['a']);
+		expect(visit(c7, (s) => s === 'a' && void c7.call('Add', [vStr('b'), vStr('b')]))).toBe('a');
+	});
+});
