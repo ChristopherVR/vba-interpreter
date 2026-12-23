@@ -213,7 +213,7 @@ function arrayField(current: Value, value: Value): Value {
 	if (current.vt !== 8192) return copyValue(value);
 	const now = current.v;
 	const next = value.v;
-	if (now.elemVt !== VT.Variant && next.elemVt !== now.elemVt) throw new VbaRuntimeError(13);
+	if (next.elemVt !== now.elemVt) throw new VbaRuntimeError(13);
 	if (!now.fixed) return { vt: 8192, v: next.copy(true) };
 	if (!sameBounds(now, next)) throw new VbaRuntimeError(13);
 	const out = now.shallowCopy();

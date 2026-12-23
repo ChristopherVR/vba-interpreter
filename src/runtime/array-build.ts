@@ -39,7 +39,7 @@ export function basicDimArray(
 
 /**
  * Let-assignment of a whole array to a resizable array variable ([MS-VBAL] 5.5.1.2.6-7): a copy
- * when the element types match, a String's bytes for a Byte array, else error 13.
+ * when the element types match (a Variant array takes only a Variant array), a String's bytes for a Byte array, else error 13.
  */
 export function assignArray(
 	elemVt: number,
@@ -62,10 +62,9 @@ export function assignArray(
 		return a;
 	}
 	if (v.vt !== 8192) throw new VbaRuntimeError(13);
-	if (
-		(elemVt !== VT.Variant && v.v.elemVt !== elemVt) ||
-		v.v.fixedStringLength !== fixedStringLength
-	)
+	// "Can't assign to an array": the array on the left is resizable and "the types of the array
+	// match", so Variant() takes no Long() either and keeps its declared element type.
+	if (v.v.elemVt !== elemVt || v.v.fixedStringLength !== fixedStringLength)
 		throw new VbaRuntimeError(13);
 	return v.v.copy(true);
 }
