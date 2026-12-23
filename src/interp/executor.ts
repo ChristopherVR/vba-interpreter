@@ -47,7 +47,7 @@ function recover(f: Frame, e: unknown, pc: number): number {
 			f.session.err,
 			nextOf(f.code.code, pc),
 		);
-		return jumpedTo(f, next);
+		return jumpedTo(f, next, pc);
 	} catch (thrown) {
 		note(f, thrown, pc);
 		throw thrown;

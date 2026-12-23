@@ -199,6 +199,8 @@ the first run) can wrap any executor:
 `vba-interpreter/exec` also exports what both executors use, so they agree on the edges:
 
 - `LimitGuard` counts steps, watches the clock and reads the cancel sources for one run.
+- `LastingRace` races many waits against one Promise that lasts as long as the run, and keeps
+  nothing of a wait that is over.
 - `outcomeOf`, `completed`, `compileFailure` and `notRun` turn the way a run ended into a
   `VbaRunResult`, and `isTrappable` says what `On Error` may catch.
 - `CompileGate` decides which procedures a compile error blocks, so both executors refuse the

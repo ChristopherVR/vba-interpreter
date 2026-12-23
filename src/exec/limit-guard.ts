@@ -5,6 +5,7 @@
 // environment's `WorkMeter`) forces a check after it. A run that has computed for `yieldMillis`
 // without waiting yields to the event loop, so a signal aborted by the same thread is seen.
 import type { VbaExecLimits } from './contract';
+import { LastingRace } from './lasting-race';
 import { VbaAbort, VbaRuntimeError, type WorkMeter } from '../runtime/index';
 
 const MAX_INTERVAL = 2048;
@@ -39,9 +40,10 @@ export class LimitGuard implements WorkMeter {
 	private readonly deadline: number;
 	/**
 	 * Rejects when the run is cancelled or out of time; every wait on a host races it, so a host
-	 * that never answers cannot hang the run. One per run, made on the first wait.
+	 * that never answers cannot hang the run. One per run, made on the first wait; a wait that is
+	 * over leaves nothing in it.
 	 */
-	private abortPromise: Promise<never> | undefined;
+	private race: LastingRace | undefined;
 	private release: (() => void) | undefined;
 	/** What ended the run: thrown again by whatever goes on in it. */
 	private ended: VbaAbort | undefined;
@@ -120,10 +122,14 @@ export class LimitGuard implements WorkMeter {
 	 * unhandled (the run is over and its outcome is the check's).
 	 */
 	wait<T>(pending: Promise<T>): Promise<T> {
-		pending.catch(() => undefined);
-		this.checkCancel();
-		if (this.now() > this.deadline) throw this.end(limitHit(this.limits));
-		return Promise.race([pending, this.aborted()]);
+		try {
+			this.checkCancel();
+			if (this.now() > this.deadline) throw this.end(limitHit(this.limits));
+		} catch (e) {
+			pending.catch(() => undefined);
+			throw e;
+		}
+		return (this.race ??= new LastingRace(this.aborted())).against(pending);
 	}
 
 	/** Yields to the event loop (a `yieldMillis` slice is over), racing cancel and the time limit. */
@@ -133,12 +139,10 @@ export class LimitGuard implements WorkMeter {
 	}
 
 	private aborted(): Promise<never> {
-		if (this.abortPromise) return this.abortPromise;
 		let reject: (e: VbaAbort) => void = () => undefined;
 		const p = new Promise<never>((_, r) => {
 			reject = r;
 		});
-		p.catch(() => undefined);
 		const timer = setTimeout(
 			() => reject(this.end(limitHit(this.limits))),
 			Math.max(0, this.deadline - this.now()),
@@ -151,7 +155,6 @@ export class LimitGuard implements WorkMeter {
 			clearTimeout(timer);
 			signal?.removeEventListener('abort', onAbort);
 		};
-		this.abortPromise = p;
 		return p;
 	}
 

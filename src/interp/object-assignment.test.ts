@@ -89,6 +89,31 @@ End Function`,
 		expect(r).toEqual({ out: ['5', '6', '1', '4'], error: undefined, diagnostics: [] });
 	});
 
+	it.each([
+		['its class', 'c.V = 5'],
+		['a With block', 'With c: .V = 5: End With'],
+		['an interface', 'i.V = 5'],
+		['an Object', 'o.V = 5'],
+		['a standard module', 'P = 5'],
+	])('raises 451 for a Property Get that returned no object, through %s', async (_name, line) => {
+		const r = await run(
+			`Property Get P()
+End Property
+Sub T()
+Dim c As C, i As Face, o As Object
+Set c = New C: Set i = c: Set o = c
+${line}
+Debug.Print "taken"
+End Sub`,
+			[
+				'C',
+				'Implements Face\nProperty Get V()\nV = 1\nEnd Property\nPrivate Property Get Face_V()\nEnd Property',
+			],
+			['Face', 'Property Get V()\nEnd Property'],
+		);
+		expect(r).toEqual({ out: [], error: 451, diagnostics: [] });
+	});
+
 	it('still refuses a result that cannot be an object', async () => {
 		expect((await run('Sub T()\nL = 3\nEnd Sub\nFunction L() As Long\nEnd Function')).error).toBe(
 			0,

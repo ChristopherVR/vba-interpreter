@@ -19,6 +19,9 @@ function pushReturn(f: Frame, back: number): void {
 	f.gosub.push(back);
 }
 
+/** Where a GoSub jumps from, for a For Each: it comes back, so it frees nothing, but may go in. */
+const GOSUB = -1;
+
 export const FLOW: Pick<
 	StatementHandlers,
 	'Label' | 'GoTo' | 'GoSub' | 'Return' | 'OnGoTo' | 'Exit' | 'End' | 'Stop' | 'OnError' | 'Resume'
@@ -39,17 +42,20 @@ export const FLOW: Pick<
 			const back = c.b.pc + 1;
 			c.b.emit((f) => {
 				pushReturn(f, back);
-				return t.pc;
+				return jumpedTo(f, t.pc, GOSUB);
 			});
-		} else if (c.b.loops.some((l) => l.cursor !== undefined)) c.b.emit((f) => jumpedTo(f, t.pc));
-		else c.b.jump(t);
+		} else {
+			const from = c.b.pc;
+			c.b.emit((f) => (f.loops.length > 0 ? jumpedTo(f, t.pc, from) : t.pc));
+		}
 	},
 	GoSub: (c, s) => FLOW.GoTo(c, s),
 	Return: (c) => {
+		const from = c.b.pc;
 		c.b.emit((f) => {
 			const back = f.gosub.pop();
 			if (back === undefined) throw new VbaRuntimeError(3);
-			return back;
+			return jumpedTo(f, back, from);
 		});
 	},
 	OnGoTo: (c, s) => {
@@ -63,9 +69,9 @@ export const FLOW: Pick<
 				if (n < 0 || n > 255) throw new VbaRuntimeError(5);
 				const t = targets[n - 1];
 				if (n === 0 || !t) return undefined;
-				if (!gosub) return jumpedTo(f, t.pc);
+				if (!gosub) return jumpedTo(f, t.pc, back - 1);
 				pushReturn(f, back);
-				return t.pc;
+				return jumpedTo(f, t.pc, GOSUB);
 			};
 			const v = selector(f);
 			return v instanceof Promise ? v.then(pick) : pick(v);
@@ -147,12 +153,13 @@ export const FLOW: Pick<
 	Resume: (c, s) => {
 		const t = s.action === 'label' && s.label ? c.b.label(s.label.name) : null;
 		const kind = s.action;
+		const from = c.b.pc;
 		c.b.emit((f) => {
 			const pc = f.handler.resume(kind, t ? t.pc : -1, f.session.err, (at) =>
 				nextOf(f.code.code, at),
 			);
 			f.erl = 0;
-			return pc;
+			return jumpedTo(f, pc, from);
 		});
 	},
 };

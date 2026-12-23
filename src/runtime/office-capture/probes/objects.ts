@@ -2,7 +2,7 @@
 // the last lower bound, a typed array may not), Collection argument counts and errors, and the
 // initial value of a `String * n` field.
 import { VbaArray, type Bound } from '../../array';
-import { arrayOf, assignArray } from '../../array-build';
+import { arrayOf } from '../../array-build';
 import { toStr } from '../../coerce';
 import { collectionObject } from '../../collection';
 import { VbaRuntimeError } from '../../errors';
@@ -86,7 +86,8 @@ p(
 	() => {
 		const w = new VbaArray(VT.Long, [b(1, 3)], { env: L });
 		w.set([1], vLng(4));
-		const x = assignArray(VT.Variant, { vt: 8192, v: w }, L);
+		// `x` is a Variant, not an array of Variants: it takes a copy of the array as it is.
+		const x = w.copy();
 		x.redim([b(0, 3)], true, true);
 		return s(`${x.lbound(1)}|${text(x.get([0]))}${text(x.get([1]))}`);
 	},

@@ -64,10 +64,10 @@ function taken(param: ParamSymbol | undefined, arg: Ref | null, run: RunContext)
 	const byVal = param.passing === 'ByVal';
 	if (type.kind !== 'scalar') return byVal && !(arg instanceof TempCell) ? temp(arg.get()) : arg;
 	const v = arg.get();
-	if (v.vt === 9) return arg;
-	// One that does not convert is the error of the call, whatever comes after it.
+	// One that does not convert, Nothing included, is the error of the call, whatever comes after it.
 	const converted = letAs(type.vt, v, run.session);
-	return byVal || arg instanceof TempCell ? new TempCell(converted) : arg;
+	if (byVal || arg instanceof TempCell) return new TempCell(converted);
+	return v.vt === 9 ? new AnsweredCell(converted, arg) : arg;
 }
 
 /** Whether an argument of a call of `p` has to be asked first: see `asks`. */
@@ -87,8 +87,8 @@ const parametersOf = (p: BoundProcedure): readonly ParamSymbol[] =>
 	p.params.some((q) => q.paramArray) ? p.params.filter((q) => !q.paramArray) : p.params;
 
 /**
- * Calls `start` with the arguments once their objects have answered. All a call was given is held while one is: `start` calls `bound` when its parameters
- * hold it instead.
+ * Calls `start` with the arguments once their objects have answered. All a call was given is held
+ * while one is: `start` calls `bound` when its parameters hold it instead.
  */
 export function settled<T>(
 	p: BoundProcedure,
@@ -130,7 +130,9 @@ function answers(
 	const arg = list[at] as Ref;
 	const on = (): MaybePromise<Args> => answers(params, list, next(params, list, at + 1), run, at);
 	return andThen(read(arg, run), (v) => {
-		if (v.vt !== 9 || v.v === null || params[at]?.type.kind !== 'scalar') return on();
+		const type = params[at]?.type;
+		if (v.vt !== 9 || type?.kind !== 'scalar') return on();
+		if (v.v === null) letAs(type.vt, v, run.session); // error 91, before later arguments are asked
 		return andThen(scalarOf(v, run), (answer) => {
 			list[at] = arg instanceof TempCell ? new TempCell(answer) : new AnsweredCell(answer, arg);
 			return on();

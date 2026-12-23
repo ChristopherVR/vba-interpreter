@@ -112,9 +112,11 @@ export class CollectionState extends CountingStore {
 		const cursor: { next: Entry | null } = { next: this.entries[0] ?? null };
 		this.cursors.add(cursor);
 		try {
-			while (cursor.next !== null) {
+			// Where the next entry is unless one before it was added or removed: only then search.
+			for (let at = 0; cursor.next !== null; at++) {
 				const cur = cursor.next;
-				const idx = this.entries.indexOf(cur);
+				if (this.entries[at] !== cur) at = this.entries.indexOf(cur);
+				const idx = at;
 				cursor.next = idx >= 0 ? (this.entries[idx + 1] ?? null) : null;
 				yield cur.value;
 			}

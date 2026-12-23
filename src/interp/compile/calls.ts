@@ -37,9 +37,11 @@ export function invocationValue(
 		case 'call': {
 			if (inv.throughResult && value) {
 				const result = procedureCall(x, target, inv.group, inv.site, 'get', undefined);
+				const property = inv.group.method === null;
 				if (!mayDrop(x.ctx, [], value))
-					return (f) => andThen(result(f), (r) => letThrough(r, value, f));
-				return (f) => andThen(result(f), (r) => whileHeld(r, () => letThrough(r, value, f)));
+					return (f) => andThen(result(f), (r) => letThrough(r, value, f, property));
+				return (f) =>
+					andThen(result(f), (r) => whileHeld(r, () => letThrough(r, value, f, property)));
 			}
 			if (!inv.indexResult) return procedureCall(x, target, inv.group, inv.site, access, value);
 			const base = procedureCall(x, target, inv.group, inv.site, 'get', undefined);
@@ -61,11 +63,17 @@ export function invocationValue(
 	}
 }
 
-/** Lets the default member of a returned object; a returned value that is none takes nothing. */
-function letThrough(r: Value, value: Eval, f: Frame): MaybeValue {
-	return andThen(value(f), (rhs) =>
-		r.vt === 9 ? member(objectOf(r), '', 'let', [], undefined, f.run, rhs) : EMPTY,
-	);
+/**
+ * Lets the default member of a returned object. For any other value of a Variant, "the assignment
+ * has no effect" when a function returned it (Microsoft's page on a function call on the left side
+ * of an assignment), and error 451 is raised when a Property Get without a Property Let did.
+ */
+function letThrough(r: Value, value: Eval, f: Frame, property: boolean): MaybeValue {
+	return andThen(value(f), (rhs) => {
+		if (r.vt === 9) return member(objectOf(r), '', 'let', [], undefined, f.run, rhs);
+		if (property) throw new VbaRuntimeError(451);
+		return EMPTY;
+	});
 }
 
 export function procedureCall(

@@ -28,6 +28,8 @@ export class ForEachCursor {
 	private i = 0;
 	private items: Iterator<Value> | AsyncIterator<Value> | null = null;
 	private closed = false;
+	/** The Variant that holds the array is locked: a jump out of the loop frees it until one back. */
+	private held = false;
 	/** What the loop holds until it ends: the object it walks, and the items still to come. */
 	private group: Value | null = null;
 	private ahead: readonly Value[] = [];
@@ -39,7 +41,7 @@ export class ForEachCursor {
 	 */
 	constructor(
 		source: Value | VbaArray,
-		private range?: LoopRange,
+		private readonly range?: LoopRange,
 	) {
 		if (source === BROKEN) {
 			this.broken = true;
@@ -52,7 +54,7 @@ export class ForEachCursor {
 			// An array no variable holds lives, with what is in it, until the loop ends.
 			this.array.retain();
 			this.array.locked++;
-			if (range) this.array.held++;
+			this.hold(range !== undefined);
 			return;
 		}
 		if (group.vt !== 9) throw new VbaRuntimeError(group.vt === 0 || group.vt === 1 ? 424 : 13);
@@ -102,14 +104,23 @@ export class ForEachCursor {
 		return r instanceof Promise ? r.then(step) : step(r);
 	};
 
-	/** Execution goes on at `pc`: outside the loop the Variant may be assigned again. */
-	jumped(pc: number): void {
-		if (this.range && (pc < this.range.from.pc || pc >= this.range.to.pc)) this.release();
+	/**
+	 * Execution jumps from `from` to `pc`. Out of the loop the Variant may be assigned again, until a
+	 * jump back (Resume in an error handler) goes on with the loop. A jump that starts outside, in a
+	 * GoSub routine the loop called, frees nothing.
+	 */
+	jumped(pc: number, from: number = pc): void {
+		const { range } = this;
+		if (!range || this.closed) return;
+		const inside = (at: number): boolean => at >= range.from.pc && at < range.to.pc;
+		if (inside(pc)) this.hold(true);
+		else if (from === pc || inside(from)) this.hold(false);
 	}
 
-	private release(): void {
-		if (this.range && this.array) this.array.held--;
-		this.range = undefined;
+	private hold(on: boolean): void {
+		if (on === this.held || !this.array) return;
+		this.held = on;
+		this.array.held += on ? 1 : -1;
 	}
 
 	/** Ends the loop early (Exit For, an error, the procedure ends): unlocks, returns the iterator. */
@@ -118,7 +129,7 @@ export class ForEachCursor {
 		this.closed = true;
 		if (this.array) {
 			this.array.locked--;
-			this.release();
+			this.hold(false);
 			this.array.release();
 			return;
 		}
