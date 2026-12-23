@@ -108,6 +108,7 @@ export const FLOW: Pick<
 				if (!label || (label.isLineNumber && label.name === '0')) {
 					c.b.emit((f) => {
 						f.handler.set('goto0', -1, f.session.err);
+						f.erl = 0;
 						return undefined;
 					});
 					return;
@@ -115,6 +116,7 @@ export const FLOW: Pick<
 				const t = c.b.label(label.name);
 				c.b.emit((f) => {
 					f.handler.set('label', t.pc, f.session.err);
+					f.erl = 0;
 					return undefined;
 				});
 				return;
@@ -122,18 +124,21 @@ export const FLOW: Pick<
 			case 'resumeNext':
 				c.b.emit((f) => {
 					f.handler.set('next', -1, f.session.err);
+					f.erl = 0;
 					return undefined;
 				});
 				return;
 			case 'disable':
 				c.b.emit((f) => {
 					f.handler.set('goto0', -1, f.session.err);
+					f.erl = 0;
 					return undefined;
 				});
 				return;
 			case 'clear':
 				c.b.emit((f) => {
 					f.handler.reset(f.session.err);
+					f.erl = 0;
 					return undefined;
 				});
 				return;

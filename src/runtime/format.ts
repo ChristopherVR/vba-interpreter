@@ -97,10 +97,11 @@ function formatScalar(
 			if (nothing) return '';
 			const serial = serialOf(v, env);
 			if (serial === undefined) return toStr(v, env);
-			const pick = (i: number): string | undefined => (sections[i] ? sections[i] : undefined);
-			const section =
-				(serial < 0 ? pick(1) : serial === 0 ? pick(2) : undefined) ?? sections[0] ?? '';
-			return renderDate(serial, section, loc, { firstDay, firstWeek, limits: env.limits });
+			return renderDate(serial, sections[0] ?? '', loc, {
+				firstDay,
+				firstWeek,
+				limits: env.limits,
+			});
 		}
 		default:
 			return formatNumberSections(v, sections, env);

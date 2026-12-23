@@ -568,4 +568,46 @@ describe('host objects', () => {
 		expect((await p.fireEvent('ThisWorkbook', 'BeforeClose', [ref])).ok).toBe(true);
 		expect(cancel).toEqual({ vt: 11, v: true });
 	});
+
+	// Observed on desktop Excel 16.0.20625: every On Error statement clears Erl to 0, while
+	// Err.Clear leaves Erl unchanged.
+	it('clears Erl on On Error statements while preserving it on Err.Clear', async () => {
+		const { p } = program([
+			{
+				name: 'M',
+				kind: 'standard',
+				source: [
+					'Function Go() As String',
+					'  Dim o As String',
+					'  On Error Resume Next',
+					'10: Err.Raise 5',
+					'  o = "a=" & Erl',
+					'20: Err.Clear',
+					'  o = o & "|clear=" & Erl',
+					'30: On Error Resume Next',
+					'  o = o & "|rn=" & Erl',
+					'40: Err.Raise 5',
+					'  On Error GoTo 0',
+					'  o = o & "|g0=" & Erl',
+					'  On Error Resume Next',
+					'50: Err.Raise 5',
+					'  On Error GoTo -1',
+					'  o = o & "|gm1=" & Erl',
+					'  On Error Resume Next',
+					'60: Err.Raise 5',
+					'  On Error GoTo H',
+					'  o = o & "|gt=" & Erl',
+					'  Go = o',
+					'  Exit Function',
+					'H:',
+					'  Go = o & "|H=" & Erl',
+					'End Function',
+				].join('\r\n'),
+			},
+		]);
+		expect(await p.run('Go')).toMatchObject({
+			ok: true,
+			value: { vt: 8, v: 'a=10|clear=10|rn=0|g0=0|gm1=0|gt=0' },
+		});
+	});
 });

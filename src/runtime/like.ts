@@ -61,6 +61,10 @@ class Positions {
 
 /** The positions one element moves `p` to, as `step(to)` calls. */
 function advance(e: LikeElement, at: Positions, p: number, step: (to: number) => void): void {
+	if (e.kind === 'list' && e.empty) {
+		step(p);
+		return;
+	}
 	if (p === at.final) return;
 	const letter = at.letter[p] as number;
 	const first = at.first[p] as number;
@@ -78,10 +82,6 @@ function advance(e: LikeElement, at: Positions, p: number, step: (to: number) =>
 			} else if (letter === e.c) step(after);
 			return;
 		case 'list': {
-			if (e.empty) {
-				step(p);
-				return;
-			}
 			const unit = first >= 0 ? first : letter;
 			if (inList(e, unit) !== e.negate) step(first >= 0 ? p + 1 : after);
 			if (!e.negate) for (const pair of e.pairs) matchPair(pair, at, p, step);

@@ -218,6 +218,15 @@ describe('limits', () => {
 		).toBe(14);
 	});
 
+	it('uses only the first section for date/time formats across negative, zero and positive serials', () => {
+		// Observed on desktop Excel 16.0.20625: date/time formats do not select sections 2 or 3.
+		expect(formatValue(vDbl(5), 'pos;neg;zero;null', 1, 1, DEFAULT_ENV)).toBe('po0');
+		expect(formatValue(vDbl(-5), 'pos;neg;zero;null', 1, 1, DEFAULT_ENV)).toBe('po0');
+		expect(formatValue(vDbl(0), 'pos;neg;zero;null', 1, 1, DEFAULT_ENV)).toBe('po0');
+		expect(formatValue(vDbl(-5), 'yyyy;neg', 1, 1, DEFAULT_ENV)).toBe('1899');
+		expect(formatValue(vDbl(0), 'yyyy;neg', 1, 1, DEFAULT_ENV)).toBe('1899');
+	});
+
 	it('raises Overflow instead of scaling by thousands of "%" signs', () => {
 		expect(errOf(() => formatValue(vDbl(1), `0${'%'.repeat(5_000)}`, 1, 1, DEFAULT_ENV))).toBe(6);
 	});
