@@ -40,9 +40,13 @@ Supported, following [MS-VBAL]:
 - **Statements**: `If`, `Select Case`, `For`, `For Each`, `Do ... Loop`, `While ... Wend`,
   `With`, `Exit`, `GoTo`, `GoSub ... Return`, `On ... GoTo/GoSub`, line numbers and labels,
   `ReDim [Preserve]`, `Erase`, `LSet`, `RSet`, `Mid` and `MidB` assignment, `Let`, `Set`, `Call`,
-  `RaiseEvent`, `End`, `Stop`, `Debug.Print`, `Debug.Assert`.
+  `RaiseEvent`, `End`, `Stop`, `Debug.Print`, `Debug.Assert`. `LSet` copies a record to one of the
+  same type, or between two types without references (a variable-length String, a Variant, an
+  object, a dynamic array); anything else is the compile error "Type mismatch", as in Excel.
 - **Error handling**: `On Error GoTo`, `On Error Resume Next`, `On Error GoTo 0/-1`, `Resume`,
   `Resume Next`, `Resume label`, `Err` with all its members, `Erl`, `Error`, `CVErr`.
+  `Err.HelpFile` and `Err.HelpContext` name Visual Basic's help topic for an error that names none;
+  the path is that of English 64-bit Office, and no file is opened.
 - **Types**: Byte, Integer, Long, LongLong, Single, Double, Currency, Decimal, Date, String,
   Boolean, Variant, Object, Error, user-defined types and arrays, with exact Currency and
   Decimal arithmetic.
@@ -72,9 +76,6 @@ rather than language bugs:
 - **Interactive debugger**: the [interactive debugger](./running#interactive-debugging) belongs to
   this interpreter; an executor with its own debugger signals `supportsDebugger`.
 - **Host event loop**: `DoEvents` yields to the host's event loop and returns 0.
-- **Pointer-safe `LSet`**: `LSet` between two different user-defined types that hold references
-  (a variable-length String, a Variant, an object, a dynamic array) raises 445 instead of copying
-  raw pointers. Between variables of the same type it copies values safely like an assignment.
 - **Host-supplied types and 32-bit `Declare`s**: an undeclared type name (which a host may supply)
   and `Declare` without `PtrSafe` (valid on 32-bit Office, rejected on 64-bit Office) are left to
   run time so 32-bit and host-extended code can still load.
@@ -82,8 +83,6 @@ rather than language bugs:
   [regional profiles](./session#regional-settings) (en-GB, en-AU, de-DE, fr-FR, ja-JP, zh-CN,
   zh-TW, ko-KR) are verified against Windows `CultureInfo` data and Excel `StrConv`/`StrComp`
   explicit-LCID captures. `CStr(True)` stays `"True"` (English Office).
-- **VBA error help metadata**: `Err.HelpFile` and `Err.HelpContext` stay empty for Visual Basic's
-  own errors (populated when passed to `Err.Raise`).
 - **Standard streams**: `FileSystemObject.GetStandardStream` raises 445 unless the
   [platform](./platforms#standard-streams) provides a console.
 - **Format length**: `Format` uses format strings longer than the documented 257 characters in

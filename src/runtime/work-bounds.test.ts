@@ -190,9 +190,8 @@ describe('Format', () => {
 });
 
 it('has the message of every number in the trappable errors table', () => {
-	expect(errorMessage(298)).toBe('System resource or DLL could not be loaded');
-	expect(errorMessage(400)).toBe("Form already displayed; can't show modally");
-	expect(errorMessage(521)).toBe("Can't open Clipboard");
-	expect(errorMessage(31037)).toBe('Error loading from file');
-	expect(errorMessage(31038)).toBe('Application-defined or object-defined error');
+	expect(errorMessage(322)).toBe("Can't create necessary temporary file");
+	// In Microsoft's reference, but not in Excel (conformance case err_message_table).
+	for (const n of [298, 400, 521, 31037])
+		expect(errorMessage(n)).toBe('Application-defined or object-defined error');
 });

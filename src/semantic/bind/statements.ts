@@ -176,7 +176,7 @@ const HANDLERS: Table = {
 		b.expr.value(s.value);
 	},
 	LSet: (b, s) =>
-		checkAlignTarget(b.expr.ctx, 'LSet', s.target, b.stringStatement(s.target, s.value)),
+		checkAlignTarget(b.expr.ctx, 'LSet', s.target, b.stringStatement(s.target, s.value), s.value),
 	RSet: (b, s) => {
 		checkAlignTarget(b.expr.ctx, 'RSet', s.target, b.stringStatement(s.target, s.value));
 	},

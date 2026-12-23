@@ -102,23 +102,17 @@ Private Type Entry
     Tags() As String
     Extra As Variant
 End Type
-Private Type Other
-    Title As String
-End Type
 Function Main() As String
-    Dim a As Entry, b As Entry, c As Other
+    Dim a As Entry, b As Entry
     b.Title = "one": b.Extra = Array(1, 2)
     ReDim b.Tags(1): b.Tags(1) = "x"
     LSet a = b
     b.Tags(1) = "y": b.Title = "two"
     Main = a.Title & a.Tags(1) & a.Extra(1)
-    On Error Resume Next
-    LSet c = b
-    Main = Main & Err.Number
 End Function`;
 	const p = createInterpreter({ modules: [{ name: 'Records', kind: 'standard', source }] });
 	try {
-		expect(await p.run('Main')).toMatchObject({ value: { vt: 8, v: 'onex2445' } });
+		expect(await p.run('Main')).toMatchObject({ value: { vt: 8, v: 'onex2' } });
 	} finally {
 		p.dispose();
 	}

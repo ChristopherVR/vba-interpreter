@@ -197,6 +197,39 @@ describe('targets', () => {
 	]);
 });
 
+describe('LSet between records, as Excel compiles it', () => {
+	const TYPES = `Private Type T: s As String: End Type
+Private Type N: n As Long: End Type
+Private Type F: f As String * 3: a(1) As Integer: End Type
+Private Type J: j As T: End Type
+Private Type K: a(1) As String: End Type
+Private Type V: v As Variant: End Type
+Private Type O: o As Object: End Type
+Private Type D: d() As Long: End Type
+`;
+	const DIMS =
+		'Dim t1 As T, t2 As T, n1 As N, f1 As F, j1 As J, k1 As K, v1 As V, o1 As O, d1 As D, x: ';
+	const messages = (statement: string) =>
+		bindProgram(
+			[{ name: 'M', kind: 'standard', source: `${TYPES}Sub Main()\n${DIMS}${statement}\nEnd Sub` }],
+			{},
+		).diagnostics.map((d) => d.message);
+	it.each([
+		't1 = n1',
+		'n1 = t1',
+		'n1 = j1',
+		'n1 = k1',
+		'n1 = v1',
+		'n1 = o1',
+		'n1 = d1',
+		'n1 = 5',
+		'n1 = x',
+	])('refuses LSet %s', (s) => expect(messages(`LSet ${s}`)).toEqual([MISMATCH]));
+	it.each(['t1 = t2', 'n1 = f1', 'f1 = n1'])('takes LSet %s', (s) =>
+		expect(messages(`LSet ${s}`)).toEqual([]),
+	);
+});
+
 describe('values and arguments', () => {
 	refused([
 		['Dim x As LongLong, n As Long: n = x', MISMATCH],

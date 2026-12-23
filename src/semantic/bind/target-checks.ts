@@ -2,6 +2,7 @@
 // loop counters, the targets of Input #, Get, LSet, RSet and Mid, and what `=` assigns to. Properties
 // and members bound at run time are left to run time.
 import type { Expression, Statement } from '../../lang/index';
+import type { UdtSymbol } from '../symbols';
 import type { StaticType } from '../types';
 import { isStorage } from './array-checks';
 import type { BindContext } from './context';
@@ -98,12 +99,43 @@ export function openLoop(ctx: BindContext, kind: 'For' | 'ForEach', variable: Ex
 	ctx.loopVariables.push({ kind, symbol });
 }
 
+/** Whether a record has a field that is a pointer in memory, in a nested record or array too. */
+function holdsReference(udt: UdtSymbol, seen = new Set<UdtSymbol>()): boolean {
+	if (seen.has(udt)) return false;
+	seen.add(udt);
+	const pointer = (t: StaticType): boolean => {
+		switch (t.kind) {
+			case 'scalar':
+				return t.name === 'String' && t.fixedLength === null;
+			case 'array':
+				return !t.fixed || pointer(t.element);
+			case 'udt':
+				return holdsReference(t.udt, seen);
+			default:
+				return true;
+		}
+	};
+	return udt.fields.some((f) => pointer(f.type));
+}
+
+/** `LSet record = value`: a record of the same type, or both without references (as in Excel). */
+function checkRecordValue(ctx: BindContext, target: UdtSymbol, value: Expression): void {
+	const type = ctx.table.types.get(value);
+	// A host may stand an object for a record.
+	if (!type || (type.kind === 'object' && !type.classModule)) return;
+	if (type.kind === 'udt') {
+		if (type.udt === target || !(holdsReference(target) || holdsReference(type.udt))) return;
+	}
+	ctx.report('type-mismatch', value.span);
+}
+
 /** The target of `LSet` (a String or a record) and `RSet` (a String). */
 export function checkAlignTarget(
 	ctx: BindContext,
 	statement: 'LSet' | 'RSet',
 	target: Expression,
 	type: StaticType,
+	value?: Expression,
 ): void {
 	if (ctx.module.basic) {
 		if (statement === 'RSet' && type.kind === 'udt') ctx.report('type-mismatch', target.span);
@@ -111,7 +143,10 @@ export function checkAlignTarget(
 	}
 	if (checkVariableTarget(ctx, target)) return;
 	if (type.kind === 'variant' || (type.kind === 'scalar' && type.name === 'String')) return;
-	if (type.kind === 'udt' && statement === 'LSet') return;
+	if (type.kind === 'udt' && statement === 'LSet') {
+		if (value) checkRecordValue(ctx, type.udt, value);
+		return;
+	}
 	// An object that the host knows may stand for a record, or be written by its default member.
 	if (type.kind === 'object' && !type.classModule) return;
 	const element = ctx.table.invocations.get(target)?.kind === 'index';

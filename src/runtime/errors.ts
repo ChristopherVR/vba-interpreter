@@ -1,5 +1,6 @@
-// VBA runtime errors ([MS-VBAL] 6.1.3.2, and Microsoft's "Trappable errors" reference for the
-// standard numbers and their messages). Every error the runtime raises is a `VbaRuntimeError`
+// VBA runtime errors ([MS-VBAL] 6.1.3.2). The standard numbers and their messages are those Excel
+// has one for; every other number of Microsoft's "Trappable errors" reference is
+// application-defined there. Every error the runtime raises is a `VbaRuntimeError`
 // carrying the VBA error number, so `On Error` handlers in either executor can trap it.
 
 const MESSAGES: Readonly<Record<number, string>> = {
@@ -43,26 +44,12 @@ const MESSAGES: Readonly<Record<number, string>> = {
 	92: 'For loop not initialized',
 	93: 'Invalid pattern string',
 	94: 'Invalid use of Null',
+	96: 'Unable to sink events of object because the object is already firing events to the maximum number of event receivers that it supports',
 	97: 'Can not call friend function on object which is not an instance of defining class',
 	98: 'A property or method call cannot include a reference to a private object, either as an argument or as a return value',
-	298: 'System resource or DLL could not be loaded',
-	320: "Can't use character device names in specified file names",
 	321: 'Invalid file format',
 	322: "Can't create necessary temporary file",
 	325: 'Invalid format in resource file',
-	327: 'Data value named not found',
-	328: "Illegal parameter; can't write arrays",
-	335: 'Could not access system registry',
-	336: 'Component not correctly registered',
-	337: 'Component not found',
-	338: 'Component did not run correctly',
-	360: 'Object already loaded',
-	361: "Can't load or unload this object",
-	363: 'Control specified not found',
-	364: 'Object was unloaded',
-	365: 'Unable to unload within this context',
-	368: 'The specified file is out of date. This program requires a later version',
-	371: "The specified object can't be used as an owner form for Show",
 	380: 'Invalid property value',
 	381: 'Invalid property array index',
 	382: 'Set not supported at runtime',
@@ -71,19 +58,15 @@ const MESSAGES: Readonly<Record<number, string>> = {
 	387: 'Set not permitted',
 	393: 'Get not supported at runtime',
 	394: 'Get not supported (write-only property)',
-	400: "Form already displayed; can't show modally",
-	402: 'Code must close topmost modal form first',
-	419: 'Permission to use object denied',
 	422: 'Property not found',
 	423: 'Property or method not found',
 	424: 'Object required',
-	425: 'Invalid object use',
 	429: "ActiveX component can't create object",
 	430: 'Class does not support Automation or does not support expected interface',
 	432: 'File name or class name not found during Automation operation',
 	438: "Object doesn't support this property or method",
 	440: 'Automation error',
-	442: 'Connection to type library or object library for remote process has been lost',
+	442: 'Connection to type library or object library for remote process has been lost. Press OK for dialog to remove reference.',
 	443: 'Automation object does not have a default value',
 	445: "Object doesn't support this action",
 	446: "Object doesn't support named arguments",
@@ -103,25 +86,11 @@ const MESSAGES: Readonly<Record<number, string>> = {
 	461: 'Method or data member not found',
 	462: 'The remote server machine does not exist or is unavailable',
 	463: 'Class not registered on local machine',
-	480: "Can't create AutoRedraw image",
 	481: 'Invalid picture',
 	482: 'Printer error',
-	483: 'Printer driver does not support specified property',
-	484: 'Problem getting printer information from the system. Make sure the printer is set up correctly',
-	485: 'Invalid picture type',
-	486: "Can't print form image to this type of printer",
-	520: "Can't empty Clipboard",
-	521: "Can't open Clipboard",
 	735: "Can't save file to TEMP",
 	744: 'Search text not found',
 	746: 'Replacements too long',
-	31001: 'Out of memory',
-	31004: 'No object',
-	31018: 'Class is not set',
-	31027: 'Unable to activate object',
-	31032: 'Unable to create embedded object',
-	31036: 'Error saving to file',
-	31037: 'Error loading from file',
 };
 
 /** The message for a user or application error number with no standard message. */
@@ -131,6 +100,20 @@ export const APP_DEFINED = 'Application-defined or object-defined error';
 export function errorMessage(n: number): string {
 	if (n === 0) return '';
 	return MESSAGES[n] ?? APP_DEFINED;
+}
+
+/** `Err.HelpFile` of Visual Basic's own errors, where English 64-bit Office installs it. */
+export const HELP_FILE =
+	'C:\\Program Files\\Common Files\\Microsoft Shared\\VBA\\VBA7.1\\1033\\VbLR6.chm';
+
+/**
+ * The `Err.HelpContext` Visual Basic gives an error that names none, as Excel does: the topic of
+ * its number, of "Automation error" for an HRESULT, or of "Application-defined or object-defined
+ * error" for a number without a message of its own, unless the program described the error.
+ */
+export function helpContextOf(n: number, description: string): number {
+	if (n < 0) return 1_000_440;
+	return 1_000_000 + (n in MESSAGES || description !== APP_DEFINED ? n : 95);
 }
 
 /** True when `n` has a standard VBA message (it is one of the trappable runtime errors). */
@@ -146,7 +129,7 @@ export class VbaRuntimeError extends Error {
 	readonly description: string;
 	/** `Err.Source`; empty when not given. */
 	readonly source: string;
-	/** `Err.HelpFile`; empty when not given. */
+	/** `Err.HelpFile`; empty when not given (`Err` then has Visual Basic's own). */
 	readonly helpFile: string;
 	/** `Err.HelpContext`; 0 when not given. */
 	readonly helpContext: number;

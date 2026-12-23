@@ -4,11 +4,19 @@
 // Err.Raise follows what Office does (office-capture/expected/review.json): the number is read as a
 // Long (half to even), must be 1 to 65535 or negative (an HRESULT, see hresult.ts), and an omitted
 // Source, Description or HelpFile keeps the one Err already holds, whatever its number, until
-// Err.Clear. When Err.Raise itself fails (a bad number, a Null argument) Err gets that error with
+// Err.Clear. HelpFile and HelpContext are Visual Basic's own for any error that names none
+// (conformance case err_help). When Err.Raise itself fails (a bad number, a Null argument) Err gets that error with
 // its standard message.
 import { toLng, toStr } from './coerce';
 import { DEFAULT_ENV, type VbaEnv } from './env';
-import { VbaAbort, VbaRuntimeError, errorMessage, toVbaError } from './errors';
+import {
+	HELP_FILE,
+	VbaAbort,
+	VbaRuntimeError,
+	errorMessage,
+	helpContextOf,
+	toVbaError,
+} from './errors';
 import { automationMessage, vbaNumberOf } from './hresult';
 import { given, type Value } from './value';
 
@@ -119,12 +127,15 @@ export class ErrObject {
 		const n = vbaNumberOf(raw);
 		const text = (v: Value | undefined): string | undefined =>
 			given(v) ? toStr(v, env) : undefined;
+		const words =
+			text(description) ?? this.desc ?? (n < 0 ? automationMessage(n) : errorMessage(n));
+		const context = given(helpContext) ? toLng(helpContext, env) : this.helpContext;
 		return new VbaRuntimeError(
 			n,
-			text(description) ?? this.desc ?? (n < 0 ? automationMessage(n) : errorMessage(n)),
+			words,
 			text(source) ?? this.src ?? this.projectName,
-			text(helpFile) ?? this.file ?? '',
-			given(helpContext) ? toLng(helpContext, env) : this.helpContext,
+			text(helpFile) ?? this.file ?? HELP_FILE,
+			context || helpContextOf(n, words),
 		);
 	}
 
@@ -158,8 +169,9 @@ export class ErrObject {
 		this.number = error.number;
 		this.desc = error.description;
 		this.src = error.source;
-		this.file = error.helpFile;
-		this.helpContext = error.helpContext;
+		// An error with a context and no file was raised that way (`Err.Raise n, , , ""`).
+		this.file = error.helpFile || (error.helpContext ? '' : HELP_FILE);
+		this.helpContext = error.helpContext || helpContextOf(error.number, error.description);
 	}
 }
 

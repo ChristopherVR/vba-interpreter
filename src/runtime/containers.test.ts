@@ -296,7 +296,7 @@ describe('LSet between records', () => {
 		lsetRecord(t, vUdt(s));
 		expect([t.get('A'), t.get('B')]).toEqual([vStr('xy'), vStr('z   ')]);
 		const n = defineUdt('N', [{ name: 'X', vt: VT.String }]).create();
-		expect(code(() => lsetRecord(n, vUdt(s)))).toBe(445);
+		expect(code(() => lsetRecord(n, vUdt(s)))).toBe(13);
 	});
 
 	// [MS-VBAL] 5.4.3.6 copies the data of the source into the target; between variables of one
@@ -334,7 +334,7 @@ describe('LSet between records', () => {
 		expect(kept.get([2])).toEqual(vStr('two'));
 		lsetRecord(t, vUdt(t));
 		expect(t.get('S')).toEqual(vStr('text'));
-		expect(code(() => lsetRecord(t, s.get('I')))).toBe(445);
+		expect(code(() => lsetRecord(t, s.get('I')))).toBe(13);
 	});
 
 	it('copies the bytes of plain fields where Office aligns them', () => {
