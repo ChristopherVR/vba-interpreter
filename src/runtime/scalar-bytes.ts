@@ -15,7 +15,7 @@ import {
 	type Value,
 } from './value';
 
-/** The bytes each scalar type takes. A Decimal is a scale, a sign, then 96 bits. */
+/** The bytes each scalar type takes. A Decimal is the 16-byte OLE DECIMAL struct (wReserved, scale, sign, 96 bits). */
 export const SCALAR_BYTES: Readonly<Record<number, number>> = {
 	2: 2,
 	3: 4,
@@ -25,7 +25,7 @@ export const SCALAR_BYTES: Readonly<Record<number, number>> = {
 	7: 8,
 	10: 4,
 	11: 2,
-	14: 14,
+	14: 16,
 	17: 1,
 	20: 8,
 };
@@ -52,10 +52,11 @@ export function scalarInto(d: DataView, at: number, v: Value): void {
 			return d.setUint8(at, v.v);
 		case 14: {
 			const magnitude = v.v < 0n ? -v.v : v.v;
-			d.setUint8(at, v.s);
-			d.setUint8(at + 1, v.v < 0n ? 0x80 : 0);
-			d.setUint32(at + 2, Number(magnitude >> 64n), true);
-			return d.setBigUint64(at + 6, magnitude & 0xffffffffffffffffn, true);
+			d.setUint16(at, 14, true);
+			d.setUint8(at + 2, v.s);
+			d.setUint8(at + 3, v.v < 0n ? 0x80 : 0);
+			d.setUint32(at + 4, Number(magnitude >> 64n), true);
+			return d.setBigUint64(at + 8, magnitude & 0xffffffffffffffffn, true);
 		}
 		default:
 			return notSupported('Get/Put of a value of this type');
@@ -86,10 +87,10 @@ export function scalarFrom(d: DataView, at: number, vt: number): Value {
 		case 17:
 			return vByte(d.getUint8(at));
 		case 14: {
-			const magnitude = (BigInt(d.getUint32(at + 2, true)) << 64n) | d.getBigUint64(at + 6, true);
+			const magnitude = (BigInt(d.getUint32(at + 4, true)) << 64n) | d.getBigUint64(at + 8, true);
 			// A Decimal has at most 28 decimal places, whatever the file says.
-			const scale = Math.min(d.getUint8(at), 28);
-			return vDec(d.getUint8(at + 1) & 0x80 ? -magnitude : magnitude, scale);
+			const scale = Math.min(d.getUint8(at + 2), 28);
+			return vDec(d.getUint8(at + 3) & 0x80 ? -magnitude : magnitude, scale);
 		}
 		default:
 			return notSupported('Get of a value of this type');

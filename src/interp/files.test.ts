@@ -208,4 +208,31 @@ describe('file statements', () => {
 		const ended = program([...leftOpen, '  End', 'End Sub'].join('\n'), full()).p;
 		expect(await ended.run('Main')).toMatchObject({ status: 'end' });
 	});
+
+	// Observed on desktop Excel 16.0.20625: Binary Put of a Variant holding a Decimal writes the
+	// 2-byte VarType (14) followed by the 16-byte OLE DECIMAL struct (18 bytes total).
+	it('matches Excel on Binary Put/Get of a Variant holding a Decimal', async () => {
+		const fs = new MemoryFileSystem();
+		const { p, lines } = program(
+			[
+				'Sub Main()',
+				'  Dim v As Variant, back As Variant',
+				'  v = CDec("-12345.6789")',
+				'  Open "d.dat" For Binary As #1',
+				'  Put #1, , v',
+				'  Seek #1, 1',
+				'  Get #1, , back',
+				'  Debug.Print LOF(1); TypeName(back); CStr(back)',
+				'  Close #1',
+				'End Sub',
+			].join('\n'),
+			fs,
+		);
+		expect(await p.run('Main')).toMatchObject({ status: 'completed' });
+		expect(lines).toEqual([' 18 Decimal-12345.6789']);
+		const hex = Array.from(fs.snapshot()['d.dat'] ?? [], (b) =>
+			b.toString(16).toUpperCase().padStart(2, '0'),
+		).join(' ');
+		expect(hex).toBe('0E 00 0E 00 04 80 00 00 00 00 15 CD 5B 07 00 00 00 00');
+	});
 });
