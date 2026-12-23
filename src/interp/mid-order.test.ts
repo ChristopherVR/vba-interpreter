@@ -142,3 +142,18 @@ End Sub`,
 	);
 	expect(out).toEqual(['dropped', 'gone', 'True']);
 });
+
+// Not compared with Excel: what is no object has no element to find, as an index out of bounds.
+it('refuses an index of a value that is no array before the operands run', async () => {
+	const out = await run(`${PARTS}
+Public Sub Main()
+    Dim v(1), w
+    On Error Resume Next
+    Mid(v(0)(Part("i", 1)), Part("s", 2)) = Replacement()
+    Debug.Print seq; Err.Number
+    seq = "": Err.Clear
+    Mid(w(Part("i", 1)), Part("s", 2)) = Replacement()
+    Debug.Print seq; Err.Number
+End Sub`);
+	expect(out).toEqual(['i 13 ', 'i 13 ']);
+});

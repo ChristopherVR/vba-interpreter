@@ -49,7 +49,9 @@ function elementPlace(x: Compiler, e: CallOrIndex, base: PlaceEval): PlaceEval {
 		if (v.vt !== 8192) {
 			if (!whole) throw new VbaRuntimeError(13);
 			const value = again ? indexed(x, () => v, e.args, 'get', undefined) : whole;
-			return new Later(v, (g) => andThen(value(g), temp));
+			const found: RefEval = (g) => andThen(value(g), temp);
+			// What is no object has no element to find: error 13, before other operands run.
+			return v.vt === 9 ? new Later(v, found) : found(f);
 		}
 		if (parts.length === 0) return ref;
 		return andThen(listOf(f), (vals) => {

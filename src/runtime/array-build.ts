@@ -39,7 +39,8 @@ export function basicDimArray(
 
 /**
  * Let-assignment of a whole array to a resizable array variable ([MS-VBAL] 5.5.1.2.6-7): a copy
- * when the element types match (a Variant array takes only a Variant array), a String's bytes for a Byte array, else error 13.
+ * when the element types match (a Variant array takes only a Variant array), a String's bytes for
+ * a Byte array, else error 13.
  */
 export function assignArray(
 	elemVt: number,
