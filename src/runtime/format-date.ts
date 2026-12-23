@@ -187,8 +187,7 @@ export function renderDate(
 			}
 			case 'h': {
 				const twelve =
-					firstAmpm >= 0 &&
-					(idx === lastHourBeforeAmpm || (idx > firstAmpm && secondAmpm < 0));
+					firstAmpm >= 0 && (idx === lastHourBeforeAmpm || (idx > firstAmpm && secondAmpm < 0));
 				const h = twelve ? p.hour % 12 || 12 : p.hour;
 				out += t === 'hh' ? pad(h) : String(h);
 				break;

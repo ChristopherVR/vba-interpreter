@@ -1,5 +1,11 @@
 {
-	"ignorePatterns": ["**/__fixtures__/**", "dist/**"],
+	"ignorePatterns": [
+		"**/__fixtures__/**",
+		"dist/**",
+		"src/conformance/capture-info.json",
+		"src/conformance/cases/**",
+		"src/runtime/office-capture/expected/**"
+	],
 	"singleQuote": true,
 	"useTabs": true,
 	"printWidth": 100
