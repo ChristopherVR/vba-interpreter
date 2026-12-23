@@ -71,6 +71,36 @@ describe('LimitGuard.wait', () => {
 	});
 });
 
+describe('a run that waits many times', () => {
+	const open = (guard: LimitGuard) =>
+		(guard as unknown as { race: { readonly pending: number } }).race.pending;
+
+	it('keeps nothing of a wait that is over', async () => {
+		const guard = new LimitGuard(DEFAULT_EXEC_LIMITS);
+		for (let i = 0; i < 100; i++) expect(await guard.wait(Promise.resolve(i))).toBe(i);
+		await expect(guard.wait(rejectLater())).rejects.toThrow('late host failure');
+		expect(open(guard)).toBe(0);
+		guard.close();
+	});
+
+	it('still ends every open wait when it is cancelled', async () => {
+		const controller = new AbortController();
+		const guard = new LimitGuard(DEFAULT_EXEC_LIMITS, { signal: controller.signal });
+		await guard.wait(Promise.resolve());
+		const never = new Promise<void>(() => undefined);
+		const waits = [guard.wait(never), guard.wait(never)];
+		controller.abort();
+		for (const wait of waits) await expect(wait).rejects.toThrow(/cancel/i);
+		expect(open(guard)).toBe(0);
+	});
+
+	it('still ends an open wait at the time limit', async () => {
+		const guard = new LimitGuard({ ...DEFAULT_EXEC_LIMITS, maxMillis: 10 });
+		await guard.wait(Promise.resolve());
+		await expect(guard.wait(new Promise(() => undefined))).rejects.toThrow(/time limit/i);
+	});
+});
+
 describe('LimitGuard.poll', () => {
 	it('ends a long operation when the run is out of time or cancelled', () => {
 		let t = 0;

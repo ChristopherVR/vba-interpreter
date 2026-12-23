@@ -11,6 +11,7 @@ export * from './contract';
 export { CompileGate } from './compile-gate';
 export { inputKindOf, recordShapeOf } from './file-shapes';
 export { normalizeDocumentObjects } from './host-scope';
+export { LastingRace } from './lasting-race';
 export { LimitGuard, type CancelSources } from './limit-guard';
 export {
 	VbaCallbackFailure,
