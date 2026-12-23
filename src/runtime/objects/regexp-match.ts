@@ -62,6 +62,7 @@ export function findMatches(
 
 /**
  * The replacement text for one match: $& the match, $` the text before it, $' the text after,
+ * $_ the whole subject, $+ the last capturing group (or the match when there are no groups),
  * $$ a "$", $1 to $99 a group (two digits when that group exists, else one, else the text as
  * it is: "$3" with two groups stays "$3"), "" for a group that did not take part.
  */
@@ -78,6 +79,8 @@ export function substitute(replacement: string, m: MatchData, subject: string): 
 		else if (next === '&') out += m.value;
 		else if (next === '`') out += subject.slice(0, m.index);
 		else if (next === "'") out += subject.slice(m.index + m.value.length);
+		else if (next === '_') out += subject;
+		else if (next === '+') out += m.groups.length === 0 ? m.value : (m.groups.at(-1) ?? '');
 		else {
 			const n = group(replacement, i + 1, m.groups.length);
 			if (!n) {

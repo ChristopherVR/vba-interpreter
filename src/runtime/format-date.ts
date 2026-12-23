@@ -102,13 +102,26 @@ export function renderDate(
 	opts: DateFormatOptions,
 ): string {
 	const toks = tokenize(lexSection(section), loc);
-	const twelve = toks.some((t) => t.k === 'ampm');
+	const firstAmpm = toks.findIndex((t) => t.k === 'ampm');
+	const secondAmpm =
+		firstAmpm < 0 ? -1 : toks.findIndex((t, idx) => idx > firstAmpm && t.k === 'ampm');
+	let lastHourBeforeAmpm = -1;
+	if (firstAmpm >= 0) {
+		for (let idx = firstAmpm - 1; idx >= 0; idx--) {
+			const tok = toks[idx] as DateTok;
+			if (tok.k === 'tok' && tok.t[0] === 'h') {
+				lastHourBeforeAmpm = idx;
+				break;
+			}
+		}
+	}
 	const p = dateParts(checkDate(serial), loc);
 	// A regional pattern (rawSep) always uses the regional names.
 	const names = !opts.rawSep && hasLocalNames(loc) ? EN_US : loc;
 	let out = '';
 	let afterHour = false;
-	for (const tok of toks) {
+	for (let idx = 0; idx < toks.length; idx++) {
+		const tok = toks[idx] as DateTok;
 		if (tok.k === 'lit') {
 			out += tok.s;
 			checkStringLength(out.length, opts.limits);
@@ -173,6 +186,9 @@ export function renderDate(
 				break;
 			}
 			case 'h': {
+				const twelve =
+					firstAmpm >= 0 &&
+					(idx === lastHourBeforeAmpm || (idx > firstAmpm && secondAmpm < 0));
 				const h = twelve ? p.hour % 12 || 12 : p.hour;
 				out += t === 'hh' ? pad(h) : String(h);
 				break;

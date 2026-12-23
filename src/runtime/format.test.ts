@@ -227,6 +227,21 @@ describe('limits', () => {
 		expect(formatValue(vDbl(0), 'yyyy;neg', 1, 1, DEFAULT_ENV)).toBe('1899');
 	});
 
+	it('pairs 12-hour h tokens with AM/PM as Excel does', () => {
+		// Observed on desktop Excel 16.0.20625.
+		const afternoon = vDbl(45356 + (15 * 60 + 5) / 1440);
+		expect(formatValue(afternoon, 'h AM/PM', 1, 1, DEFAULT_ENV)).toBe('3 PM');
+		expect(formatValue(afternoon, 'AM/PM h', 1, 1, DEFAULT_ENV)).toBe('PM 3');
+		expect(formatValue(afternoon, 'h h AM/PM', 1, 1, DEFAULT_ENV)).toBe('15 3 PM');
+		expect(formatValue(afternoon, 'h AM/PM h', 1, 1, DEFAULT_ENV)).toBe('3 PM 3');
+		expect(formatValue(afternoon, 'h AM/PM h AM/PM', 1, 1, DEFAULT_ENV)).toBe('3 PM 15 PM');
+		expect(formatValue(afternoon, 'h | h AM/PM | h', 1, 1, DEFAULT_ENV)).toBe('15 | 3 PM | 3');
+		expect(formatValue(afternoon, 'AM/PM h | h', 1, 1, DEFAULT_ENV)).toBe('PM 3 | 3');
+		expect(formatValue(afternoon, 'h:nn AM/PM | h:nn am/pm', 1, 1, DEFAULT_ENV)).toBe(
+			'3:05 PM | 15:05 pm',
+		);
+	});
+
 	it('raises Overflow instead of scaling by thousands of "%" signs', () => {
 		expect(errOf(() => formatValue(vDbl(1), `0${'%'.repeat(5_000)}`, 1, 1, DEFAULT_ENV))).toBe(6);
 	});

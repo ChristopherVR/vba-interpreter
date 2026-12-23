@@ -242,6 +242,21 @@ describe('VBScript.RegExp', () => {
 		expect(check('^(a(?=\\1)b|\\1a|a)+$', 'aa')).toEqual(['aa', 'a']);
 	});
 
+	// Observed on desktop Excel 16.0's VBScript.RegExp: $_ expands to the entire subject and $+
+	// expands to the last capturing group (or the match itself when the pattern has no groups).
+	it('expands $_ and $+ in Replace as VBScript.RegExp does', () => {
+		expect(regExp('(a)(b)?', 'g').get('Replace', [vStr('xaby'), vStr('[$+|$_]')])).toEqual(
+			vStr('x[b|xaby]y'),
+		);
+		expect(regExp('(a)(b)?', 'g').get('Replace', [vStr('xay'), vStr('[$+|$_]')])).toEqual(
+			vStr('x[|xay]y'),
+		);
+		expect(regExp('b', 'g').get('Replace', [vStr('abc'), vStr('[$+]')])).toEqual(vStr('a[b]c'));
+		expect(regExp('(a)|(b)', 'g').get('Replace', [vStr('ab'), vStr('[$+]')])).toEqual(
+			vStr('[][b]'),
+		);
+	});
+
 	it('respects the collection and string limits', () => {
 		expect(
 			code(() => regExp('a', 'g', { maxCollectionItems: 2 }).get('Execute', [vStr('aaa')])),
