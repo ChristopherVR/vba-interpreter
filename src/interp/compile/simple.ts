@@ -19,16 +19,18 @@ import {
 	type Value,
 } from '../../runtime/index';
 import type { StaticType } from '../../semantic/index';
-import type { MaybePromise } from '../async';
+import { andThen, type MaybePromise } from '../async';
 import type { Frame } from '../frame';
 import { whileAllHeld } from '../holding';
 import { ArrayCell, TempCell, VariantCell } from '../storage';
 import { collect, type Part } from './collect';
 import { elementVt } from './cells';
 import { collector } from './held';
+import { Later, elementTarget } from './refs';
 import type { StatementCompilerLike, StatementHandlers } from './statement-types';
 import { filePrintStatement } from './files';
 import { assignment } from './stores';
+import type { RefEval } from './types';
 
 function redimClause(c: StatementCompilerLike, clause: ReDimClause, preserve: boolean): void {
 	const ref = c.x.ref(clause.target);
@@ -164,15 +166,27 @@ export const SIMPLE: Omit<
 	MidAssignment: (c, s) => {
 		const assign = s.function === 'MidB' ? midBAssign : midAssign;
 		const ref = c.x.ref(s.target);
+		// Excel finds an array element, checking its subscripts, before the other operands run, and
+		// reads it after them. No evidence says when the member of an object is found: after them.
+		const element = elementTarget(c.x, s.target);
 		const parts: Part<Value>[] = [
 			c.x.scalar(s.start),
 			s.length ? c.x.scalar(s.length) : () => MISSING,
 			c.x.scalar(s.value),
 		];
 		c.b.emit((f) => {
+			if (element)
+				return andThen(element(f), (place) => {
+					const later = place instanceof Later;
+					const rest = () => run(f, later ? place.find : () => place);
+					return whileAllHeld([later ? place.object : place], rest);
+				});
+			return run(f, ref);
+		});
+		const run = (f: Frame, find: RefEval): MaybePromise<undefined> => {
 			const list = collect(parts, f);
 			const apply = (vals: Value[]) => {
-				const r = ref(f);
+				const r = find(f);
 				const put = (cell: Ref) => {
 					const [start, length, value] = vals as [Value, Value, Value];
 					cell.set(assign(cell.get(), start, length, value, f.session));
@@ -181,7 +195,7 @@ export const SIMPLE: Omit<
 				return r instanceof Promise ? r.then(put) : put(r);
 			};
 			return list instanceof Promise ? list.then(apply) : apply(list);
-		});
+		};
 	},
 	LSet: (c, s) => padStatement(c, s.target, s.value, 'left'),
 	RSet: (c, s) => padStatement(c, s.target, s.value, 'right'),
