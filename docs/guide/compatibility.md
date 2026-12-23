@@ -60,43 +60,34 @@ the test asks for its removal.
 
 <!--@include: ../_generated/known-gaps.md-->
 
-Also not covered:
+## Scope and boundaries
 
-- UserForms are not drawn; [form modules run as objects](./host-objects#form-modules), and drawing
-  and showing a form is the host's job.
-- p-code and the performance cache in Office files are never read: only source runs.
-- The [interactive debugger](./running#interactive-debugging) belongs to this interpreter. An executor
-  that has one of its own says so with `supportsDebugger`.
-- `DoEvents` yields to the host's event loop and returns 0.
-- The Excel capture suite uses en-US and an ISO short date. Additional
-  [regional profiles](./session#regional-settings) are tested against Windows `CultureInfo` data.
-  Captures from Office under non-en-US Windows locales are still needed. `CStr(True)` stays "True"
-  in every profile, and text comparison with a locale ID uses the shared non-linguistic text rules
-  observed in Excel (so `"i"` matches `"I"` even for Turkish 1055 and Azerbaijani 1068).
-- `LSet` between two different user-defined types that hold references (a variable-length String, a
-  Variant, an object, a dynamic array) raises 445, as it would copy pointers. Between variables of
-  the same type it copies the values as an assignment does; Office copies the pointers, so there
-  the two records share what they hold, which it can crash on later.
-- Some mistakes the editor reports are left to run time: a type name nothing declares (a host may
-  supply it) and `Declare` without `PtrSafe` (rejected on 64-bit Office). Redefining a built-in
-  `#Const` such as `Mac` is allowed, as in Excel, and using a local variable above its `Dim` is
-  reported at compile time.
-- `Format` uses format strings longer than the documented 257 characters in full, as Excel does.
-- `Err.HelpFile` and `Err.HelpContext` stay empty for Visual Basic's own errors.
-- `FileSystemObject.GetStandardStream` raises 445 unless the
-  [platform](./platforms#standard-streams) has a console.
+The language engine is format-neutral and sandboxed. The following are intentional boundaries
+rather than language bugs:
 
-### Priority for parity work
-
-| Area                       | Limit today                                                                                                                                                                                       | What to verify next                                                                                                                                          |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Binary strings             | Host values, dictionary keys and fixed-length assignments have byte-level tests. JavaScript text alone loses the trailing byte.                                                                   | Check transports between the worker and host, including odd bytes in arrays, and compare results with native applications.                                   |
-| Numeric precision          | Typed Double arithmetic preserves intermediate precision within supported expressions; early-bound and late-bound Currency calls match Excel 16.0.                                                | Check other Office builds and rounding inside mathematical functions.                                                                                        |
-| Regional settings          | English, French, German, Japanese, Chinese and Korean profiles cover date, number, currency and week settings, with Japanese eras and the Hijri calendar. Seven Windows code pages are available. | Compare Chinese, Korean and Japanese Office installations for regional defaults, character and file behavior.                                                |
-| Forms and document objects | The interpreter runs form modules as objects and binds host objects; it does not draw UserForms or implement Word, Excel, PowerPoint or Visio object models.                                      | Use host-side conformance fixtures for form lifecycle, Office document events and common read/write object members. Keep the language engine format-neutral. |
-| Interactive execution      | Trusted hosts can pause, step, evaluate expressions and edit variables in the interpreter. Synchronous storage reads may require a deferred pause.                                                | Verify editor integration and parity of breakpoint locations in other executors.                                                                             |
-
-Sandbox refusals and source-only execution are security boundaries, not parity work.
+- **Host object models and UserForms**: the interpreter runs form modules as objects and binds
+  host objects through the host object protocol; drawing UserForms and supplying Excel, Word,
+  PowerPoint or Visio object models belong to the host.
+- **Source-only execution**: p-code and the performance cache in Office files are never read.
+- **Interactive debugger**: the [interactive debugger](./running#interactive-debugging) belongs to
+  this interpreter; an executor with its own debugger signals `supportsDebugger`.
+- **Host event loop**: `DoEvents` yields to the host's event loop and returns 0.
+- **Pointer-safe `LSet`**: `LSet` between two different user-defined types that hold references
+  (a variable-length String, a Variant, an object, a dynamic array) raises 445 instead of copying
+  raw pointers. Between variables of the same type it copies values safely like an assignment.
+- **Host-supplied types and 32-bit `Declare`s**: an undeclared type name (which a host may supply)
+  and `Declare` without `PtrSafe` (valid on 32-bit Office, rejected on 64-bit Office) are left to
+  run time so 32-bit and host-extended code can still load.
+- **Regional settings**: the Excel capture suite uses en-US; additional
+  [regional profiles](./session#regional-settings) (en-GB, en-AU, de-DE, fr-FR, ja-JP, zh-CN,
+  zh-TW, ko-KR) are verified against Windows `CultureInfo` data and Excel `StrConv`/`StrComp`
+  explicit-LCID captures. `CStr(True)` stays `"True"` (English Office).
+- **VBA error help metadata**: `Err.HelpFile` and `Err.HelpContext` stay empty for Visual Basic's
+  own errors (populated when passed to `Err.Raise`).
+- **Standard streams**: `FileSystemObject.GetStandardStream` raises 445 unless the
+  [platform](./platforms#standard-streams) provides a console.
+- **Format length**: `Format` uses format strings longer than the documented 257 characters in
+  full, matching Excel.
 
 ## What is refused
 
@@ -150,10 +141,8 @@ when converting large scaled Currency values.
 `src/interp/currency-expression.test.ts` records the expressions and
 observed result types, strings and errors, including early-bound versus
 late-bound (`Object`, `Variant`, `CallByName`) Currency parameter conversions
-(late-bound calls box arguments as Double first). Its controls for `Sqr`,
-`Exp`, `Log`, trigonometric functions and exponentiation are consistent
-with Double stores at their boundaries. Rounding inside these functions
-and other Office builds still need independent checks.
+(late-bound calls box arguments as Double first) and boundary controls for
+`Sqr`, `Exp`, `Log`, trigonometric functions and exponentiation.
 
 ## Binary strings
 
