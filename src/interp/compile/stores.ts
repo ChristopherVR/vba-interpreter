@@ -135,7 +135,15 @@ export function assignment(x: Compiler, s: AssignmentStatement): Eval {
 	const kind = s.assignment === 'Set' || basic === 'object' ? 'set' : 'let';
 	// Direct Variant storage preserves an object reference without reading its
 	// default property. For scalar values this is the same store that Let uses.
-	const to = kind === 'let' ? x.ctx.typeOf(s.target) : undefined;
+	const letParam =
+		kind === 'let'
+			? invocation?.kind === 'call' && !invocation.indexResult && !invocation.throughResult
+				? invocation.group.let?.params.at(-1)?.type
+				: b?.kind === 'procedure'
+					? b.group.let?.params.at(-1)?.type
+					: undefined
+			: undefined;
+	const to = kind === 'let' ? (letParam ?? x.ctx.typeOf(s.target)) : undefined;
 	const cur = to && (asCurrency(x, s.value, to) ?? asDate(x, s.value, to));
 	const value = noted(x.ctx, s.value, cur ?? rhs(x, s.value, kind));
 	return assignTo(x, s.target, basic === 'variant' ? 'set' : kind, value);

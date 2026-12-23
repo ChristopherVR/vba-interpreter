@@ -107,6 +107,7 @@ describe('the RegExp engine', () => {
 			['\\d+\\d+\\d+$', `${'1'.repeat(5000)}x`],
 			['^(\\w+\\s?)*$', `${'word '.repeat(12)}!`],
 			['(?:a+)+(?:b+)+c', 'a'.repeat(30) + 'b'.repeat(30)],
+			['^(a\\1?)+$', `${'a'.repeat(40)}!`],
 		];
 		for (const [p, subject] of shapes) {
 			const t = Date.now();
@@ -122,7 +123,7 @@ describe('the RegExp engine', () => {
 		for (let i = 0; i < 3000; i++) {
 			const p = pattern(rand);
 			const e = abort(() => findMatches(compilePattern(p, plain), 'aabab ba', true, env));
-			expect([p, e instanceof VbaRuntimeError ? e.number : e]).toEqual([p, e ? 445 : undefined]);
+			expect([p, e]).toEqual([p, undefined]);
 		}
 	});
 

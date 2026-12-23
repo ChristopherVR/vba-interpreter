@@ -257,11 +257,11 @@ Every binary operator is left-associative, `^` included, so `-2 ^ 2` is -4 and `
 arguments: every parameter is `Optional` and none is a `ParamArray`. The Sub must be in a standard
 module that does not use `Option Private Module`, or in a document module (`ThisWorkbook`,
 `Sheet1`, `ThisDocument`); PowerPoint has no document modules. Functions, Properties, class
-modules and form modules have no macros. `macroName` is the name the Macros dialog shows: Excel
-qualifies document-module macros (`ThisWorkbook.Foo`, `Sheet1.Foo`), Word does not. Pass `host`
-to apply a product's rules; `__fixtures__/office-macros.json` holds the dialogs of Excel, Word and
-PowerPoint the tests check against (Visio has not been observed: it
-uses the generic rules, which agree with the little Microsoft documents).
+modules and form modules have no macros. `macroName` is the name the Macros dialog shows: Excel qualifies document-module macros
+(`ThisWorkbook.Foo`, `Sheet1.Foo`), Word does not, and Visio qualifies both `ThisDocument` and
+standard-module macros (`ThisDocument.Foo`, `Std1.Foo`). Pass `host` to apply a product's rules;
+`__fixtures__/office-macros.json` holds the dialogs of Excel, Word, PowerPoint and Visio the
+tests check against.
 
 `autoExec` marks procedures that run without the user starting them, so the trust bar can warn
 about them:

@@ -35,14 +35,19 @@ End Sub
 `;
 
 describe('listProcedures', () => {
-	// "Visio displays public procedures of modules and the ThisDocument class module that take no
-	// arguments on the Macros submenu" (Microsoft, "Creating a VBA Project", Visio 2002).
-	it('lists for Visio what Microsoft documents', () => {
+	// Observed in Visio 16.0's Macros dialog (`office-macros.json`): standard modules and
+	// ThisDocument are listed and qualified with their module name, while class modules are omitted.
+	it('lists and qualifies macros for Visio as observed in Visio 16.0', () => {
 		const listed = (moduleKind: ModuleKind) =>
 			listProcedures(STANDARD, { host: 'visio', moduleKind })
 				.filter((p) => p.isMacro)
-				.map((p) => p.name);
-		const shown = ['Visible', 'AlsoVisible', 'Auto_Open', 'AutoExec'];
+				.map((p) => p.macroName);
+		const shown = [
+			'Module1.Visible',
+			'Module1.AlsoVisible',
+			'Module1.Auto_Open',
+			'Module1.AutoExec',
+		];
 		expect(listed('standard')).toEqual(shown);
 		expect(listed('document')).toEqual(shown);
 		expect(listed('class')).toEqual([]);

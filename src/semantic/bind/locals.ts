@@ -72,6 +72,8 @@ export function declareLocal(
 		ctx.report('duplicate-declaration', name.span, name.name);
 		return null;
 	}
+	if (ctx.outerNames.has(name.name.toLowerCase()))
+		ctx.report('duplicate-definition', name.span, name.name);
 	(staticStore ? p.statics : p.locals).push(symbol);
 	return symbol;
 }
@@ -99,11 +101,13 @@ export function declareLocalConst(
 		ctx.report('duplicate-declaration', d.name.span, d.name.name);
 		return null;
 	}
+	if (ctx.outerNames.has(d.name.name.toLowerCase()))
+		ctx.report('duplicate-definition', d.name.span, d.name.name);
 	p.consts.push(symbol);
 	return symbol;
 }
 
-/** Collects labels and `Dim`/`Static` locals of a body before it is bound. */
+/** Collects labels of a body before it is bound (GoTo may jump forward). */
 export function collectLocals(ctx: BindContext, body: readonly Statement[]): void {
 	const p = ctx.procedure;
 	if (!p) return;
@@ -113,16 +117,6 @@ export function collectLocals(ctx: BindContext, body: readonly Statement[]): voi
 			if (p.labels.has(key)) ctx.report('duplicate-declaration', s.label.span, s.label.name);
 			else p.labels.set(key, s);
 			if (s.label.isLineNumber) p.facts.hasLineNumbers = true;
-		} else if (s.kind === 'VariableDeclaration') {
-			for (const d of s.declarators)
-				declareLocal(
-					ctx,
-					d.name,
-					d,
-					d.asClause,
-					d.dimensions?.bounds ?? null,
-					s.keyword === 'Static',
-				);
 		}
 	});
 }

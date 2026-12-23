@@ -7,7 +7,6 @@
 // before matching, so indexes stay those of the original text. MultiLine changes what ^ and $
 // see as line ends (\n, \r, U+2028, U+2029).
 import { VbaRuntimeError, notSupported } from '../errors';
-import { refuseUnknown } from './regexp-check';
 import { foldUnit } from './regexp-fold';
 import { SetTable, type UnitSet } from './regexp-sets';
 import { parsePattern, type ReNode } from './regexp-syntax';
@@ -214,8 +213,8 @@ class Builder {
 }
 
 /**
- * Compiles a VBScript pattern: VBScript's errors 5017 to 5021 for a bad pattern, error 445 for
- * the one construct whose matching is not known (regexp-check.ts).
+ * Compiles a VBScript pattern: VBScript's errors 5017 to 5021 for a bad pattern, error 445 when
+ * the pattern nests deeper than `MAX_DEPTH`.
  */
 export function compilePattern(
 	pattern: string,
@@ -223,7 +222,6 @@ export function compilePattern(
 ): CompiledPattern {
 	if (pattern.length > MAX_PATTERN) throw new VbaRuntimeError(7);
 	const parsed = parsePattern(pattern);
-	refuseUnknown(parsed.root);
 	const b = new Builder(options.ignoreCase, options.multiLine);
 	b.node(parsed.root, 0);
 	b.emit(OP.match);

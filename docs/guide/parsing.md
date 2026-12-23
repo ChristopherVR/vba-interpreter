@@ -110,8 +110,9 @@ trust prompt need:
   parameter `Optional`, no `ParamArray`), in a standard module without `Option Private Module`
   or in a document module. Functions, Properties, class and form modules have no macros.
 - `macroName` is the name the dialog shows. Pass `host` to apply a product's rules: Excel
-  qualifies document-module macros (`ThisWorkbook.Report`), Word does not, and PowerPoint has no
-  document modules. Visio has not been observed and uses the `generic` rules.
+  qualifies document-module macros (`ThisWorkbook.Report`), Word does not, PowerPoint has no
+  document modules, and Visio qualifies both `ThisDocument` and standard-module macros
+  (`ThisDocument.Report`, `Std1.Report`).
 - `autoExec` marks procedures that can run without the user starting them, with `kind`,
   `object`, `event` and `runs`:
   - `auto-macro`: `Auto_Open`, `Auto_Close`, `AutoOpen`, `AutoExec`, `AutoNew`, `AutoExit`

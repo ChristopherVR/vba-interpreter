@@ -69,39 +69,32 @@ Also not covered:
   that has one of its own says so with `supportsDebugger`.
 - `DoEvents` yields to the host's event loop and returns 0.
 - The Excel capture suite uses en-US and an ISO short date. Additional
-  [regional profiles](./session#regional-settings) are tested against Windows data; the Chinese
-  and Korean ones only against published copies of it.
-  Captures from Office under these settings are still needed. `CStr(True)` stays "True" in every
-  profile, and text comparison follows a locale ID only for the dotless i of Turkish and
-  Azerbaijani; every other one shares the same rules.
-- A regular expression whose group refers back to itself inside a repetition (`(a\1)+`) raises 445:
-  Microsoft documents how JScript departs from ECMA-262, but not how VBScript matches this.
+  [regional profiles](./session#regional-settings) are tested against Windows `CultureInfo` data.
+  Captures from Office under non-en-US Windows locales are still needed. `CStr(True)` stays "True"
+  in every profile, and text comparison with a locale ID uses the shared non-linguistic text rules
+  observed in Excel (so `"i"` matches `"I"` even for Turkish 1055 and Azerbaijani 1068).
 - `LSet` between two different user-defined types that hold references (a variable-length String, a
   Variant, an object, a dynamic array) raises 445, as it would copy pointers. Between variables of
   the same type it copies the values as an assignment does; Office copies the pointers, so there
   the two records share what they hold, which it can crash on later.
-- Some mistakes the editor reports are left to run time, because the public reference does not
-  settle them: a type name nothing declares (a host may supply it), `Declare` without `PtrSafe`,
-  redefining a built-in `#Const` such as `Mac`, and using a variable above its `Dim`.
+- Some mistakes the editor reports are left to run time: a type name nothing declares (a host may
+  supply it) and `Declare` without `PtrSafe` (rejected on 64-bit Office). Redefining a built-in
+  `#Const` such as `Mac` is allowed, as in Excel, and using a local variable above its `Dim` is
+  reported at compile time.
 - `Format` uses format strings longer than the documented 257 characters in full, as Excel does.
 - `Err.HelpFile` and `Err.HelpContext` stay empty for Visual Basic's own errors.
 - `FileSystemObject.GetStandardStream` raises 445 unless the
   [platform](./platforms#standard-streams) has a console.
-- Visio's Macros dialog has not been observed. `listProcedures` uses the generic rules for it,
-  which agree with what [Microsoft documents](https://learn.microsoft.com/en-us/previous-versions/office/developer/office-xp/aa201751%28v=office.10%29):
-  public procedures of modules and `ThisDocument` that take no arguments. How Visio treats `Optional`
-  parameters, `Friend` and `Option Private Module` is not documented.
 
 ### Priority for parity work
 
 | Area                       | Limit today                                                                                                                                                                                       | What to verify next                                                                                                                                          |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Binary strings             | Host values, dictionary keys and fixed-length assignments have byte-level tests. JavaScript text alone loses the trailing byte.                                                                   | Check transports between the worker and host, including odd bytes in arrays, and compare results with native applications.                                   |
-| Numeric precision          | Typed Double arithmetic preserves intermediate precision within supported expressions.                                                                                                            | Check other Office builds and rounding inside mathematical functions.                                                                                        |
+| Numeric precision          | Typed Double arithmetic preserves intermediate precision within supported expressions; early-bound and late-bound Currency calls match Excel 16.0.                                                | Check other Office builds and rounding inside mathematical functions.                                                                                        |
 | Regional settings          | English, French, German, Japanese, Chinese and Korean profiles cover date, number, currency and week settings, with Japanese eras and the Hijri calendar. Seven Windows code pages are available. | Compare Chinese, Korean and Japanese Office installations for regional defaults, character and file behavior.                                                |
 | Forms and document objects | The interpreter runs form modules as objects and binds host objects; it does not draw UserForms or implement Word, Excel, PowerPoint or Visio object models.                                      | Use host-side conformance fixtures for form lifecycle, Office document events and common read/write object members. Keep the language engine format-neutral. |
 | Interactive execution      | Trusted hosts can pause, step, evaluate expressions and edit variables in the interpreter. Synchronous storage reads may require a deferred pause.                                                | Verify editor integration and parity of breakpoint locations in other executors.                                                                             |
-| Macro discovery            | Visio uses generic rules for listing procedures.                                                                                                                                                  | Compare benign representative projects with the Visio Macros dialog and record rules before implementing them.                                               |
 
 Sandbox refusals and source-only execution are security boundaries, not parity work.
 
@@ -155,11 +148,12 @@ gives zero. Both `VBA.CCur(u / 2#)` and `CCur(CDbl(u / 2#))` give
 when converting large scaled Currency values.
 
 `src/interp/currency-expression.test.ts` records the expressions and
-observed result types, strings and errors. Its controls for `Sqr`,
+observed result types, strings and errors, including early-bound versus
+late-bound (`Object`, `Variant`, `CallByName`) Currency parameter conversions
+(late-bound calls box arguments as Double first). Its controls for `Sqr`,
 `Exp`, `Log`, trigonometric functions and exponentiation are consistent
-with Double stores at their boundaries. Rounding inside these functions,
-other Office builds and late-bound parameter conversions still need
-independent checks.
+with Double stores at their boundaries. Rounding inside these functions
+and other Office builds still need independent checks.
 
 ## Binary strings
 
@@ -215,8 +209,8 @@ An Error value in either operand raises error 13, even if the other is Null. If 
 operands coerce successfully and one is Null, it returns Null. With an empty string it
 compares lengths without collation, except that database comparison (`2`) raises error 5.
 For two nonempty strings, explicit binary (`0`) and text (`1`) comparisons are supported;
-a locale ID compares as text, with the dotless i of Turkish and Azerbaijani, and any other number
-raises error 5.
+a locale ID compares as text using the shared non-linguistic rules observed in Excel, and any
+other number raises error 5.
 
 Desktop Excel `Replace` coerces its typed arguments from right to left before checking the
 numeric options. It rejects explicit `Compare = -1`, even though omission honors the current

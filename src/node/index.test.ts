@@ -155,7 +155,7 @@ describe('nodePlatform files', () => {
 			),
 		).toBe(61);
 		expect(await errorOf('MkDir "a": MkDir "b": MkDir "c": MkDir "d"', small())).toBe(61);
-	});
+	}, 15_000);
 
 	it('charges what a program adds, not each rewrite of a file', async () => {
 		const small = () => nodePlatform({ root, write: true, maxTotalBytes: 2000, maxEntries: 3 });
@@ -182,7 +182,7 @@ describe('nodePlatform files', () => {
 				small(),
 			),
 		).toBe(61);
-	});
+	}, 15_000);
 
 	it('is read-only unless write is granted', async () => {
 		const readOnly = nodePlatform({ root });

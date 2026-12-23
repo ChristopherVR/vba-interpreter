@@ -21,6 +21,8 @@ export class BindContext {
 	/** The control variables (symbol ids) of the open For and For Each loops, innermost last. */
 	readonly loopVariables: { readonly kind: 'For' | 'ForEach'; readonly symbol: number | null }[] =
 		[];
+	/** Lower-case names already resolved from an outer scope inside this procedure. */
+	readonly outerNames = new Set<string>();
 
 	constructor(
 		readonly module: BoundModule,

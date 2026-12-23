@@ -7,7 +7,7 @@
 // A match may begin or end inside an expanded letter (InStr(1, "ß", "s", 1) is 1); Replace and
 // Split only act on matches that cover whole source characters.
 import { lowerUnit } from './text-case';
-import { foldTurkic, type SearchMode } from './compare-mode';
+import { type CompareMode } from './compare-mode';
 
 /** The two letters a folded code unit stands for under text compare, if it is one of those. */
 export function expansionOf(folded: number): string | undefined {
@@ -41,8 +41,7 @@ export class SearchText {
 	}
 
 	/** Prepares `s` for the compare mode (binary keeps it as it is). */
-	static of(s: string, compare: SearchMode): SearchText {
-		if (compare === 'turkic') return SearchText.of(foldTurkic(s), 1);
+	static of(s: string, compare: CompareMode): SearchText {
 		if (compare === 0) return new SearchText(s);
 		let text = '';
 		let expanded = false;

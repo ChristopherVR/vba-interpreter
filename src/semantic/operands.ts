@@ -40,7 +40,10 @@ export function isTypedOperand(model: BoundLookup, e: Expression): boolean {
 }
 
 /** What a comparison knows of an operand before it runs. An object stands for its default value. */
-function operandClass(model: BoundLookup, e: Expression): 'variant' | 'string' | 'literal' | 'typed' {
+function operandClass(
+	model: BoundLookup,
+	e: Expression,
+): 'variant' | 'string' | 'literal' | 'typed' {
 	switch (e.kind) {
 		case 'NumberLiteral':
 		case 'DateLiteral':

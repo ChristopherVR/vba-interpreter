@@ -108,4 +108,48 @@ Private r As T`),
 		]);
 		expect(module(foo + get + put, face)).toEqual([]);
 	});
+
+	it('rejects using a local variable above its Dim', () => {
+		expect(
+			bindProgram([
+				{
+					name: 'M',
+					kind: 'standard',
+					source: 'Option Explicit\nSub T()\nx = 1\nDim x As Long\nEnd Sub',
+				},
+			]).diagnostics.map((d) => d.message),
+		).toEqual(['Variable not defined: x']);
+		expect(
+			bindProgram([
+				{ name: 'M', kind: 'standard', source: 'Sub T()\nx = 1\nDim x As Long\nEnd Sub' },
+			]).diagnostics.map((d) => d.message),
+		).toEqual(['Duplicate declaration in current scope: x']);
+		expect(
+			bindProgram([
+				{
+					name: 'M',
+					kind: 'standard',
+					source: 'Option Explicit\nDim x As Long\nSub T()\nx = 1\nDim x As Long\nEnd Sub',
+				},
+			]).diagnostics.map((d) => d.message),
+		).toEqual(['Duplicate definition: x']);
+		expect(
+			bindProgram([
+				{
+					name: 'M',
+					kind: 'standard',
+					source: 'Option Explicit\nSub T()\nReDim x(1 To 3)\nDim x() As Long\nEnd Sub',
+				},
+			]).diagnostics.map((d) => d.message),
+		).toEqual(['Duplicate declaration in current scope: x']);
+		expect(
+			bindProgram([
+				{
+					name: 'M',
+					kind: 'standard',
+					source: 'Option Explicit\nSub T()\nIf False Then\nDim x As Long\nEnd If\nx = 1\nEnd Sub',
+				},
+			]).diagnostics,
+		).toEqual([]);
+	});
 });

@@ -170,3 +170,51 @@ it.each(groups)('matches Excel for $name', async (group) => {
 		program.dispose();
 	}
 });
+
+// Observed on desktop Excel 16.0.20625: early-bound calls and Property Let to Currency
+// parameters round extended Double intermediates directly to Currency, while late-bound
+// (Object, Variant, CallByName) calls box arguments as Double first.
+it('matches Excel for early-bound and late-bound Currency parameter conversions', async () => {
+	const cls = `Option Explicit
+Public LastCur As Currency
+Public Function TakeCur(ByVal x As Currency) As String
+ TakeCur = VarType(x) & "=" & CStr(x)
+End Function
+Public Property Let CurProp(ByVal x As Currency)
+ LastCur = x
+End Property
+Public Property Let IndexedCur(ByVal i As Long, ByVal x As Currency)
+ LastCur = x
+End Property`;
+	const mod = `Option Explicit
+Public Function MeasureLateCurrency() As String
+ Dim early As CTarget, late As Object, v As Variant, other As Currency, r As String
+ Set early = New CTarget
+ Set late = early
+ Set v = early
+ other = 0.0001@
+ r = early.TakeCur(other / 2#) & "|" & late.TakeCur(other / 2#) & "|" & v.TakeCur(other / 2#)
+ r = r & "|" & CallByName(early, "TakeCur", VbMethod, other / 2#)
+ early.CurProp = other / 2#: r = r & "|" & CStr(early.LastCur)
+ late.CurProp = other / 2#: r = r & "|" & CStr(early.LastCur)
+ early.IndexedCur(1) = other / 2#: r = r & "|" & CStr(early.LastCur)
+ late.IndexedCur(1) = other / 2#: r = r & "|" & CStr(early.LastCur)
+ r = r & "|" & early.TakeCur(1# / 20000#) & "|" & late.TakeCur(1# / 20000#)
+ MeasureLateCurrency = r
+End Function`;
+	const program = createInterpreter({
+		modules: [
+			{ name: 'CTarget', kind: 'class', source: cls },
+			{ name: 'Probes', kind: 'standard', source: mod },
+		],
+	});
+	try {
+		const result = await program.run('MeasureLateCurrency');
+		expect(result).toMatchObject({ ok: true });
+		expect(result.value).toEqual(
+			vStr('6=0|6=0.0001|6=0.0001|6=0.0001|0|0.0001|0|0.0001|6=0|6=0.0001'),
+		);
+	} finally {
+		program.dispose();
+	}
+});

@@ -124,7 +124,7 @@ them:
 | ProgID                       | What works                                                                                                                                                                                             |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `Scripting.Dictionary`       | everything, with Excel's key equality, `CompareMode`, live `For Each` and `HashVal`                                                                                                                    |
-| `VBScript.RegExp`            | `Pattern`, `Global`, `IgnoreCase`, `MultiLine`, `Test`, `Execute`, `Replace`, `Matches`, `SubMatches`; the few patterns whose matching in VBScript is not known raise 445                              |
+| `VBScript.RegExp`            | `Pattern`, `Global`, `IgnoreCase`, `MultiLine`, `Test`, `Execute`, `Replace`, `Matches`, `SubMatches`, including self-referential back references inside repetitions                                   |
 | `Scripting.FileSystemObject` | path functions everywhere; files, folders, `TextStream` and drives over the platform's files (445 without them); sizes and special folders when the file system gives `driveInfo` and `specialFolders` |
 
 Anything else raises 429, as Excel does for a class that is not registered.

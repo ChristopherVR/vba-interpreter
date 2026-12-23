@@ -209,6 +209,14 @@ const HANDLERS: Table = {
 				b.expr.value(bound.upper);
 			}
 			if (d.asClause?.fixedLength) b.expr.value(d.asClause.fixedLength);
+			declareLocal(
+				b.expr.ctx,
+				d.name,
+				d,
+				d.asClause,
+				d.dimensions?.bounds ?? null,
+				s.keyword === 'Static',
+			);
 		}
 	},
 	ConstDeclaration: (b, s) => {

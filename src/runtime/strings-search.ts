@@ -7,7 +7,7 @@ import { stringValue } from './string-argument';
 import { scalar, toBool, toLng } from './coerce';
 import { byteLength } from './binary-string';
 import { compareStrings } from './compare';
-import { compareCode, resolveCompareCode, type CompareMode, type SearchMode } from './compare-mode';
+import { compareCode, resolveCompareCode, type CompareMode } from './compare-mode';
 import { DEFAULT_ENV, chargeWork, pollWork, WORK_REPORT_MIN, type VbaEnv } from './env';
 import { VbaRuntimeError } from './errors';
 import { checkArraySize, checkStringLength } from './limits';
@@ -61,7 +61,7 @@ export function inStr(
 	return searchForward(a, b, from, mode);
 }
 
-function searchForward(a: string, b: string, from: number, mode: SearchMode): Value {
+function searchForward(a: string, b: string, from: number, mode: CompareMode): Value {
 	if (from < 1) invalid();
 	if (from > a.length) return vLng(0);
 	return vLng(SearchText.of(a, mode).indexOf(SearchText.of(b, mode), from - 1) + 1);

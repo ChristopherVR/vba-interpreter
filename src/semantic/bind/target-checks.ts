@@ -132,7 +132,8 @@ export function checkFileStatement(ctx: BindContext, s: Statement): void {
 	switch (s.kind) {
 		case 'Open': {
 			const only = s.mode && s.mode in ACCESS ? ACCESS[s.mode as keyof typeof ACCESS] : null;
-			if (only && s.access && s.access !== only && !appendsWithRead(s)) ctx.report('invalid-access-mode', s.span);
+			if (only && s.access && s.access !== only && !appendsWithRead(s))
+				ctx.report('invalid-access-mode', s.span);
 			return;
 		}
 		case 'Get':

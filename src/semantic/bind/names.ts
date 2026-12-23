@@ -95,6 +95,8 @@ export function bindName(
 		return ctx.bind(node, result);
 	}
 	let found = ctx.scope.lookup(ref.name);
+	if (found && ctx.procedureScope && !ctx.procedureScope.lookup(ref.name))
+		ctx.outerNames.add(ref.name.toLowerCase());
 	// `Left$` names the String twin of `Left`: the library keeps both under their own names.
 	if (found && typeof found === 'object' && found.kind === 'libraryFunction') {
 		const twin = stringTwin(ref);

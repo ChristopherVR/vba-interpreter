@@ -195,12 +195,51 @@ describe('VBScript.RegExp', () => {
 		expect(matches('\\cM\\cj', '\r\n')).toBe(true);
 	});
 
-	it('refuses the constructs whose matching is not known', () => {
-		for (const p of ['(a\\1)+', '(?:(a|b\\1))*']) {
-			const e = error(() => compilePattern(p, { ignoreCase: false, multiLine: false }));
-			expect([p, e?.number]).toEqual([p, 445]);
-			expect(e?.description).toMatch(/not supported in this environment$/);
-		}
+	// Captured from desktop Excel 16.0's VBScript.RegExp: a group keeps its previous round's
+	// capture until it closes again, so a back reference to an enclosing group inside a repetition
+	// sees the prior iteration's capture (or nothing on the first round).
+	it('matches self-referential back references inside repetitions as Excel does', () => {
+		const check = (pattern: string, subject: string, ignoreCase = false) => {
+			const [m] = findMatches(
+				compilePattern(pattern, { ignoreCase, multiLine: false }),
+				subject,
+				false,
+				makeEnv(),
+			);
+			return m ? [m.value, ...m.groups] : null;
+		};
+		expect(check('(a\\1)+', 'aaa')).toEqual(['aaa', 'aa']);
+		expect(check('(a\\1)+', 'aaaa')).toEqual(['aaa', 'aa']);
+		expect(check('(a\\1)+', 'aaaaaa')).toEqual(['aaaaaa', 'aaa']);
+		expect(check('^(a\\1)+$', 'a')).toEqual(['a', 'a']);
+		expect(check('^(a\\1)+$', 'aa')).toBeNull();
+		expect(check('^(a\\1)+$', 'aaa')).toEqual(['aaa', 'aa']);
+		expect(check('^(a\\1)+$', 'aaaa')).toBeNull();
+		expect(check('^(a\\1)+$', 'aaaaaa')).toEqual(['aaaaaa', 'aaa']);
+		expect(check('^(a|\\1b)+$', 'aab')).toEqual(['aab', 'ab']);
+		expect(check('^(a|\\1b)+$', 'aababb')).toEqual(['aababb', 'abb']);
+		expect(check('^(a|\\1b)+$', 'aaab')).toEqual(['aaab', 'ab']);
+		expect(check('^(\\1a|b)+$', 'bba')).toEqual(['bba', 'ba']);
+		expect(check('^(\\1a|b)+$', 'bbabaa')).toEqual(['bbabaa', 'baa']);
+		expect(check('(a(\\1)b)+', 'abab')).toEqual(['ab', 'ab', '']);
+		expect(check('(a(\\1)b)+', 'abaabb')).toEqual(['abaabb', 'aabb', 'ab']);
+		expect(check('((a)\\1)+', 'aa')).toEqual(['a', 'a', 'a']);
+		expect(check('((a)\\1)+', 'aaa')).toEqual(['aaa', 'aa', 'a']);
+		expect(check('((\\1)a)+', 'aaa')).toEqual(['aaa', 'aa', 'a']);
+		expect(check('(\\1)+', 'a')).toEqual(['', '']);
+		expect(check('(a|\\1)+', 'aaaa')).toEqual(['aaaa', 'a']);
+		expect(check('^(a\\1?)+$', 'aaaa')).toEqual(['aaaa', 'a']);
+		expect(check('^(a\\1?)+$', 'aaaaa')).toEqual(['aaaaa', 'a']);
+		expect(check('^(a\\1)+$', 'aAAaAa', true)).toEqual(['aAAaAa', 'aAa']);
+		expect(check('((a\\1)+)+', 'aaaaaa')).toEqual(['aaaaaa', 'aaaaaa', 'a']);
+		expect(check('^(a(\\1b)?)+$', 'aab')).toBeNull();
+		expect(check('^(a(\\1b)?)+$', 'aaab')).toEqual(['aaab', 'aab', 'ab']);
+		expect(check('^(\\1?a)+$', 'aaaa')).toEqual(['aaaa', 'a']);
+		expect(check('^(\\1?a)+?$', 'aaaa')).toEqual(['aaaa', 'a']);
+		expect(check('(a\\1)', 'aa')).toEqual(['a', 'a']);
+		expect(check('(a|\\1b)+', 'aab')).toEqual(['aa', 'a']);
+		expect(check('^((a|\\1b))+?$', 'aababb')).toEqual(['aababb', 'abb', 'abb']);
+		expect(check('^(a(?=\\1)b|\\1a|a)+$', 'aa')).toEqual(['aa', 'a']);
 	});
 
 	it('respects the collection and string limits', () => {

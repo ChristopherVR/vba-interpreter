@@ -145,7 +145,9 @@ describe('what the file statements refuse', () => {
 		);
 		expect(out).toEqual([' 0 ', ' 0 ']);
 		for (const mode of ['Output', 'Append'])
-			expect((await run(`Open "f" For ${mode} Access Read As #1`, files)).result.status).toBe('compile');
+			expect((await run(`Open "f" For ${mode} Access Read As #1`, files)).result.status).toBe(
+				'compile',
+			);
 		expect(files.readText('f')).toBe('keep');
 	});
 

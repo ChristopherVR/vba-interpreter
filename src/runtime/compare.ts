@@ -3,7 +3,7 @@
 // number against a string (see ComparisonTyping).
 import { byteAt, byteLength } from './binary-string';
 import { scalar, toBool, toCur, toDate, toDbl, toDec, toLLng, toSng, toStr } from './coerce';
-import { foldTurkic, type CompareMode, type SearchMode } from './compare-mode';
+import { type CompareMode } from './compare-mode';
 import { DEFAULT_ENV, type VbaEnv } from './env';
 import { VbaRuntimeError } from './errors';
 import { decCmp } from './fixed';
@@ -23,8 +23,7 @@ export const strCompare = (a: string, b: string, compare: CompareMode = 0): -1 |
 	compare === 1 ? textCompare(a, b) : binaryCompare(a, b);
 
 /** Binary mode compares full units, then any last common byte, then byte lengths. */
-export function compareStrings(a: VStr, b: VStr, mode: SearchMode): -1 | 0 | 1 {
-	if (mode === 'turkic') return textCompare(foldTurkic(a.v), foldTurkic(b.v));
+export function compareStrings(a: VStr, b: VStr, mode: CompareMode): -1 | 0 | 1 {
 	if (mode || (a.tailByte === undefined && b.tailByte === undefined))
 		return strCompare(a.v, b.v, mode);
 	const size = Math.min(byteLength(a), byteLength(b));

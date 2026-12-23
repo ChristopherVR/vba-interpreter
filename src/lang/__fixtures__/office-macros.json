@@ -1,5 +1,5 @@
 {
-	"about": "What the Macros dialog (Alt+F8) of each host lists for one project, read from the dialog of Excel, Word and PowerPoint (Microsoft 365) after adding these modules through the VBA project object model. `listed` is the dialog's list in its order.",
+	"about": "What the Macros dialog (Alt+F8) of each host lists for one project, read from the dialog of Excel, Word, PowerPoint and Visio (Microsoft 365) after adding these modules through the VBA project object model. `listed` is sorted case-insensitively (Visio prepends the document name before standard-module `Module.Name` entries).",
 	"common": {
 		"Std1": {
 			"kind": "standard",
@@ -58,6 +58,24 @@
 				"Std1": { "append": "Sub Auto_Open()\nEnd Sub\n" }
 			},
 			"listed": ["Auto_Open", "DefaultNoArgs", "PubNoArgs", "StaticSub", "WithOptional"]
+		},
+		"visio": {
+			"modules": {
+				"ThisDocument": {
+					"kind": "document",
+					"source": "Public Sub InThisDocument()\nEnd Sub\nSub DocDefault()\nEnd Sub\nPrivate Sub DocPrivate()\nEnd Sub\nFriend Sub DocFriend()\nEnd Sub\nSub DocWithArg(a)\nEnd Sub\nSub DocOptional(Optional a)\nEnd Sub\nSub DocParamArray(ParamArray a())\nEnd Sub\nPrivate Sub Document_DocumentOpened(ByVal doc As IVDocument)\nEnd Sub\n"
+				}
+			},
+			"listed": [
+				"Std1.DefaultNoArgs",
+				"Std1.PubNoArgs",
+				"Std1.StaticSub",
+				"Std1.WithOptional",
+				"ThisDocument.DocDefault",
+				"ThisDocument.DocFriend",
+				"ThisDocument.DocOptional",
+				"ThisDocument.InThisDocument"
+			]
 		}
 	}
 }

@@ -43,6 +43,17 @@ describe('conditional compilation ([MS-VBAL] 3.4)', () => {
 		expect(names(parseOk(PLATFORM, { constants: { Win64: false } }).members)).toEqual(['B']);
 		expect(names(parseOk(PLATFORM, { constants: { vba7: 0, VBA6: true } }).members)).toEqual(['C']);
 	});
+	// Observed on desktop Excel 16.0.20625: #Const may redefine built-in constants such as Mac,
+	// VBA7 and Win64 for the module.
+	it('allows #Const to redefine built-in conditional constants', () => {
+		expect(names(parseOk('#Const Mac = 1\n#If Mac Then\nDim a\n#End If').members)).toEqual(['a']);
+		expect(
+			names(parseOk('#Const VBA7 = 0\n#If VBA7 Then\nDim a\n#Else\nDim b\n#End If').members),
+		).toEqual(['b']);
+		expect(
+			names(parseOk('#Const Win64 = 0\n#If Win64 Then\nDim a\n#Else\nDim b\n#End If').members),
+		).toEqual(['b']);
+	});
 	it('does not report errors in inactive code', () => {
 		const result = parseModule(PLATFORM, { constants: { VBA7: false, Mac: true } });
 		expect(result.diagnostics.length).toBeGreaterThan(0);
