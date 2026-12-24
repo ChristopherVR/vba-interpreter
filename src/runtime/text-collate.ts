@@ -109,6 +109,15 @@ function isPlainAscii(s: string): boolean {
 	return true;
 }
 
+/** ASCII without the units a key leaves out or keeps apart: only its case is folded. */
+function isPlainText(s: string): boolean {
+	for (let i = 0; i < s.length; i++) {
+		const u = s.charCodeAt(i);
+		if (u >= 0x80 || isIgnorable(u) || isSpecial(u)) return false;
+	}
+	return true;
+}
+
 const LETTER = /\p{L}/u;
 const DIGIT = /\p{Nd}/u;
 
@@ -177,6 +186,7 @@ export function textCompare(a: string, b: string): -1 | 0 | 1 {
 
 /** A string equal for exactly the strings `textCompare` finds equal (Collection keys). */
 export function textKey(s: string): string {
+	if (isPlainText(s)) return `${s.toLowerCase()}\u0000\u0000`;
 	const k = collationKey(s);
 	let out = k.primary;
 	out += '\u0000';

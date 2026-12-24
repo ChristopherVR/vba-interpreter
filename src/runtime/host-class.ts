@@ -123,9 +123,12 @@ function checkArity<S>(m: MemberDef<S>, args: readonly Value[]): readonly Value[
 export function hostClass<S>(def: ClassDef<S>): (state: S) => VbaObject {
 	const table = new Map<string, MemberDef<S>>();
 	for (const [name, member] of Object.entries(def.members)) table.set(name.toLowerCase(), member);
+	// The declared spelling, the usual one, is found without folding its case.
+	for (const name of Object.keys(def.members))
+		if (!table.has(name)) table.set(name, table.get(name.toLowerCase()) as MemberDef<S>);
+	const defaultMember = def.defaultMember && table.get(def.defaultMember.toLowerCase());
 	const lookup = (name: string): MemberDef<S> => {
-		const key = name === '' ? def.defaultMember?.toLowerCase() : name.toLowerCase();
-		const member = key === undefined ? undefined : table.get(key);
+		const member = name === '' ? defaultMember : (table.get(name) ?? table.get(name.toLowerCase()));
 		if (!member) {
 			if (name === '') throw new VbaRuntimeError(438);
 			return noMember(name);

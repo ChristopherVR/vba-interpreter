@@ -45,6 +45,9 @@ export function readsDefault(name: string, index: number): boolean {
 
 type Argument = Value | undefined;
 
+/** Whether an argument is an object or an array: nothing else has a default member to read. */
+const mayAnswer = (v: Argument): boolean => v?.vt === 9 || v?.vt === 8192;
+
 /**
  * The arguments of library function `name` with the default members it will read answered. The
  * same list, synchronously, when `mayWait` accepts none of the objects in it.
@@ -57,6 +60,8 @@ export function settleArguments<A extends Argument>(
 	offset = 0,
 	awaits?: Awaits,
 ): MaybePromise<readonly A[]> {
+	// Most calls pass plain values only: they cost no look at the name.
+	if (!args.some(mayAnswer)) return args;
 	const elements = ELEMENTS.has(name.toLowerCase());
 	const waits = (v: Argument, i: number): boolean => {
 		if (v?.vt === 8192)
@@ -110,8 +115,12 @@ export function settleMember(
 	mayWait: (o: VbaObject) => boolean,
 	awaits?: Awaits,
 ): MaybePromise<MemberArguments> {
+	if (!call.named && !call.args.some(mayAnswer)) return call;
 	const owner = OWN.get(o);
 	if (owner === undefined) return call;
+	// `c.Add o`: the Item, which Add stores as it is, is usually the only object.
+	const keeps = owner === 'collection' && member.toLowerCase() === 'add';
+	if (keeps && !call.named && !call.args.some((v, i) => i > 0 && mayAnswer(v))) return call;
 	const name = `${owner}.${member}`;
 	const positional = settleArguments(name, call.args, mayWait, 0, awaits);
 	const rest = (args: readonly Value[]): MaybePromise<MemberArguments> => {

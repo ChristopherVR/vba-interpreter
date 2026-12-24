@@ -28,8 +28,11 @@ interface Entry {
  * of an empty collection, 9 for an index out of range, 7 past the item limit.
  */
 export class CollectionState extends CountingStore {
-	/** The items in order, each with its key (if any). */
-	readonly entries: Entry[] = [];
+	/** The items in order, after `first` empty places that let the front change without a move. */
+	private readonly list: (Entry | undefined)[] = [];
+	private first = 0;
+	/** Someone has `entries`: from then on the list has no empty places. */
+	private shared = false;
 	/** The keyed entries, by their text-compare key. */
 	readonly keys = new Map<string, Entry>();
 	/** Active For Each cursors, kept live as entries are added or removed. */
@@ -40,8 +43,67 @@ export class CollectionState extends CountingStore {
 		super();
 	}
 
+	/** The items in order, each with its key (if any). */
+	get entries(): Entry[] {
+		this.shared = true;
+		this.pack();
+		return this.list as Entry[];
+	}
+
+	/** The number of items. */
+	get size(): number {
+		return this.list.length - this.first;
+	}
+
 	protected *held(): Iterable<Value> {
-		for (const e of this.entries) yield e.value;
+		for (let at = 0; at < this.size; at++) yield this.at(at).value;
+	}
+
+	private at(position: number): Entry {
+		return this.list[this.first + position] as Entry;
+	}
+
+	/** Drops the empty places at the front. */
+	private pack(): void {
+		if (this.first > 0) this.list.splice(0, this.first);
+		this.first = 0;
+	}
+
+	/** The 0-based position of an entry, or -1. The ends are found without a search. */
+	private positionOf(entry: Entry): number {
+		if (this.list.at(-1) === entry) return this.size - 1;
+		const i = this.list.indexOf(entry, this.first);
+		return i < 0 ? -1 : i - this.first;
+	}
+
+	private insert(at: number, entry: Entry): void {
+		if (at === this.size) this.list.push(entry);
+		else if (at === 0 && !this.shared) {
+			if (this.first === 0) this.makeRoom();
+			this.list[--this.first] = entry;
+		} else this.list.splice(this.first + at, 0, entry);
+	}
+
+	/** Leaves empty places at the front, half as many as there are items: `Before:=1` in a loop. */
+	private makeRoom(): void {
+		const { length } = this.list;
+		this.first = Math.ceil(length / 2);
+		for (let i = 0; i < this.first; i++) this.list.push(undefined);
+		this.list.copyWithin(this.first, 0, length);
+		this.list.fill(undefined, 0, this.first);
+	}
+
+	/** Takes out the entry at a position. A queue (`Remove 1` in a loop) moves few entries. */
+	private take(at: number): Entry {
+		const entry = this.at(at);
+		if (at === this.size - 1) this.list.pop();
+		else if (at > 0 || this.shared) this.list.splice(this.first + at, 1);
+		else {
+			this.list[this.first++] = undefined;
+			// Moving the rest costs no more than the removals that emptied this half.
+			if (this.first * 2 >= this.list.length) this.pack();
+		}
+		return entry;
 	}
 
 	/** The entry a key names (error 5 when there is none). */
@@ -54,12 +116,12 @@ export class CollectionState extends CountingStore {
 	/** The 0-based position an Index argument names (a number, or a key string). */
 	position(index: Value, missing: number): number {
 		const v = scalar(index);
-		if (v.vt === 8) return this.entries.indexOf(this.keyed(v.v));
+		if (v.vt === 8) return this.positionOf(this.keyed(v.v));
 		if (v.vt === 1 || v.vt === 0) throw new VbaRuntimeError(5);
 		const n = toLng(v, this.env);
 		// An empty collection answers 5 for any index; otherwise an index out of range is 9.
-		if (this.entries.length === 0) throw new VbaRuntimeError(5);
-		if (n < 1 || n > this.entries.length) throw new VbaRuntimeError(missing);
+		if (this.size === 0) throw new VbaRuntimeError(5);
+		if (n < 1 || n > this.size) throw new VbaRuntimeError(missing);
 		return n - 1;
 	}
 
@@ -68,56 +130,57 @@ export class CollectionState extends CountingStore {
 	 * Giving both `before` and `after` raises error 5.
 	 */
 	add(item: Value, key?: Value, before?: Value, after?: Value): void {
-		if (this.entries.length >= this.env.limits.maxCollectionItems) throw new VbaRuntimeError(7);
+		if (this.size >= this.env.limits.maxCollectionItems) throw new VbaRuntimeError(7);
 		let k: string | undefined;
+		let folded = '';
 		if (given(key)) {
 			const kv = scalar(key);
 			if (kv.vt !== 8) throw new VbaRuntimeError(13);
 			k = kv.v;
-			if (this.keys.has(textKey(k))) throw new VbaRuntimeError(457);
+			folded = textKey(k);
+			if (this.keys.has(folded)) throw new VbaRuntimeError(457);
 		}
 		if (given(before) && given(after)) throw new VbaRuntimeError(5);
-		let at = this.entries.length;
+		let at = this.size;
 		if (given(before)) at = this.position(before, 9);
 		else if (given(after)) at = this.position(after, 9) + 1;
 		const entry: Entry = { key: k, value: copyValue(item) };
 		this.hold(entry.value);
-		this.entries.splice(at, 0, entry);
-		if (k !== undefined) this.keys.set(textKey(k), entry);
+		this.insert(at, entry);
+		if (k !== undefined) this.keys.set(folded, entry);
 	}
 
 	/** The item an index names; a key is found without scanning. */
 	item(index: Value): Value {
 		const v = scalar(index);
 		if (v.vt === 8) return this.keyed(v.v).value;
-		return (this.entries[this.position(v, 9)] as Entry).value;
+		return this.at(this.position(v, 9)).value;
 	}
 
 	/** `Collection.Remove index`: by 1-based position or by key. */
 	remove(index: Value): void {
 		const at = this.position(index, 9);
-		const [entry] = this.entries.splice(at, 1);
-		if (entry) {
-			const next = this.entries[at] ?? null;
-			for (const cursor of this.cursors) {
-				if (cursor.next === entry) cursor.next = next;
-			}
-			if (entry.key !== undefined) this.keys.delete(textKey(entry.key));
-			this.letGo(entry.value);
+		const entry = this.take(at);
+		if (this.cursors.size > 0) {
+			const next = this.at(at) ?? null;
+			for (const cursor of this.cursors) if (cursor.next === entry) cursor.next = next;
 		}
+		if (entry.key !== undefined) this.keys.delete(textKey(entry.key));
+		this.letGo(entry.value);
 	}
 
 	/** Live For Each enumeration matching Excel's next-entry cursor semantics. */
 	*enumerate(): Iterable<Value> {
-		const cursor: { next: Entry | null } = { next: this.entries[0] ?? null };
+		const cursor: { next: Entry | null } = { next: this.at(0) ?? null };
 		this.cursors.add(cursor);
 		try {
 			// Where the next entry is unless one before it was added or removed: only then search.
 			for (let at = 0; cursor.next !== null; at++) {
 				const cur = cursor.next;
-				if (this.entries[at] !== cur) at = this.entries.indexOf(cur);
-				const idx = at;
-				cursor.next = idx >= 0 ? (this.entries[idx + 1] ?? null) : null;
+				// Removing the entry just visited, the usual change, moves it one place.
+				if (this.at(at) !== cur)
+					at = at > 0 && this.at(at - 1) === cur ? at - 1 : this.positionOf(cur);
+				cursor.next = at >= 0 ? (this.at(at + 1) ?? null) : null;
 				yield cur.value;
 			}
 		} finally {
@@ -145,7 +208,7 @@ const makeCollection = hostClass<CollectionState>({
 				return { vt: 0 };
 			},
 		},
-		Count: { get: (self) => vLng(self.entries.length) },
+		Count: { get: (self) => vLng(self.size) },
 		Item: {
 			params: ['Index'],
 			required: 1,
