@@ -1,0 +1,18 @@
+{
+    "output":  [
+                   "sub a;b;c;",
+                   "mixed a;b;c;",
+                   "byref a;b;c;",
+                   "function a;c;",
+                   "early a;b;c;",
+                   "early function a;c;",
+                   "early property a;b;",
+                   "late c;a;b;",
+                   "late mixed a;c;b;",
+                   "late function c;a;",
+                   "library e;f;r;"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

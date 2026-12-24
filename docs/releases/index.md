@@ -2,6 +2,7 @@
 
 | Version              | Date       | Highlights                                                                                 |
 | -------------------- | ---------- | ------------------------------------------------------------------------------------------ |
+| [0.2.134](./0.2.134) | 2026-12-24 | Faster loops, calls, arrays and Collections; corrected documentation.                      |
 | [0.2.131](./0.2.131) | 2026-12-24 | Evaluation order, late binding and object lifetimes measured in Excel.                     |
 | [0.2.130](./0.2.130) | 2026-12-24 | Calls back after an await, dispose during a run, Err help topics, LSet of records.         |
 | [0.2.127](./0.2.127) | 2026-12-23 | Matches more Office output, Mid order, array types, memory with asynchronous hosts.        |

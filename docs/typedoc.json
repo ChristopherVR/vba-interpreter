@@ -6,6 +6,8 @@
 		"../src/semantic/index.ts",
 		"../src/exec/index.ts",
 		"../src/interp/index.ts",
+		"../src/node/index.ts",
+		"../src/browser/index.ts",
 		"../src/index.ts"
 	],
 	"tsconfig": "./tsconfig.typedoc.json",

@@ -178,8 +178,7 @@ Comparisons with Office installations using those regional defaults are pending.
 
 `clock` returns the current instant as a JavaScript `Date`; VBA's date functions read it as local
 time. A fixed clock makes `Now` and `Timer` reproducible in tests. The time zone used to turn
-the instant into local time is the machine's; the runtime's `createSession` also accepts a
-`utcOffset` function for hosts that build sessions themselves.
+the instant into local time is the machine's unless the session has a `utcOffset` function.
 
 ## Environment variables
 

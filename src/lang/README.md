@@ -154,7 +154,7 @@ A member (`ModuleMember`) is one of:
 - `ConstDeclaration { scope, declarators: { name, asClause, value } }`;
 - `TypeDeclaration { scope, name, members }` and `EnumDeclaration { scope, name, members }`;
 - `DeclareStatement { scope, ptrSafe, cdecl, procedureKind, name, lib, alias, parameters, returnType }`.
-  It is parsed, but the executors refuse to call it;
+  It is parsed; the executors call it only through a function the host platform supplies;
 - `EventDeclaration`, `ImplementsStatement { type }` and `DefTypeStatement { type, ranges }`;
 - `ProcedureDeclaration`, described below.
 
@@ -293,8 +293,7 @@ control `OnAction` macros are named outside the code, so the host must flag them
   declarations, `Exit Function` inside a Sub, undefined labels and Property parameter shapes.
   These belong to the semantic layer of the executors.
 - The VBA editor's normalisation (re-casing and inserting spaces).
-- The 1023-character line limit and the 64 KB procedure limit are not enforced.
+- The 64 KB procedure limit is not enforced.
 - Mac and DBCS-specific lexing beyond Unicode letters and spaces in names.
 - Date literals were checked on one machine (short date `yyyy-MM-dd`, English month names);
   other locales may order or name fields differently, which `dateOrder` covers only in part.
-- `x = a&1` (a type suffix glued to a number) is a Syntax error in VBA but parses here as `a & 1`.

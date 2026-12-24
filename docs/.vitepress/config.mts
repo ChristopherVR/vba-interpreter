@@ -21,6 +21,8 @@ const SUBPATHS: Readonly<Record<string, string>> = {
 	semantic: 'vba-interpreter/semantic',
 	exec: 'vba-interpreter/exec',
 	interp: 'vba-interpreter/interp',
+	node: 'vba-interpreter/node',
+	browser: 'vba-interpreter/browser',
 };
 
 function cleanLinks(items: DefaultTheme.SidebarItem[]): DefaultTheme.SidebarItem[] {

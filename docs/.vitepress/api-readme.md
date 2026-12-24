@@ -10,5 +10,7 @@ Generated from the TSDoc comments of the source, one section per public subpath:
 | [`vba-interpreter/semantic`](/api/semantic/) | The bound program model and compile errors.                             |
 | [`vba-interpreter/exec`](/api/exec/)         | The executor contract.                                                  |
 | [`vba-interpreter/interp`](/api/interp/)     | The tree-walking interpreter.                                           |
+| [`vba-interpreter/node`](/api/node/)         | The platform for Node and Bun: files, environment, asynchronous context. |
+| [`vba-interpreter/browser`](/api/browser/)   | The platform for web pages: files in memory or browser storage.         |
 
 The [guide](/guide/introduction) explains how the pieces are used together.

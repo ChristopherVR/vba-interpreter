@@ -85,8 +85,8 @@ completed ["Hello, VBA 42 "]
 There is no `eval` or `new Function` anywhere: source is parsed and interpreted. Sizes are capped
 per value (one string, one array), not in total, so run untrusted macros in a Worker you can
 terminate. Calls that would leave the sandbox (`Shell`, `Declare`, `CreateObject` of a class
-nobody registered, file I/O unless the host granted files) raise the error a VBA user would
-recognise.
+nobody registered, file I/O) raise the error a VBA user would recognise unless the host grants
+them.
 
 ## Platforms
 
@@ -123,13 +123,13 @@ console.log((await program.run('Main')).status, JSON.stringify(files.readText('o
 out of it, read-only unless `write: true`); `vba-interpreter/browser` gives it an in-memory or
 OPFS folder. `Open`, `Print #`, `Input #`, `Get`, `Put`, `Dir`, `Kill` and the rest then behave
 as in Excel, and `CreateObject` makes `Scripting.Dictionary`, `VBScript.RegExp` and
-`Scripting.FileSystemObject` on every platform. The network, `Shell`, `Declare` and other COM
-classes stay refused everywhere. See the [platforms guide](https://christophervr.github.io/vba-interpreter/guide/platforms)
-and its [threat model](https://christophervr.github.io/vba-interpreter/guide/security#platforms).
+`Scripting.FileSystemObject` on every platform. The network stays refused everywhere; `Shell`,
+`Declare` and other COM classes are refused unless your host supplies them. See the
+[platforms guide](https://christophervr.github.io/vba-interpreter/guide/platforms) and its [threat model](https://christophervr.github.io/vba-interpreter/guide/security#platforms).
 
 ## Compatibility
 
-The interpreter gives exactly the output Excel gave on **281 of 281** macros of its conformance corpus, captured
+The interpreter gives exactly the output Excel gave on **282 of 282** macros of its conformance corpus, captured
 from real Excel through its documented COM automation. The [compatibility page](https://christophervr.github.io/vba-interpreter/guide/compatibility)
 lists what is supported, the known gaps and what is refused.
 

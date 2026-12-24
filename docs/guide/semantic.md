@@ -9,7 +9,8 @@ compile errors the VBA editor would report. It sits between the parser and any e
 is useful on its own to tool builders: go-to-definition, find references, hover types, lint rules
 and compilers all start from it.
 
-It depends only on `lang`. It knows nothing about values, so binding never runs code.
+It depends only on `lang` and the internal `numeric` arithmetic. It knows nothing about
+values, so binding never runs code.
 
 ## bindProgram
 

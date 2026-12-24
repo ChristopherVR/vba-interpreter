@@ -16,7 +16,8 @@ This library takes that code as text and does three things with it:
 - **Runs it.** It executes a macro step by step, the way the VBA editor would, against objects you
   write (a spreadsheet, a document model, anything).
 - **Keeps it contained.** A macro can only touch what you give it. Every run has limits, and
-  anything that would reach the files, programs or network of the machine is refused.
+  anything that would reach the files, programs or network of the machine is refused unless you
+  grant it.
 
 <PipelineDiagram />
 
@@ -33,7 +34,8 @@ This library takes that code as text and does three things with it:
 ## When not to use it
 
 - **To automate a real Office application.** This is not a bridge to Excel or Word. A macro that
-  calls `CreateObject` or a DLL gets the error a VBA user would see, never a silent no-op.
+  calls `CreateObject("Excel.Application")` or a DLL gets the error a VBA user would see (unless
+  your host supplies a stand-in), never a silent no-op.
 - **To read Office files.** It works on module source text. Getting that text out of a `.xlsm` or
   `.docm` file is the job of a file-format library (the compound file and [MS-OVBA]
   decompression).
@@ -55,8 +57,9 @@ A few terms come up everywhere. The [glossary](./glossary) has the rest.
 
 ## The pieces
 
-The package has one entry point for most users and five subpaths for tools that need a single
-layer. Each layer only uses the layers before it.
+The package has one entry point for most users and seven subpaths: five for tools that need a
+single layer, and two that let macros reach more of the machine they run on. Each of the five only
+uses the ones before it.
 
 | Import                     | Use it to                                                                  |
 | -------------------------- | -------------------------------------------------------------------------- |
@@ -66,6 +69,8 @@ layer. Each layer only uses the layers before it.
 | `vba-interpreter/semantic` | Know what every name means and find compile errors, for editors and tools. |
 | `vba-interpreter/exec`     | Write another executor: the contract types, limits and helpers.            |
 | `vba-interpreter/interp`   | The interpreter itself (also exported from the root).                      |
+| `vba-interpreter/node`     | Grant files, environment variables and more on Node or Bun.                |
+| `vba-interpreter/browser`  | Grant files in memory or in browser storage on a web page.                 |
 
 [Architecture](../architecture) shows how the layers fit inside.
 
