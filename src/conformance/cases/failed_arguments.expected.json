@@ -1,0 +1,21 @@
+{
+    "output":  [
+                   "bye1",
+                   "bye2",
+                   "bye3",
+                   "bye4",
+                   "-",
+                   "bye2",
+                   "bye1",
+                   "bye3",
+                   "bye4",
+                   "-",
+                   "bye1",
+                   "bye5",
+                   "bye3",
+                   "bye4"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

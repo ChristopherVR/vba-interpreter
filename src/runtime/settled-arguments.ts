@@ -15,8 +15,10 @@ const UNREAD: ReadonlySet<string> = new Set([
 	'dimarray',
 	'ismissing',
 	'isobject',
+	'lbound',
 	'load',
 	'typename',
+	'ubound',
 	'unload',
 ]);
 

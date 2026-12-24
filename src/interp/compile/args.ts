@@ -4,15 +4,32 @@
 // plain variables (so ByRef works through `Object` and Variants too) and values otherwise.
 import type { Argument, Expression } from '../../lang/index';
 import { MISSING, type Ref, type Value } from '../../runtime/index';
-import type { Binding, CallSite, ParamSymbol, StaticType } from '../../semantic/index';
+import {
+	VARIANT,
+	isVariant,
+	type Binding,
+	type CallSite,
+	type ParamSymbol,
+	type StaticType,
+} from '../../semantic/index';
 import { andThen, type MaybePromise } from '../async';
 import type { NamedRefs } from '../objects/class-instance';
 import type { Frame } from '../frame';
-import { AutoNewCell, TempCell, read } from '../storage';
-import type { Access, Compiler } from './types';
+import {
+	AutoNewCell,
+	ElementRef,
+	FieldRef,
+	KeptElement,
+	TempCell,
+	read,
+	standing,
+} from '../storage';
+import type { Access, Compiler, Eval, RefEval } from './types';
 import { asCurrency } from './double-expression';
 import type { Part } from './collect';
-import { collector } from './held';
+import { inVariant, locked, unlocking } from './locked';
+import { splitList, type Item } from './deferred';
+import { callsCode, collector } from './held';
 import { temp } from './variables';
 
 const NONE: Part<null> = () => null;
@@ -26,6 +43,51 @@ function tempOf(x: Compiler, e: Expression, copy: boolean, destination?: StaticT
 	};
 }
 
+/** The variable `e` names. One declared As New gets its object by being an argument at all. */
+function made(x: Compiler, e: Expression): RefEval {
+	const ref = x.ref(e);
+	if (x.ctx.typeOf(e).kind === 'scalar') return ref;
+	return (f) =>
+		andThen(ref(f), (r) =>
+			r instanceof AutoNewCell || r instanceof ElementRef || r instanceof FieldRef
+				? andThen(read(r, f.run), () => r)
+				: r,
+		);
+}
+
+/** Library parameters that are Variants: an element given to one locks the array it is in. */
+const TAKES_VARIANT: Readonly<Record<string, readonly number[]>> = {
+	Left: [0],
+	Right: [0],
+	Mid: [0],
+	Round: [0],
+	IIf: [1, 2],
+};
+
+/** Evaluates an argument list: its calls in order, then the variables they may have changed. */
+function listed<T extends Value | Ref | null | undefined>(
+	x: Compiler,
+	items: readonly Item<T>[],
+	intoArray = false,
+): (f: Frame) => MaybePromise<T[]> {
+	const split = splitList(x, items);
+	if (!split) {
+		const listOf = collector(
+			x.ctx,
+			items.map((i) => i.compile()),
+			items.map((i) => i.source),
+			intoArray,
+		);
+		return items.some((i) => i.source && inVariant(x, i.source)) ? unlocking(listOf) : listOf;
+	}
+	const ran = collector<T | Value>(x.ctx, split.parts, split.sources, intoArray);
+	return unlocking((f) => andThen(ran(f), (list) => split.finish(f, list)));
+}
+
+/** An array no variable holds (`c(1)(2)` of a Collection) is the call's own. */
+const keptOf = (r: ElementRef): ElementRef =>
+	r.inVariant && !r.array.owned ? r : new KeptElement(r.array, r.at, r.inVariant);
+
 export interface SiteArgs {
 	readonly refs: (Ref | null)[];
 	/** The ParamArray's elements: the caller's variables, temporaries, null where omitted. */
@@ -38,31 +100,39 @@ export function siteArgs(
 	site: CallSite,
 	params: readonly ParamSymbol[],
 ): (f: Frame) => MaybePromise<SiteArgs> {
-	const parts: Part<Ref | null>[] = site.params.map((a, i) => {
-		if (!a || !a.expression) return NONE;
-		if (a.passing === 'ref') return x.ref(a.expression);
-		return tempOf(x, a.expression, a.passing === 'temp', params[i]?.type);
+	const items: Item<Ref | null>[] = site.params.map((a, i) => {
+		const e = a?.expression;
+		if (!a || !e) return { source: null, reads: 'now', compile: () => NONE };
+		if (a.passing === 'ref') {
+			const locks = isVariant(params[i]?.type ?? VARIANT) && inVariant(x, e);
+			const compile = () => (locks ? locked(made(x, e)) : made(x, e));
+			return { source: e, reads: 'place', compile };
+		}
+		const compile = () => tempOf(x, e, a.passing === 'temp', params[i]?.type);
+		return { source: e, reads: 'late', compile };
 	});
-	const rest: Part<Ref | null>[] = site.rest.map((e, i) => {
-		if (!e) return NONE;
-		if (site.restPassing?.[i] !== 'ref') return tempOf(x, e, true);
-		const ref = x.ref(e);
-		// A Variant holds an As New variable's object, which reading it creates.
-		return (f) =>
-			andThen(ref(f), (r) => (r instanceof AutoNewCell ? andThen(r.ensure(f.run), () => r) : r));
+	const rest: Item<Ref | null>[] = site.rest.map((e, i) => {
+		if (!e) return { source: null, reads: 'now', compile: () => NONE };
+		if (site.restPassing?.[i] !== 'ref')
+			return { source: e, reads: 'now', compile: () => tempOf(x, e, true) };
+		const compile = (): Part<Ref | null> => {
+			const ref = made(x, e);
+			if (!callsCode(x.ctx, site.rest.slice(i + 1), undefined)) return ref;
+			// Another argument may erase the array: the element keeps what it had, unless a Variant.
+			return (f) => andThen(ref(f), (r) => (r instanceof ElementRef ? keptOf(r) : r));
+		};
+		return { source: e, reads: 'now', compile };
 	});
-	const sources = [...site.params.map((a) => a?.expression), ...site.rest];
 	if (rest.length === 0) {
-		if (parts.length === 0) return () => ({ refs: [], rest: [] });
-		const listOf = collector(x.ctx, parts, sources);
+		if (items.length === 0) return () => ({ refs: [], rest: [] });
+		const listOf = listed(x, items);
 		return (f) => {
 			const r = listOf(f);
 			return r instanceof Promise ? r.then((refs) => ({ refs, rest: [] })) : { refs: r, rest: [] };
 		};
 	}
-	const all: Part<Ref | null>[] = [...parts, ...rest];
-	const n = parts.length;
-	const listOf = collector(x.ctx, all, sources);
+	const n = items.length;
+	const listOf = listed(x, [...items, ...rest]);
 	return (f) => {
 		const r = listOf(f);
 		const split = (list: (Ref | null)[]): SiteArgs => ({
@@ -76,25 +146,55 @@ export function siteArgs(
 /** The arguments of a library call: values, undefined where omitted. */
 export function libraryArgs(
 	x: Compiler,
+	name: string,
 	site: CallSite,
 ): (f: Frame) => MaybePromise<{ args: (Value | undefined)[]; rest: Value[] }> {
-	const parts: Part<Value | undefined>[] = site.params.map((a) =>
-		a && a.expression ? x.value(a.expression) : () => undefined,
-	);
-	const all: Part<Value | undefined>[] = [
-		...parts,
-		...site.rest.map((e) => (e ? x.value(e) : () => MISSING)),
-	];
-	const n = parts.length;
-	const listOf = collector(x.ctx, all, [...site.params.map((a) => a?.expression), ...site.rest]);
+	const all = [...site.params.map((a) => a?.expression), ...site.rest];
+	const calls = (i: number): boolean => callsCode(x.ctx, all.slice(i + 1), undefined);
+	const params: Item<Value | Ref | undefined>[] = site.params.map((a, i) => {
+		const e = a?.expression;
+		if (e && TAKES_VARIANT[name]?.includes(i) && inVariant(x, e) && calls(i))
+			return { source: e, reads: 'now', compile: () => locked(x.ref(e)) };
+		return { source: e, reads: 'late', compile: () => (e ? x.value(e) : () => undefined) };
+	});
+	// A ParamArray stands for the caller's variables, but takes any other value where it stands.
+	const rest: Item<Value | Ref | undefined>[] = site.rest.map((e, i) => {
+		if (!e || !inVariant(x, e) || !calls(site.params.length + i))
+			return { source: e, reads: 'place', compile: () => (e ? x.value(e) : () => MISSING) };
+		const ref = x.ref(e);
+		const compile = (): Part<Ref> => (f) =>
+			andThen(ref(f), (r) => (r instanceof ElementRef ? keptOf(r) : r));
+		return { source: e, reads: 'now', compile };
+	});
+	const n = params.length;
+	const listOf = listed(x, [...params, ...rest], name === 'Array');
+	const valueOf = (r: Value | Ref | undefined): Value | undefined => {
+		if (!r || !('get' in r)) return r;
+		return r instanceof KeptElement ? (r.left() ?? r).get() : r.get();
+	};
 	return (f) => {
 		const r = listOf(f);
-		const split = (list: (Value | undefined)[]) => ({
-			args: list.slice(0, n),
-			rest: list.slice(n) as Value[],
-		});
+		const split = (list: (Value | Ref | undefined)[]) => {
+			const given = list.map(valueOf);
+			return { args: given.slice(0, n), rest: given.slice(n) as Value[] };
+		};
 		return r instanceof Promise ? r.then(split) : split(r);
 	};
+}
+
+/** The values of a Print list: its calls in order, then its variables. */
+export function valueList(
+	x: Compiler,
+	list: readonly (Expression | null | undefined)[],
+): (f: Frame) => MaybePromise<(Value | undefined)[]> {
+	return listed<Value | undefined>(
+		x,
+		list.map((e) => ({
+			source: e,
+			reads: 'place',
+			compile: () => (e ? x.value(e) : () => undefined),
+		})),
+	);
 }
 
 export interface LateArgs {
@@ -144,11 +244,20 @@ export function memberArguments(
 export function lateArgs(
 	x: Compiler,
 	args: readonly Argument[],
+	/** The value of a Let or Set, which runs after them. */
+	value?: Eval,
 ): (f: Frame, internal?: boolean) => MaybePromise<LateArgs> {
 	const names = args.map((a) => a.name?.name.toLowerCase());
-	const parts: Part<Ref | null>[] = args.map((a) => {
+	let keeps = false;
+	const parts: Part<Ref | null>[] = args.map((a, i) => {
 		if (!a.value) return NONE;
-		if (!a.byVal && x.isVariable(a.value)) return x.ref(a.value);
+		if (!a.byVal && x.isVariable(a.value)) {
+			const ref = made(x, a.value);
+			const later = args.slice(i + 1).map((b) => b.value);
+			if (!inVariant(x, a.value) || !callsCode(x.ctx, later, value)) return ref;
+			keeps = true;
+			return (f) => andThen(ref(f), (r) => (r instanceof ElementRef ? keptOf(r) : r));
+		}
 		return tempOf(x, a.value, true);
 	});
 	const sources = args.map((a) => a.value);
@@ -157,9 +266,11 @@ export function lateArgs(
 		const listOf = collector(x.ctx, parts, sources);
 		return (f) => {
 			const r = listOf(f);
-			return r instanceof Promise
-				? r.then((refs) => ({ refs, named: undefined }))
-				: { refs: r, named: undefined };
+			const given = (refs: (Ref | null)[]): LateArgs => {
+				if (keeps) for (let i = 0; i < refs.length; i++) refs[i] = standing(refs[i] ?? null);
+				return { refs, named: undefined };
+			};
+			return r instanceof Promise ? r.then(given) : given(r);
 		};
 	}
 	const hostParts = parts.map((part, i) => (names[i] ? snapshot(part) : part));

@@ -14,7 +14,7 @@ import {
 import type { MaybePromise } from './async';
 import type { RunContext } from './run-context';
 import { release, retain } from './objects/lifetime';
-import { AutoNewCell, ElementRef, FieldRef, LazyArray, TempCell, read } from './storage';
+import { AutoNewCell, ElementRef, FieldRef, LazyArray, TempCell, read, standing } from './storage';
 
 /** A variable's value; only a read of the element itself makes an As New variable's object. */
 function valueOf(ref: Ref | null): Value {
@@ -81,6 +81,10 @@ class ParamArray extends LazyArray {
 		return ref ? { ref, at } : null;
 	}
 
+	override standsFor(at: readonly number[]): Ref | null {
+		return this.link(at)?.ref ?? null;
+	}
+
 	override get(indices: readonly number[]): Value {
 		const link = this.link(indices);
 		return link ? (this.data[link.at] = link.ref.get()) : super.get(indices);
@@ -134,7 +138,7 @@ export class ParamArrayCell implements Ref {
 	private value: Value;
 
 	constructor(refs: readonly (Ref | null)[], env: VbaEnv) {
-		this.value = { vt: 8192, v: new ParamArray(refs, env) };
+		this.value = { vt: 8192, v: new ParamArray(refs.map(standing), env) };
 		retain(this.value);
 	}
 

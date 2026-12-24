@@ -21,7 +21,7 @@ export class ForEachCursor {
 	current: Value = EMPTY;
 	/**
 	 * A loop whose start failed (an unallocated array raises 92): when Resume Next continues into
-	 * it, the body runs once without an element, then the loop ends, as in Office.
+	 * it, the body runs once without an element, then `Next` raises 92 and leaves the loop.
 	 */
 	broken = false;
 	private array: VbaArray | null = null;
@@ -36,7 +36,7 @@ export class ForEachCursor {
 
 	/**
 	 * Starts the loop over a value: an array (92 when unallocated), or an object that enumerates
-	 * (438 otherwise). Empty and other non-objects raise 424, anything else 13. With `range` the
+	 * (438 otherwise). Nothing raises 424 and any other value 13. With `range` the
 	 * Variant that holds the array takes no other value inside the loop either (error 10).
 	 */
 	constructor(
@@ -57,8 +57,8 @@ export class ForEachCursor {
 			this.hold(range !== undefined);
 			return;
 		}
-		if (group.vt !== 9) throw new VbaRuntimeError(group.vt === 0 || group.vt === 1 ? 424 : 13);
-		if (group.v === null) throw new VbaRuntimeError(91);
+		if (group.vt !== 9) throw new VbaRuntimeError(13);
+		if (group.v === null) throw new VbaRuntimeError(424);
 		const items = enumerateObject(group.v);
 		retain(group);
 		this.group = group;
@@ -72,15 +72,21 @@ export class ForEachCursor {
 				: (items as Iterable<Value>)[Symbol.iterator]();
 	}
 
-	/** The cursor a failed start leaves for Resume Next: one pass of the body, then the end. */
-	static broken(): ForEachCursor {
-		return new ForEachCursor(BROKEN);
+	/** The cursor a failed start leaves, which holds what the loop was to walk until it closes. */
+	static broken(group: Value | null = null): ForEachCursor {
+		const cursor = new ForEachCursor(BROKEN);
+		if (group) retain(group);
+		cursor.group = group;
+		return cursor;
 	}
 
 	/** Moves to the next element: false at the end (the cursor is then closed). */
 	next = (): MaybePromise<boolean> => {
 		if (this.closed) return false;
-		if (this.broken) return this.i++ === 0;
+		if (this.broken) {
+			if (this.i++ > 0) throw new VbaRuntimeError(92);
+			return true;
+		}
 		const a = this.array;
 		if (a) {
 			if (this.i >= a.data.length) {
@@ -111,10 +117,16 @@ export class ForEachCursor {
 	 */
 	jumped(pc: number, from: number = pc): void {
 		const { range } = this;
-		if (!range || this.closed) return;
+		if (!range || this.closed || this.abandoned) return;
 		const inside = (at: number): boolean => at >= range.from.pc && at < range.to.pc;
 		if (inside(pc)) this.hold(true);
 		else if (from === pc || inside(from)) this.hold(false);
+	}
+
+	/** An error in `Next` left the loop: what it locked stays so until the procedure ends. */
+	abandoned = false;
+	abandon(): void {
+		this.abandoned = true;
 	}
 
 	private hold(on: boolean): void {

@@ -1,0 +1,30 @@
+{
+    "output":  [
+                   "bye 2",
+                   "a 424 Nothing",
+                   "a 0 K",
+                   "A Nothing",
+                   "b 424 K",
+                   "bye 3",
+                   "b 0 K",
+                   "B Nothing",
+                   "c 424 4",
+                   "bye 4",
+                   "c 0 1",
+                   "C Empty",
+                   "e 424",
+                   "bye 8",
+                   "e 0",
+                   "E Nothing",
+                   "f 3 13",
+                   "F Empty 92",
+                   "x",
+                   "",
+                   "Empty",
+                   "bye Empty",
+                   "bye 1"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

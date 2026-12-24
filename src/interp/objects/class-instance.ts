@@ -3,16 +3,8 @@
 // Class_Terminate.
 import {
 	MISSING,
-	hostLet,
-	letDefault,
-	letInto,
-	letValue,
-	placeArguments,
-	scalar,
-	toLng,
 	VbaRuntimeError,
 	type EventSink,
-	type LetPort,
 	type NamedArgs,
 	type Ref,
 	type Value,
@@ -24,12 +16,19 @@ import { PropertyGroup, type BoundModule, type BoundProcedure } from '../../sema
 import { andThen, type MaybePromise, type MaybeValue } from '../async';
 import type { RunContext } from '../run-context';
 import type { Services } from '../services';
-import { clearCell, letPlaceOfRef, TempCell } from '../storage';
+import { clearCell, TempCell } from '../storage';
+import { lateArguments } from './late-arguments';
+import { place, settle } from './placing';
 import { counted, escape, type Counted } from './lifetime';
 
 /** Internal VBA calls may lend named storage. The public object protocol carries only values. */
 export type NamedRefs = ReadonlyMap<string, Ref>;
 export type Access = 'get' | 'let' | 'set' | 'call';
+/**
+ * How a member is reached: through `Object` or a Variant, through a variable of the class, or
+ * `private` (an interface's implementation), which reaches Private members too.
+ */
+export type Reach = 'late' | 'early' | 'private';
 
 const temps = (args: readonly Value[]): Ref[] => args.map((a) => new TempCell(a));
 function namedTemps(named: NamedArgs | undefined): NamedRefs | undefined {
@@ -115,7 +114,16 @@ export class ClassInstance implements VbaObject, Counted {
 		contract?: BoundProcedure,
 	): MaybeValue {
 		const invoke = (run: RunContext) =>
-			this.dispatch(name, access, temps(args), namedTemps(named), value, run, internal, contract);
+			this.dispatch(
+				name,
+				access,
+				temps(args),
+				namedTemps(named),
+				value,
+				run,
+				internal ? 'private' : 'late',
+				contract,
+			);
 		// Runtime scalar inspection can synchronously read a default property.
 		if (
 			this.services.host.debugger &&
@@ -153,8 +161,8 @@ export class ClassInstance implements VbaObject, Counted {
 
 	/**
 	 * Calls a member with argument references (the interpreter's own calls pass ByRef arguments
-	 * through). `value` is the right-hand side of a Let or Set. Private members are reachable only
-	 * with `internal` (an interface implementation, `Class_Initialize`).
+	 * through). `value` is the right-hand side of a Let or Set; `reach` says how the caller knows the
+	 * object, which decides what Office does with a member used in the wrong way.
 	 */
 	dispatch(
 		name: string,
@@ -163,50 +171,138 @@ export class ClassInstance implements VbaObject, Counted {
 		named: NamedRefs | undefined,
 		value: Value | undefined,
 		run: RunContext,
-		internal = false,
+		reach: Reach = 'late',
 		contract?: BoundProcedure,
 	): MaybeValue {
 		const group =
 			name === '' ? this.module.defaultMember : this.module.members.get(name.toLowerCase());
 		if (!group) return run.answer(this.inherited(name, access, args, named, value));
 		if (!(group instanceof PropertyGroup)) {
-			if (group.kind !== 'variable' || (!group.isPublic && !internal))
+			if (group.kind !== 'variable' || (!group.isPublic && reach !== 'private'))
 				throw new VbaRuntimeError(438);
-			return this.field(group.slot, access, args, value, run);
+			const ref = this.vars[group.slot] as Ref;
+			return this.services.fields.fieldAccess(
+				ref,
+				access,
+				args,
+				value ?? MISSING,
+				run,
+				reach !== 'late',
+			);
 		}
+		if (reach === 'late') return this.late(group, name, access, args, named, value, run);
+		const internal = reach === 'private';
 		const proc = group.forAccess(access);
 		// `obj.Items(1) = x` where only a Get without arguments exists: the arguments and the value
 		// go to the default member of the object it returns.
 		const getter = group.get;
 		if (!proc && value && args.length > 0 && getter?.params.length === 0) {
 			if (getter.visibility !== 'public' && !internal) throw new VbaRuntimeError(438);
-			const r = this.services.invoke(getter, [], [], this, run);
-			return andThen(r, (v) =>
-				v.vt === 9 ? storeWithArgs(v, access, args, value, run) : fail451(),
+			return andThen(this.services.invoke(getter, [], [], this, run), (v) =>
+				this.services.fields.storeWithArgs(v, access, args, value, run, true),
 			);
 		}
-		// Excel reports 450 for Set to a named, late-bound property lacking a
-		// Property Set. An unnamed default member and a Let follow different rules.
-		if (
-			!proc &&
-			access === 'set' &&
-			name !== '' &&
-			!internal &&
-			(group.get?.visibility === 'public' || group.let?.visibility === 'public')
-		)
-			throw new VbaRuntimeError(450);
 		if (!proc) throw new VbaRuntimeError(451);
-		// Late binding reaches Public members only (a Friend member is early-bound only).
 		if (proc.visibility !== 'public' && !internal) throw new VbaRuntimeError(438);
 		const reading = access === 'get' || access === 'call';
-		const takes = proc.params.length;
-		if (reading && takes === 0 && args.length > 0) {
+		if (reading && proc.params.length === 0 && args.length > 0) {
 			// `obj.Items(1)` where Items takes no arguments: index what it returns.
 			const r = this.services.invoke(proc, [], [], this, run);
-			return andThen(r, (v) => applyArgs(v, args, run));
+			return andThen(r, (v) => this.services.fields.applyArgs(v, args, run, true));
 		}
 		const placed = place(contract ?? proc, args, named, value);
 		return this.services.invoke(proc, placed.args, placed.rest, this, run);
+	}
+
+	/**
+	 * A procedure reached through `Object` or a Variant (conformance case late_members). Only Public
+	 * ones are; the wrong kind of access is error 450, and arguments a member has no place for go to
+	 * the default member of the object it returns.
+	 */
+	private late(
+		group: PropertyGroup,
+		name: string,
+		access: Access,
+		args: readonly (Ref | null)[],
+		named: NamedRefs | undefined,
+		value: Value | undefined,
+		run: RunContext,
+	): MaybeValue {
+		const call = (p: BoundProcedure, list: typeof args, v?: Value): MaybeValue => {
+			const placed = place(p, list, v === undefined && list !== args ? undefined : named, v);
+			return andThen(lateArguments(p, placed.args, run), (given) =>
+				this.services.invoke(p, given, placed.rest, this, run),
+			);
+		};
+		const proc = access === 'call' ? group.method : group.forAccess(access);
+		if (proc) {
+			if (proc.visibility !== 'public') throw new VbaRuntimeError(438);
+			if (access !== 'get' || proc.params.length > 0 || args.length === 0)
+				return call(proc, args, value);
+			// A Sub has no result to index; a Function or Property Get runs first.
+			if (proc.returnType === null) throw new VbaRuntimeError(451);
+			return andThen(call(proc, []), (v) => this.services.fields.applyArgs(v, args, run, false));
+		}
+		const { method, get } = group;
+		if (![method, get, group.let, group.set].some((p) => p?.visibility === 'public'))
+			throw new VbaRuntimeError(438);
+		if (access === 'let' && value) {
+			// A Function given arguments runs, but its result is no place for the value.
+			if (method && args.length > 0)
+				return andThen(this.late(group, name, 'get', args, named, undefined, run), fail451);
+			if (get) {
+				if (get.visibility !== 'public') throw new VbaRuntimeError(438);
+				const own = get.params.length > 0;
+				return this.letThrough(() => call(get, own ? args : []), own ? [] : args, value, run);
+			}
+		}
+		// A default member that is a Function, asked for without a name, has its own error.
+		throw new VbaRuntimeError(name === '' && method ? 451 : 450);
+	}
+
+	/** `obj.P = value` with only a Property Get: the default member of the object it returns. */
+	private letThrough(
+		read: () => MaybeValue,
+		args: readonly (Ref | null)[],
+		value: Value,
+		run: RunContext,
+	): MaybeValue {
+		const store = (v: Value): MaybeValue => {
+			// The member returned may be the object itself: one more level, as a call is.
+			run.guard.enter();
+			return settle(
+				() => this.services.fields.storeWithArgs(v, 'let', args, value, run, false),
+				() => run.guard.leave(),
+			);
+		};
+		return andThen(read(), (v) => {
+			// Office asks once more for an object that is Nothing before it gives up.
+			if (v.vt === 9 && v.v === null) return andThen(read(), store);
+			return store(v);
+		});
+	}
+
+	/** Whether the class, or the host object a form stands on, may have a member `name`. */
+	hasMember(name: string): boolean {
+		if (name === '') return this.module.defaultMember !== null;
+		return this.base !== null || this.module.members.has(name.toLowerCase());
+	}
+
+	/** Whether `name` is a public variable. */
+	hasField(name: string): boolean {
+		const member = this.module.members.get(name.toLowerCase());
+		return member !== undefined && !(member instanceof PropertyGroup) && member.kind === 'variable';
+	}
+
+	/** Something other than the statement that is running holds the object. */
+	get shared(): boolean {
+		return this.refs > 0 && !this.escaped;
+	}
+
+	/** Whether `name` is a public Sub or Function. */
+	hasMethod(name: string): boolean {
+		const group = this.module.members.get(name.toLowerCase());
+		return group instanceof PropertyGroup && group.method?.visibility === 'public';
 	}
 
 	private inherited(...call: Parameters<ClassInstance['askBase']>): MaybeValue {
@@ -242,24 +338,6 @@ export class ClassInstance implements VbaObject, Counted {
 			case 'set':
 				return andThen(o.set(name, list, given(value ?? MISSING) as VObj), () => EMPTY);
 		}
-	}
-
-	private field(
-		slot: number,
-		access: Access,
-		args: readonly (Ref | null)[],
-		value: Value | undefined,
-		run: RunContext,
-	): MaybeValue {
-		const ref = this.vars[slot] as Ref;
-		if (access === 'let' || access === 'set') {
-			if (args.length > 0) return storeWithArgs(ref.get(), access, args, value ?? MISSING, run);
-			if (access === 'let') return letField(ref, value ?? MISSING, run);
-			ref.set(value ?? MISSING);
-			return EMPTY;
-		}
-		const v = ref.get();
-		return args.length === 0 ? v : applyArgs(v, args, run);
 	}
 
 	retain(): void {
@@ -310,87 +388,9 @@ export class ClassInstance implements VbaObject, Counted {
 	}
 }
 
-/**
- * `obj.Field = value`: a field takes the value as a variable would, except that an object field
- * passes the value's default member read once on to its own object's default member (Office calls
- * the field's Let with that value).
- */
-function letField(ref: Ref, value: Value, run: RunContext): MaybeValue {
-	const kind = letPlaceOfRef(ref);
-	if (kind !== 'object') return andThen(run.answer(letInto(ref, kind, value)), () => EMPTY);
-	const port: LetPort<Value> = {
-		let: (o, name, args, v) => run.answer(o.let(name, args, v)),
-		get: (o, name, args) => run.answer(o.get(name, args)),
-	};
-	return andThen(run.answer(letValue(value)), (v) =>
-		andThen(letDefault(ref.get(), v, port), () => EMPTY),
-	);
-}
-
-/** Places positional and named arguments (and a Let/Set value) on a procedure's parameters. */
-export function place(
-	proc: BoundProcedure,
-	args: readonly (Ref | null)[],
-	named: NamedRefs | undefined,
-	value: Value | undefined,
-): { args: (Ref | null)[]; rest: (Ref | null)[] } {
-	// A ParamArray, last but for the value of a Let or Set, takes what is left in `rest`.
-	const params = proc.params.filter((p) => !p.paramArray);
-	const fixed = params.length;
-	const valueSlot = value === undefined ? -1 : fixed - 1;
-	const limit = valueSlot >= 0 ? valueSlot : fixed;
-	if (args.length > limit && fixed === proc.params.length) throw new VbaRuntimeError(450);
-	let out = args.slice(0, limit);
-	if (named) {
-		const formals = params.slice(0, limit);
-		out = placeArguments(
-			out,
-			named,
-			formals.map((p) => p.name),
-			null,
-			formals.filter((p) => !p.optional).length,
-		);
-	}
-	while (out.length < limit) out.push(null);
-	const rest = args.slice(limit);
-	if (valueSlot >= 0) out[valueSlot] = new TempCell(value as Value);
-	return { args: out, rest };
-}
-
-/** Applies arguments to a value: an array element, or the default member of an object. */
-function applyArgs(v: Value, args: readonly (Ref | null)[], run: RunContext): MaybeValue {
-	const values = args.map((a) => a?.get() ?? MISSING);
-	if (v.vt === 8192) return v.v.get(values.map((x) => toLng(scalar(x), run.session)));
-	if (v.vt !== 9) throw new VbaRuntimeError(450);
-	if (v.v === null) throw new VbaRuntimeError(91);
-	if (v.v instanceof ClassInstance) return v.v.dispatch('', 'get', args, undefined, undefined, run);
-	return run.answer(v.v.get('', values));
-}
-
 const fail451 = (): never => {
 	throw new VbaRuntimeError(451);
 };
-
-/** `obj.Field(args) = value`: assigns the default member of the object the field holds. */
-function storeWithArgs(
-	v: Value,
-	access: Access,
-	args: readonly (Ref | null)[],
-	value: Value,
-	run: RunContext,
-): MaybeValue {
-	if (v.vt !== 9) throw new VbaRuntimeError(450);
-	const o = v.v;
-	if (o === null) throw new VbaRuntimeError(91);
-	if (o instanceof ClassInstance) return o.dispatch('', access, args, undefined, value, run);
-	const values = args.map((a) => {
-		const x = a?.get() ?? MISSING;
-		escape(x);
-		return x;
-	});
-	if (access === 'set') return andThen(run.answer(o.set('', values, value as VObj)), () => EMPTY);
-	return andThen(hostLet(o, '', values, value, undefined, undefined, run.awaits), () => EMPTY);
-}
 
 /** The class instance a value holds (directly or through an interface view), else null. */
 export function classInstanceOf(v: Value): ClassInstance | null {

@@ -103,7 +103,7 @@ Mark "p"
 P = "abc"
 End Property`;
 
-it('reads the member of an object after the operands, once', async () => {
+it('evaluates the subscripts of an element and of its default member once', async () => {
 	const out = await run(
 		`${PARTS}
 Private Sub Take(ByRef x)
@@ -111,18 +111,13 @@ End Sub
 Public Sub Main()
     Dim o, v
     Set o = New List
-    Mid(o(Part("i", 0)), Part("s", 2), Part("l", 1)) = Replacement()
-    Debug.Print seq
-    seq = ""
-    Mid(o.P, Part("s", 2), Part("l", 1)) = Replacement()
-    Debug.Print seq
-    seq = "": v = Array(o)
+    v = Array(o)
     Take v(Part("i", 0))(Part("j", 1))
     Debug.Print seq
 End Sub`,
 		['List', LIST],
 	);
-	expect(out).toEqual(['slvig', 'slvp', 'ijg']);
+	expect(out).toEqual(['ijg']);
 });
 
 it('keeps the array of the element while the operands run', async () => {

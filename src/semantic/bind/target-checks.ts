@@ -28,12 +28,18 @@ function isNoVariable(ctx: BindContext, e: Expression): boolean {
 		case 'CallOrIndex': {
 			const inv = ctx.table.invocations.get(e);
 			if (inv?.kind === 'library' || inv?.kind === 'declare') return true;
+			// `o(1)` of an object is a call of its default member.
+			if (inv?.kind === 'dynamic' && !inv.whole)
+				return ctx.table.types.get(e.target)?.kind === 'object';
 			return inv?.kind === 'call' && !inv.indexResult && inv.group.method !== null;
 		}
 		case 'Name':
 		case 'MemberAccess': {
 			const b = ctx.table.bindings.get(e);
 			if (mayBeControl(ctx, b)) return false;
+			// A member reached through an object is a call, even when it is a public variable.
+			if (b?.kind === 'member') return !b.dictionary;
+			if (b?.kind === 'procedure' && b.receiver === 'object') return true;
 			return (
 				b?.kind === 'const' ||
 				b?.kind === 'enumMember' ||
@@ -56,6 +62,45 @@ export function checkVariableTarget(ctx: BindContext, e: Expression): boolean {
 	if (kind !== 'const' && kind !== 'enumMember' && kind !== 'libraryConstant')
 		ctx.report('variable-required', e.span);
 	return true;
+}
+
+/** The class of the project `e.Name` finds its member in, null when only run time knows. */
+export function classOf(ctx: BindContext, e: Expression): string | null {
+	if (e.kind !== 'MemberAccess') return null;
+	const type = e.object ? ctx.table.types.get(e.object) : ctx.withStack.at(-1)?.subjectType;
+	return type?.kind === 'object' ? type.classModule : null;
+}
+
+/** The public variable an early-bound `object.Name` reaches in a class of the project. */
+function fieldOf(ctx: BindContext, e: Expression): StaticType | undefined {
+	if (e.kind !== 'MemberAccess') return undefined;
+	const b = ctx.table.bindings.get(e);
+	const of = b?.kind === 'member' ? classOf(ctx, e) : null;
+	if (b?.kind !== 'member' || !of) return undefined;
+	const owner = ctx.scope.project.module(of);
+	const name = b.name.toLowerCase();
+	return owner?.variables.find((v) => v.isPublic && v.name.toLowerCase() === name)?.type;
+}
+
+/** `Set o = 5` and `Set o.Field = 5`: a value whose type is known to be no object. */
+export function checkSetValue(
+	ctx: BindContext,
+	target: Expression,
+	type: StaticType,
+	value: StaticType,
+): void {
+	if (ctx.module.basic || value.kind !== 'scalar') return;
+	if (fieldOf(ctx, target)?.kind === 'object') ctx.report('object-required', target.span);
+	else if (type.kind === 'object' && isStorage(ctx.table.bindings.get(target)))
+		ctx.report('type-mismatch', target.span);
+}
+
+/** `o.Items(1) = 5` where Items is a public variable As Collection, whose Item takes no value. */
+export function checkCollectionStore(ctx: BindContext, target: Expression): void {
+	if (ctx.module.basic || target.kind !== 'CallOrIndex' || target.args.length === 0) return;
+	const type = fieldOf(ctx, target.target);
+	if (type?.kind === 'object' && type.className?.toLowerCase() === 'collection')
+		ctx.report('wrong-number-of-arguments', target.span);
 }
 
 /** Functions of the library whose result is a number although the catalogue leaves it open. */

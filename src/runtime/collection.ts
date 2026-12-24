@@ -150,9 +150,15 @@ const makeCollection = hostClass<CollectionState>({
 			params: ['Index'],
 			required: 1,
 			get: (self, args) => self.item(arg(args, 0)),
-			// `c(1) = 5`: Office raises 424 (Object required), not 383; `c = 5` raises 438.
-			let: (_self, args) => {
-				throw new VbaRuntimeError(args.length === 0 ? 438 : 424);
+			// `c(1) = 5`: Office looks the item up (error 5 or 9), then raises 424; `c = 5` and
+			// `Set c(1) = x` raise 438.
+			let: (self, args) => {
+				if (args.length === 0) throw new VbaRuntimeError(438);
+				self.item(arg(args, 0));
+				throw new VbaRuntimeError(424);
+			},
+			set: () => {
+				throw new VbaRuntimeError(438);
 			},
 		},
 		Remove: {

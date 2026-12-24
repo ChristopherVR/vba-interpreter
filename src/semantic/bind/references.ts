@@ -79,11 +79,23 @@ export function checkByRefType(
 	const table = binder.ctx.table;
 	const target =
 		e.kind === 'CallOrIndex' && table.invocations.get(e)?.kind === 'index' ? e.target : e;
+	if (target.kind === 'CallOrIndex') return checkVariantElement(binder, target);
 	if (target.kind !== 'Name' && target.kind !== 'MemberAccess') return;
 	const b = table.bindings.get(target);
 	if (!isStorage(b)) return;
 	const actual = table.types.get(e);
 	if (!actual || !mismatchedReference(p.type, actual)) return;
+	const name = target.kind === 'Name' ? target.name : target.member;
+	binder.ctx.report('byref-argument-type-mismatch', name.span, name.name);
+}
+
+/** `v(0)` of a Variant is a Variant, which no parameter of another type takes by reference. */
+function checkVariantElement(binder: ExpressionBinder, e: Expression): void {
+	const { table } = binder.ctx;
+	if (e.kind !== 'CallOrIndex' || table.invocations.get(e)?.kind !== 'dynamic') return;
+	const { target } = e;
+	if (target.kind !== 'Name' && target.kind !== 'MemberAccess') return;
+	if (!isStorage(table.bindings.get(target))) return;
 	const name = target.kind === 'Name' ? target.name : target.member;
 	binder.ctx.report('byref-argument-type-mismatch', name.span, name.name);
 }

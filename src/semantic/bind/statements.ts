@@ -21,9 +21,11 @@ import { JUMP_HANDLERS } from './jumps';
 import { declareLocal, declareLocalConst } from './locals';
 import {
 	checkAlignTarget,
+	checkCollectionStore,
 	checkCounter,
 	checkFileStatement,
 	checkFunctionTarget,
+	checkSetValue,
 	checkVariableTarget,
 	openLoop,
 } from './target-checks';
@@ -103,7 +105,8 @@ const HANDLERS: Table = {
 		const element = b.expr.target(s.element, 'Let');
 		b.expr.markWrite(s.element, 'for');
 		const collection = b.expr.value(s.collection);
-		checkForEachVariable(b.expr.ctx, s.element, element, collection);
+		const member = s.element.kind === 'MemberAccess' && checkVariableTarget(b.expr.ctx, s.element);
+		if (!member) checkForEachVariable(b.expr.ctx, s.element, element, collection);
 		checkForEachGroup(b.expr.ctx, s.collection, collection);
 		openLoop(b.expr.ctx, 'ForEach', s.element);
 		loop(b, 'For', s.body);
@@ -251,7 +254,10 @@ export class StatementBinder {
 		const head = target.kind === 'CallOrIndex' ? target.target : target;
 		const targetType = this.expr.target(target, statement);
 		checkAssignment(ctx, statement, targetType, valueType);
-		if (assignment === 'Let') checkFunctionTarget(ctx, target);
+		if (assignment === 'Let') {
+			checkFunctionTarget(ctx, target);
+			checkCollectionStore(ctx, target);
+		} else checkSetValue(ctx, target, targetType, valueType);
 		const b = ctx.table.bindings.get(head);
 		if (b?.kind === 'procedure' && (head.kind === 'Name' || head.kind === 'MemberAccess')) {
 			const site = propertySite(this.expr, b.group, assignment, args, target);

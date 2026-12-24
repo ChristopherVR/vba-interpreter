@@ -2,6 +2,7 @@
 
 | Version              | Date       | Highlights                                                                                 |
 | -------------------- | ---------- | ------------------------------------------------------------------------------------------ |
+| [0.2.131](./0.2.131) | 2026-12-24 | Evaluation order, late binding and object lifetimes measured in Excel.                     |
 | [0.2.130](./0.2.130) | 2026-12-24 | Calls back after an await, dispose during a run, Err help topics, LSet of records.         |
 | [0.2.127](./0.2.127) | 2026-12-23 | Matches more Office output, Mid order, array types, memory with asynchronous hosts.        |
 | [0.2.119](./0.2.119) | 2026-12-22 | No hangs or late code with asynchronous hosts, With blocks, late-bound ByRef fields.       |

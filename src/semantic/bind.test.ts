@@ -122,10 +122,11 @@ describe('bindProgram', () => {
 
 	it('describes class modules: default member, Implements, events and handlers', () => {
 		const p = bindProgram([
+			cls('CSource', 'Public Event Changed(ByVal n As Long)\r\n'),
 			cls('IShape', 'Public Function Area() As Double\r\nEnd Function\r\n'),
 			cls(
 				'CSquare',
-				'Implements IShape\r\nPublic Event Changed(ByVal n As Long)\r\nPrivate WithEvents other As CSquare\r\nPublic Property Get Value() As Long\r\nAttribute Value.VB_UserMemId = 0\r\nValue = 1\r\nEnd Property\r\nPrivate Function IShape_Area() As Double\r\nEnd Function\r\nPrivate Sub other_Changed(ByVal n As Long)\r\nEnd Sub\r\n',
+				'Implements IShape\r\nPublic Event Changed(ByVal n As Long)\r\nPrivate WithEvents other As CSource\r\nPublic Property Get Value() As Long\r\nAttribute Value.VB_UserMemId = 0\r\nValue = 1\r\nEnd Property\r\nPrivate Function IShape_Area() As Double\r\nEnd Function\r\nPrivate Sub other_Changed(ByVal n As Long)\r\nEnd Sub\r\n',
 			),
 		]);
 		expect(errors(p)).toEqual([]);

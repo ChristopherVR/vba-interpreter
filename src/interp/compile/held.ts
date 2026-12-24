@@ -7,6 +7,7 @@ import type { Ref, Value } from '../../runtime/index';
 import type { MaybePromise } from '../async';
 import type { Frame } from '../frame';
 import { hold, letGo } from '../holding';
+import { TempCell } from '../storage';
 import { collect, type Part } from './collect';
 import type { CompileContext } from './context';
 import type { Eval } from './types';
@@ -85,6 +86,9 @@ function calls(ctx: CompileContext, e: Expression): Runs {
 	}
 }
 
+/** Whether `e` itself, not only a part of it, runs code. */
+export const isCall = (ctx: CompileContext, e: Expression): boolean => calls(ctx, e) === CODE;
+
 /** The place of the last argument that may run code, or 0 when none before it needs holding. */
 export function heldUntil(
 	ctx: CompileContext,
@@ -96,17 +100,58 @@ export function heldUntil(
 	return last > 0 && sources.slice(0, last).some(holds) ? last : 0;
 }
 
+/** The value an argument list made itself. */
+const made = (x: Value | Ref | null | undefined): Value | undefined => {
+	if (!x) return undefined;
+	if (!('get' in x)) return x;
+	return x instanceof TempCell ? x.value : undefined;
+};
+
+/**
+ * A later argument failed: what is in an array the list made goes after the argument that follows
+ * it, and what an unfinished array was to hold goes last (conformance case failed_arguments).
+ */
+function reorder(
+	f: Frame,
+	out: readonly (Value | Ref | null | undefined)[],
+	intoArray: boolean,
+): void {
+	const { terminations } = f.run;
+	if (terminations.size === 0) return;
+	const values = out.map(made);
+	if (intoArray) return terminations.follow(values.filter((v) => v !== undefined));
+	values.forEach((v, i) => {
+		const next = values[i + 1];
+		if (v?.vt === 8192 && next) terminations.follow(v.v.data, [next]);
+	});
+}
+
 /** The evaluation of an argument list, which holds the arguments that come before a call. */
 export function collector<T extends Value | Ref | null | undefined>(
 	ctx: CompileContext,
 	parts: readonly Part<T>[],
 	sources: readonly (Expression | null | undefined)[],
+	/** The list makes an array (`Array(...)`). */
+	intoArray = false,
 ): (f: Frame) => MaybePromise<T[]> {
 	const last = heldUntil(ctx, sources);
 	if (last === 0) return (f) => collect(parts, f);
 	return (f) => {
 		const held: Value[] = [];
-		return letGo(held, () => gather(parts, f, [], (x, i) => i < last && hold(x, held)));
+		const out: T[] = [];
+		const failed = (e: unknown): never => {
+			reorder(f, out, intoArray);
+			throw e;
+		};
+		return letGo(held, () => {
+			let r: MaybePromise<T[]>;
+			try {
+				r = gather(parts, f, out, (x, i) => i < last && hold(x, held));
+			} catch (e) {
+				return failed(e);
+			}
+			return r instanceof Promise ? r.catch(failed) : r;
+		});
 	};
 }
 
@@ -137,6 +182,12 @@ const evaluations = new WeakMap<Eval, Runs>();
 export function noted(ctx: CompileContext, e: Expression, value: Eval): Eval {
 	evaluations.set(value, runs(ctx, e));
 	return value;
+}
+
+/** Notes that `converted` runs what `value` runs, and default members. */
+export function notedAs(value: Eval, converted: Eval): Eval {
+	evaluations.set(converted, Math.max(evaluations.get(value) ?? CODE, DEFAULT) as Runs);
+	return converted;
 }
 
 function most(

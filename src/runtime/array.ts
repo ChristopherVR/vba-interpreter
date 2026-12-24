@@ -251,7 +251,7 @@ export class VbaArray extends Holder implements CopySlots {
 	 * but raises 9 for a typed array, `Variant()` included).
 	 */
 	redim(bounds: readonly Bound[], preserve = false, inVariant = false): void {
-		if (this.fixed || this.locked > 0) throw new VbaRuntimeError(10);
+		if ((this.fixed && !inVariant) || this.locked > 0) throw new VbaRuntimeError(10);
 		if (!preserve || this.bounds.length === 0) {
 			const dropped = this.data;
 			this.allocate(bounds);

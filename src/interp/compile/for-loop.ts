@@ -1,11 +1,20 @@
 // `For counter = start To end [Step step]` ([MS-VBAL] 5.4.2.3). Start, end and step are evaluated
 // once; the counter is stored through its declared type each round. Integer and Long counters with
 // integral steps take a fast path that falls back to the runtime's operators on overflow.
+//
+// What Excel does with the three values (conformance case for_bounds): a declared counter converts
+// each to its own type as it is evaluated, and is itself stored last. A Variant counter evaluates
+// all three, then converts them to the one type that holds them all.
 import type { ForStatement } from '../../lang/index';
 import {
+	EMPTY,
+	VT,
 	VbaRuntimeError,
 	add,
 	cmp,
+	isDate,
+	letAs,
+	toBool,
 	toDbl,
 	vInt,
 	vLng,
@@ -16,6 +25,7 @@ import { isVariant } from '../../semantic/index';
 import { andThen, type MaybePromise } from '../async';
 import type { Frame } from '../frame';
 import { scalarOf } from '../ops';
+import { scalarAlone, valueAlone } from './ahead';
 import { collect } from './collect';
 import type { Target } from './builder';
 import type { StatementCompilerLike } from './statement-types';
@@ -25,21 +35,27 @@ import { variableRef } from './variables';
 
 class ForState {
 	/** The value being stored into the counter. */
-	value: Value;
-	readonly up: boolean;
-	readonly endNum: number | null;
-	readonly stepNum: number | null;
+	value: Value = EMPTY;
+	up = true;
+	endNum: number | null = null;
+	stepNum: number | null = null;
+	end: Value = EMPTY;
+	step: Value = EMPTY;
 
+	/** `ready` is false for a loop whose end and step nothing has set yet: its `Next` raises 92. */
 	constructor(
-		start: Value,
-		readonly end: Value,
-		readonly step: Value,
-		s: VbaSession,
+		public ready: boolean,
 		private readonly basic: boolean,
-	) {
-		this.value = start;
-		this.up = toDbl(step, s) >= 0;
+	) {}
+
+	setEnd(end: Value): void {
+		this.end = end;
 		this.endNum = end.vt === 2 || end.vt === 3 || end.vt === 5 ? end.v : null;
+	}
+
+	setStep(step: Value, s: VbaSession): void {
+		this.step = step;
+		this.up = toDbl(step, s) >= 0;
 		this.stepNum = step.vt === 2 || step.vt === 3 ? step.v : null;
 	}
 
@@ -54,7 +70,49 @@ class ForState {
 	}
 }
 
-const ONE: Eval = () => vInt(1);
+/** The types a Variant counter takes, from the one every other widens to. */
+const WIDTHS: readonly number[] = [
+	VT.Byte,
+	VT.Integer,
+	VT.Long,
+	VT.LongLong,
+	VT.Double,
+	VT.Currency,
+	VT.Date,
+	VT.Decimal,
+];
+
+/** How wide the counter has to be for `v`: Boolean counts as Integer, Single and text as Double. */
+function widthOf(v: Value): number {
+	switch (v.vt) {
+		case VT.Empty:
+			return 0;
+		case VT.Null:
+			throw new VbaRuntimeError(94);
+		case VT.Boolean:
+			return 1;
+		case VT.Single:
+		case VT.String:
+			return WIDTHS.indexOf(VT.Double);
+		default: {
+			const at = WIDTHS.indexOf(v.vt);
+			if (at < 0) throw new VbaRuntimeError(13);
+			return at;
+		}
+	}
+}
+
+/** The type of a Variant counter. A Decimal start with another end counts in dates, as in Excel. */
+function counterType(start: Value, end: Value, step: Value | null): number {
+	const from = widthOf(start);
+	const to = widthOf(end);
+	const decimal = WIDTHS.length - 1;
+	const both = from === decimal && to !== decimal ? decimal - 1 : Math.max(from, to);
+	return WIDTHS[step ? Math.max(both, widthOf(step)) : both] as number;
+}
+
+/** Counters whose missing Step is 1 even in a loop that never started; for others it is 0. */
+const COUNTS_BY_ONE: ReadonlySet<number> = new Set([VT.Integer, VT.Long, VT.LongLong]);
 
 function readBack(
 	counter: Eval,
@@ -65,34 +123,105 @@ function readBack(
 	return v instanceof Promise ? v.then(then) : then(v);
 }
 
-export function forInit(c: StatementCompilerLike, s: ForStatement, id: number, exit: Target): void {
-	const parts = [c.x.scalar(s.start), c.x.scalar(s.end), s.step ? c.x.scalar(s.step) : ONE];
-	const counter = c.x.value(s.counter);
+/** The declared type of the counter, null for a Variant (and for plain Basic, which has no other). */
+function declaredType(c: StatementCompilerLike, s: ForStatement): number | null {
+	const type = c.x.ctx.typeOf(s.counter);
+	return type.kind === 'scalar' && c.x.ctx.module.basic !== true ? type.vt : null;
+}
+
+/** The loop's state, which Excel keeps from one run of the loop to the next. */
+function stateOf(
+	s: ForStatement,
+	id: number,
+	vt: number | null,
+	basic: boolean,
+	f: Frame,
+): ForState {
+	const known = f.loops[id] as ForState | undefined;
+	if (known) return known;
+	const st = new ForState(vt !== null, basic);
+	if (vt !== null) {
+		st.setEnd(letAs(vt, vInt(0), f.session));
+		st.setStep(letAs(vt, vInt(!s.step && COUNTS_BY_ONE.has(vt) ? 1 : 0), f.session), f.session);
+	}
+	f.loops[id] = st;
+	return st;
+}
+
+type Go = (f: Frame, st: ForState) => MaybePromise<number | undefined>;
+
+/** Start, end and step for a declared counter, which `run` then stores and tests. */
+function declaredStart(c: StatementCompilerLike, s: ForStatement, vt: number, run: Go): Go {
+	const from = scalarAlone(c.x, s.start);
+	const to = scalarAlone(c.x, s.end);
+	// A field as the counter: its record has to be there before the end is evaluated.
+	const place = s.counter.kind === 'MemberAccess' ? c.x.ref(s.counter) : null;
+	const by: Eval = s.step ? scalarAlone(c.x, s.step) : () => vInt(1);
+	return (f, st) => {
+		const { session } = f;
+		return andThen(from(f), (a) => {
+			const first = letAs(vt, a, session);
+			const end = () => to(f);
+			return andThen(place ? andThen(place(f), end) : end(), (b) => {
+				st.setEnd(letAs(vt, b, session));
+				return andThen(by(f), (d) => {
+					st.setStep(letAs(vt, d, session), session);
+					st.value = first;
+					return run(f, st);
+				});
+			});
+		});
+	};
+}
+
+/** Start, end and step for a Variant counter, stored before the end and step are converted. */
+function variantStart(c: StatementCompilerLike, s: ForStatement, store: Eval, check: Go): Go {
+	const parts = [valueAlone(c.x, s.start), valueAlone(c.x, s.end)];
+	if (s.step) parts.push(valueAlone(c.x, s.step));
 	const basic = c.x.ctx.module.basic === true;
-	const store = assignTo(c.x, s.counter, 'let', (f) => (f.loops[id] as ForState).value);
-	c.at(s);
-	c.b.emit((f) => {
-		const list = collect(parts, f);
-		const begin = (vals: Value[]): MaybePromise<number | undefined> => {
-			const st = new ForState(
-				vals[0] as Value,
-				vals[1] as Value,
-				vals[2] as Value,
-				f.session,
-				basic,
-			);
-			f.loops[id] = st;
-			const check = (v: Value) => (st.done(v, f.session) ? exit.pc : undefined);
-			const r = store(f);
-			return r instanceof Promise
-				? r.then(() => readBack(counter, f, check))
-				: readBack(counter, f, check);
+	const begin = (f: Frame, st: ForState, vals: readonly Value[]) => {
+		const [first, end, step] = vals as [Value, Value, Value?];
+		const vt = basic ? null : counterType(first, end, step ?? null);
+		const as = (v: Value): Value => {
+			// Text becomes a date only when it reads as one: "1" does not.
+			if (vt === VT.Date && v.vt === VT.String && !toBool(isDate(v, f.session), f.session))
+				throw new VbaRuntimeError(13);
+			return vt === null ? v : letAs(vt, v, f.session);
 		};
-		return list instanceof Promise ? list.then(begin) : begin(list);
-	});
+		st.value = as(first);
+		return andThen(store(f), () => {
+			st.setEnd(as(end));
+			st.setStep(as(step ?? vInt(1)), f.session);
+			st.ready = true;
+			return check(f, st);
+		});
+	};
+	return (f, st) =>
+		andThen(collect(parts, f), (list) => {
+			// Objects give their default members from the step back to the start.
+			const scalars = list.map((v) => () => scalarOf(v, f.run)).reverse();
+			return andThen(collect(scalars, f), (vals) => begin(f, st, vals.reverse()));
+		});
+}
+
+export function forInit(c: StatementCompilerLike, s: ForStatement, id: number, exit: Target): void {
+	const vt = declaredType(c, s);
+	const basic = c.x.ctx.module.basic === true;
+	const counter = c.x.value(s.counter);
+	const store = assignTo(c.x, s.counter, 'let', (f) => (f.loops[id] as ForState).value);
+	const check: Go = (f, st) =>
+		readBack(counter, f, (v) => (st.done(v, f.session) ? exit.pc : undefined));
+	const start =
+		vt === null
+			? variantStart(c, s, store, check)
+			: declaredStart(c, s, vt, (f, st) => andThen(store(f), () => check(f, st)));
+	c.at(s);
+	c.b.emit((f) => start(f, stateOf(s, id, vt, basic, f)));
 }
 
 export function forNext(c: StatementCompilerLike, s: ForStatement, id: number, body: Target): void {
+	const vt = declaredType(c, s);
+	const basic = c.x.ctx.module.basic === true;
 	const counter = c.x.value(s.counter);
 	const strict = !isVariant(c.x.ctx.typeOf(s.counter));
 	const store = assignTo(c.x, s.counter, 'let', (f) => (f.loops[id] as ForState).value);
@@ -113,9 +242,9 @@ export function forNext(c: StatementCompilerLike, s: ForStatement, id: number, b
 			: readBack(counter, f, check);
 	};
 	c.b.emit((f) => {
-		const st = f.loops[id] as ForState | undefined;
+		const st = stateOf(s, id, vt, basic, f);
 		// A jump into the body, or a For statement that failed under Resume Next.
-		if (!st) throw new VbaRuntimeError(92);
+		if (!st.ready) throw new VbaRuntimeError(92);
 		if (local && st.stepNum !== null && st.endNum !== null) {
 			const cell = local(f);
 			const cur = cell.get();

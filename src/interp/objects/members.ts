@@ -80,7 +80,11 @@ export function member(
 	named: NamedRefs | undefined,
 	run: RunContext,
 	value?: Value,
+	/** A variable of the object's own class is asked, not `Object` or a Variant. */
+	early = false,
 ): MaybeValue {
+	if (o instanceof ClassInstance && (access !== 'let' || !early))
+		return o.dispatch(name, access, args, named, value, run, early ? 'early' : 'late');
 	// A member without a Let whose result is an object takes the value through that object's
 	// default member (`ActiveCell = 5`).
 	if (access === 'let') {
@@ -89,7 +93,6 @@ export function member(
 		if (waits) return waits.then(() => member(o, name, access, args, named, run, value));
 		return done(letMember(o, name, args, value as Value, letPort(run, named, o, name)));
 	}
-	if (o instanceof ClassInstance) return o.dispatch(name, access, args, named, value, run);
 	if (o instanceof InterfaceView)
 		return o.instance.dispatch(
 			o.member(name),
@@ -98,7 +101,7 @@ export function member(
 			named,
 			value,
 			run,
-			true,
+			'private',
 			o.contract(name, access),
 		);
 	if (name.toLowerCase() === '_newenum' && o.enumerate && args.length === 0)
@@ -144,11 +147,13 @@ function letPort(
 	target?: VbaObject,
 	assigned = '',
 ): LetPort<Ref | null> {
+	const reachOf = (o: VbaObject) => (o === target ? 'early' : 'late');
 	const nm = (o: VbaObject, name: string) =>
 		o === target && name === assigned ? named : undefined;
 	return {
 		let(o, name, args, value) {
-			if (o instanceof ClassInstance) return o.dispatch(name, 'let', args, nm(o, name), value, run);
+			if (o instanceof ClassInstance)
+				return o.dispatch(name, 'let', args, nm(o, name), value, run, reachOf(o));
 			if (o instanceof InterfaceView)
 				return o.instance.dispatch(
 					o.member(name),
@@ -157,7 +162,7 @@ function letPort(
 					nm(o, name),
 					value,
 					run,
-					true,
+					'private',
 					o.contract(name, 'let'),
 				);
 			// A host keeps what it is given, unless it counts its references (a Dictionary).
@@ -172,7 +177,9 @@ function letPort(
 				run.awaits,
 			);
 		},
-		get: (o, name, args) => member(o, name, 'get', args, nm(o, name), run),
+		get: (o, name, args) => member(o, name, 'get', args, nm(o, name), run, undefined, o === target),
+		// A late-bound Let has asked for the member's result itself.
+		settled: (o) => o instanceof ClassInstance && o !== target,
 		awaits: run.awaits,
 	};
 }

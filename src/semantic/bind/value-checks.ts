@@ -112,6 +112,10 @@ export function checkArgument(ctx: BindContext, p: ParamSymbol, e: Expression): 
 	if (!from || from.kind === 'variant') return false;
 	if (p.passing === 'ByRef' && type.kind === 'object' && isStorage(ctx.table.bindings.get(e)))
 		return reportOtherClass(ctx, type, from, e);
+	if (type.kind === 'object' && from.kind === 'scalar') {
+		ctx.report('type-mismatch', e.span);
+		return true;
+	}
 	if (type.kind === 'array' || type.kind === 'udt') {
 		// An array of another element type is checked with the reference (`checkByRefType`).
 		if (from.kind === 'array' && type.kind === 'array') return false;
@@ -176,7 +180,9 @@ export function checkLibraryCall(ctx: BindContext, entry: LibraryFunction, site:
 	if (!e || ctx.module.basic) return;
 	if (entry.name === 'LBound' || entry.name === 'UBound') {
 		const kind = ctx.table.types.get(e)?.kind;
-		if (kind === 'scalar' || kind === 'udt') ctx.report('expected-array', e.span);
+		const variable = isStorage(ctx.table.bindings.get(e));
+		if (kind === 'scalar' || kind === 'udt' || (kind === 'object' && variable))
+			ctx.report('expected-array', e.span);
 	} else if (entry.name === 'Len' && isNumberExpression(ctx, e))
 		ctx.report('variable-required', e.span);
 }

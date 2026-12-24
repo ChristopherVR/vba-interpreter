@@ -89,6 +89,8 @@ classes with their dependencies passed in.
      An operand already evaluated has no place yet: `compile/held.ts` holds it, and the object
      of a call, while a later argument or value runs code that could drop its last reference,
      the default member of an object included (`settle-parameters.ts` for typed parameters).
+     What Office reads after a call (`compile/deferred.ts`), runs before a statement
+     (`compile/ahead.ts`) or locks (`compile/locked.ts`) is decided when the statement is compiled.
    - A host may answer later. `RunContext.answer` marks its Promise as the run's wait, so what
      an instruction does after it (an event, a default member, a run the host starts) joins the
      run instead of queueing behind it. A place that may be `As New` is read with `read`

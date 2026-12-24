@@ -19,8 +19,6 @@ import {
 import {
 	basicAssignment,
 	isVariant,
-	type Binding,
-	type LibraryFunction,
 	type VariableSymbol,
 	type ParamSymbol,
 } from '../../semantic/index';
@@ -29,11 +27,14 @@ import type { Frame } from '../frame';
 import { whileHeld } from '../holding';
 import { letRef, member, objectOf } from '../objects/members';
 import { scalarOf } from '../ops';
-import { TempCell } from '../storage';
+import { ArrayCell, LentCell, TempCell } from '../storage';
 import { asDate } from './date-store';
 import { asCurrency } from './double-expression';
+import { inVariant, lockedValue } from './locked';
+import { dynamicStore, libraryStore } from './name-stores';
 import { dynamicCall, invocationValue } from './calls';
-import { mayDrop, noted, runsCode } from './held';
+import { callsCode, mayDrop, noted, runsCode } from './held';
+import { checked, checkedOn, fieldType, isEarly, tryConversion } from './receiver';
 import type { Compiler, Eval } from './types';
 import { variableRef } from './variables';
 
@@ -84,6 +85,8 @@ function variableStore(
 	value: Eval,
 ): Eval {
 	const ref = variableRef(x.ctx, sym);
+	if (sym.kind === 'param' && sym.passing !== 'ByVal' && isVariant(sym.type))
+		return parameterStore(x, sym, kind, value);
 	if (kind === 'let') {
 		const kind: LetPlace =
 			sym.type.kind === 'object' ? 'object' : isVariant(sym.type) ? 'variant' : 'typed';
@@ -103,6 +106,26 @@ function variableStore(
 		ref(f).set(v);
 		return EMPTY;
 	});
+}
+
+/** A ByRef Variant parameter, which may stand for an array variable of the caller. */
+function parameterStore(x: Compiler, sym: ParamSymbol, kind: 'let' | 'set', value: Eval): Eval {
+	const at = sym.slot;
+	return x.ctx.services.forms.variable(sym, (f) =>
+		andThen(value(f), (v): MaybeValue => {
+			const cell = f.slots[at] as Ref;
+			if (kind === 'let' && !(cell instanceof ArrayCell))
+				return letRef(cell, v, f.run, cell instanceof LentCell ? 'object' : 'variant');
+			if (!(cell instanceof ArrayCell)) cell.set(v);
+			else if (kind === 'set') throw new VbaRuntimeError(13);
+			else
+				return andThen(scalarOf(v, f.run), (given) => {
+					f.slots[at] = cell.assign(given);
+					return EMPTY;
+				});
+			return EMPTY;
+		}),
+	);
 }
 
 /** Compiles `target = value` (kind `let`) or `Set target = value` (kind `set`). */
@@ -145,27 +168,38 @@ export function assignment(x: Compiler, s: AssignmentStatement): Eval {
 			: undefined;
 	const to = kind === 'let' ? (letParam ?? x.ctx.typeOf(s.target)) : undefined;
 	const cur = to && (asCurrency(x, s.value, to) ?? asDate(x, s.value, to));
-	const value = noted(x.ctx, s.value, cur ?? rhs(x, s.value, kind));
+	const group =
+		b?.kind === 'procedure' ? b.group : invocation?.kind === 'call' ? invocation.group : null;
+	const takes = group?.forAccess(kind)?.params.at(-1);
+	if (
+		group &&
+		takes &&
+		isVariant(takes.type) &&
+		s.target.kind === 'CallOrIndex' &&
+		inVariant(x, s.value)
+	) {
+		const calls = callsCode(
+			x.ctx,
+			s.target.args.map((a) => a.value),
+			undefined,
+		);
+		if (calls) return assignTo(x, s.target, kind, noted(x.ctx, s.value, lockedValue(x, s.value)));
+	}
+	const value = noted(x.ctx, s.value, cur ?? rhs(x, s.value, lateSet(x, s.target) ? 'let' : kind));
 	return assignTo(x, s.target, basic === 'variant' ? 'set' : kind, value);
 }
 
-function dynamicStore(
-	x: Compiler,
-	b: Extract<Binding, { kind: 'dynamic' }>,
-	kind: 'let' | 'set' | 'basic',
-	value: Eval,
-): Eval {
-	const n = x.dynamics.of(b.name, b.document, b.fallback);
-	return (f) => {
-		const v = value(f);
-		// Decide after evaluation. A host Let would read an object's default
-		// property even when the name turns out to be an implicit local.
-		const put = (val: Value) => {
-			const access = kind === 'basic' ? (val.vt === 9 ? 'set' : 'let') : kind;
-			return x.dynamics.access(n, f, access, [], undefined, val);
-		};
-		return v instanceof Promise ? v.then(put) : put(v);
-	};
+/** A target whose own object is looked at before Set asks whether the value is an object. */
+function lateSet(x: Compiler, target: Expression): boolean {
+	const head = target.kind === 'CallOrIndex' ? target.target : target;
+	const b = x.ctx.binding(head);
+	if (b?.kind === 'procedure' && b.receiver === 'object') {
+		const last = b.group.set?.params.at(-1);
+		return last !== undefined && isVariant(last.type);
+	}
+	const kind = b?.kind;
+	if (target.kind === 'CallOrIndex') return x.ctx.invocation(target)?.kind === 'member';
+	return kind === 'member' || kind === 'errMember' || kind === 'debugMember';
 }
 
 /** Compiles a store of an already prepared value (a For counter, a For Each element). */
@@ -218,17 +252,6 @@ export function assignTo(x: Compiler, target: Expression, kind: 'let' | 'set', v
 	}
 }
 
-/** `Date = d`, `Time = t`, `Calendar = c`: the assignable names of VBA's library. */
-function libraryStore(x: Compiler, entry: LibraryFunction, kind: 'let' | 'set', value: Eval): Eval {
-	const store = kind === 'let' ? x.ctx.services.library.setter(entry) : undefined;
-	if (!store)
-		return () => {
-			throw new VbaRuntimeError(5, 'Invalid assignment target');
-		};
-	return (f) =>
-		andThen(value(f), (v) => andThen(scalarOf(v, f.run), (simple) => store(f.session, simple)));
-}
-
 function memberStore(
 	x: Compiler,
 	target: MemberAccess | DictionaryAccess,
@@ -254,22 +277,47 @@ function memberStore(
 			const name = dictionary ? '' : b.name;
 			const key = target.kind === 'DictionaryAccess' ? target.key.name : b.name;
 			const drops = mayDrop(x.ctx, [], value);
+			const early = !dictionary && isEarly(x, target);
+			const type = early ? fieldType(x, target) : undefined;
+			// An object is looked for only once a value that calls something is there.
+			const last = callsCode(x.ctx, [], value);
 			return (f: Frame) => {
+				const given = last ? value(f) : undefined;
+				if (given) return andThen(given, (v) => whileHeld(v, () => on(f, v)));
+				return on(f, undefined);
+			};
+			function on(f: Frame, known: Value | undefined): MaybeValue {
 				const o = object(f);
 				const put = (ov: Value): MaybeValue => {
-					const v = value(f);
+					const v = known ?? value(f);
 					const refs: Ref[] = dictionary ? [new TempCell(vStr(key))] : [];
-					const store = (val: Value) =>
-						member(objectOf(ov), name, kind, refs, undefined, f.run, val);
+					const store = (val: Value): MaybeValue => {
+						if (ov.vt === 9 && ov.v !== null)
+							return member(
+								ov.v,
+								name,
+								kind,
+								refs,
+								undefined,
+								f.run,
+								checkedOn(ov, name, kind, val),
+								early,
+							);
+						if (kind === 'set' && type?.kind === 'object') checked(kind, val);
+						return andThen(kind === 'let' ? tryConversion(type, val, f) : undefined, () => {
+							objectOf(ov);
+							return EMPTY;
+						});
+					};
 					// The default member of the value may drop the object too.
 					const go = (val: Value): MaybeValue =>
 						val.vt === 9 && kind === 'let' ? whileHeld(ov, () => store(val)) : store(val);
 					return v instanceof Promise ? v.then(go) : go(v);
 				};
 				// The value may drop what held the object.
-				const on = (ov: Value) => (drops ? whileHeld(ov, () => put(ov)) : put(ov));
-				return o instanceof Promise ? o.then(on) : on(o);
-			};
+				const go = (ov: Value) => (drops && !known ? whileHeld(ov, () => put(ov)) : put(ov));
+				return o instanceof Promise ? o.then(go) : go(o);
+			}
 		}
 		default:
 			return () => {

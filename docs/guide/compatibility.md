@@ -56,6 +56,31 @@ Supported, following [MS-VBAL]:
   instances, `Is` and `TypeOf ... Is`.
 - **Conditional compilation**: `#Const`, `#If`, `#ElseIf`, `#Else`, `#End If`.
 
+## Evaluation order and late binding
+
+These rules are not in [MS-VBAL]. They were measured in Excel, and corpus cases hold them.
+
+- **Plain variables are read last.** `Take n, Next()` passes the `n` that `Next` left behind; a
+  Variant or String on the left of an operator is read after a call on the right.
+- **Arguments can run ahead.** In `x = A() + F(B(), 1)`, with `F` bound early, `B` runs before `A`.
+- **The object of a call** is found after its arguments when one of them calls something, so
+  `Nothing.Method F()` runs `F` before error 91.
+- **A late-bound call** (`Object`, `Variant`, `CallByName`) gives a typed `ByRef` parameter only a
+  variable declared with that type; any other is error 13. A property without the part that is
+  asked for is error 450, and arguments given to a value are error 451.
+- **An element of an array in a Variant** passed `ByRef` locks the array until the call is over:
+  resizing, erasing or replacing it is error 10.
+- **Members are not variables**: `Mid(o.Text, 1) = "x"` and `For o.N = 1 To 3` do not compile.
+- **A temporary object** lives until its statement ends, even when no variable holds it any more.
+
+- **`For Each`** leaves its variable Empty (Nothing for an object) once it has gone through every
+  element. `Exit For` keeps the element.
+
+Two things are not reproduced, because Excel gives no rule a program could rely on. The local
+variables of a procedure that ends release their objects in an order that follows from the names of
+the variables; here it is the reverse of their declaration. Reading memory that the same statement has freed, such as an element of an erased typed array, gives
+whatever Excel finds there; the interpreter gives the value the element had.
+
 ## Known gaps
 
 Behaviour that differs from Excel today. The list is generated from the interpreter's corpus

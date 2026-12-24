@@ -42,6 +42,15 @@ export function checkReDim(ctx: BindContext, clause: ReDimClause, type: StaticTy
 	const b = ctx.table.bindings.get(target);
 	if (isParamArray(ctx, target)) return ctx.report('invalid-paramarray-use', target.span);
 	if (isConstant(b)) return;
+	if (b?.kind === 'member') {
+		// ReDim takes a variable; a member of a class of the project is not found as one.
+		const owner = target.kind === 'MemberAccess' ? target.object : null;
+		const type = owner ? ctx.table.types.get(owner) : undefined;
+		if (type?.kind === 'object' && type.classModule)
+			ctx.report('method-or-data-member-not-found', target.span);
+		else ctx.report('invalid-redim', target.span);
+		return;
+	}
 	if (!isStorage(b)) return;
 	if (b?.kind === 'implicit' && type.kind === 'variant')
 		return ctx.report('invalid-redim', target.span);

@@ -1,0 +1,25 @@
+{
+    "output":  [
+                   "Empty",
+                   "Empty",
+                   "Long 3",
+                   "Empty",
+                   "Nothing",
+                   "Nothing",
+                   "K 1",
+                   "bye 9",
+                   "Nothing",
+                   "Empty",
+                   "in 3",
+                   "in 4",
+                   "after",
+                   "Empty",
+                   "bye 3",
+                   "bye 4",
+                   "bye 1",
+                   "bye 2"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

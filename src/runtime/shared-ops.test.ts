@@ -40,7 +40,8 @@ describe('ForEachCursor', () => {
 		c.close();
 		expect(a.locked).toBe(0);
 		expect(number(() => new ForEachCursor(new VbaArray(VT.Long)))).toBe(92);
-		expect(number(() => new ForEachCursor({ vt: 0 }))).toBe(424);
+		expect(number(() => new ForEachCursor({ vt: 9, v: null }))).toBe(424);
+		expect(number(() => new ForEachCursor({ vt: 0 }))).toBe(13);
 		expect(number(() => new ForEachCursor(vLng(1)))).toBe(13);
 	});
 
@@ -52,7 +53,8 @@ describe('ForEachCursor', () => {
 		expect(next()).toBe(true);
 		expect(next()).toBe(false);
 		const b = ForEachCursor.broken();
-		expect([b.broken, b.next(), b.next()]).toEqual([true, true, false]);
+		expect([b.broken, b.next()]).toEqual([true, true]);
+		expect(number(() => b.next())).toBe(92);
 	});
 });
 

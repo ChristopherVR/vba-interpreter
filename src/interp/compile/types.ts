@@ -55,6 +55,8 @@ export interface ParamPlan {
 	readonly cell: CellFactory;
 	/** What a scalar or object parameter stores, as a `VarType`: undefined for any other type. */
 	readonly stores: number | undefined;
+	/** Declared as a Variant. */
+	readonly variant: boolean;
 	/** Refuses (error 13) an object that a ByRef parameter of a class type cannot hold. */
 	readonly check: ((v: Value) => unknown) | null;
 	/** The value of an omitted Optional parameter (its default, Missing or the type's default). */
@@ -84,6 +86,8 @@ export interface Compiler {
 	): Eval;
 	/** The object of a member access: its qualifier, or the subject of the enclosing With. */
 	qualifier(e: MemberAccess | DictionaryAccess): Eval;
+	/** Calls compiled to run ahead of the expression that is being compiled. */
+	readonly hoisted: Map<Expression, Eval>;
 	/** The run-time resolution of an undeclared name (see `dynamic.ts`). */
 	readonly dynamics: DynamicNames;
 }

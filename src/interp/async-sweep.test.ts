@@ -49,7 +49,7 @@ const STATEMENTS = [
 	'Static s As Date: s = Cell: Debug.Print s: Dim b() As Byte: b = CStr(Cell): Debug.Print UBound(b)',
 	'Dim i: For i = 1 To 3: Set i = Cell: Debug.Print TypeName(i): Next: Debug.Print i',
 	'Debug.Print Twice(Cell); Named(n:=Cell); Twice((Cell))',
-	'Dim v, o As Object: Set o = New Adder: Set v = Cell: o.Bump v: Debug.Print TypeName(v); v',
+	'Dim v, o As Object: Set o = New Adder: Set v = Cell: o.Bump (v): Debug.Print TypeName(v); v',
 	'Twice(Cell) = Cell: Debug.Print stored',
 ];
 

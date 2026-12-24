@@ -71,6 +71,7 @@ export type SemanticDiagnosticCode =
 	| 'optional-array'
 	| 'signature-mismatch'
 	| 'no-automation-events'
+	| 'own-events'
 	| 'invalid-event-name'
 	| 'interface-underscore'
 	| 'invalid-interface'
@@ -155,6 +156,7 @@ export const SEMANTIC_MESSAGES: Readonly<Record<SemanticDiagnosticCode, string>>
 	'signature-mismatch':
 		'Procedure declaration does not match description of event or procedure having same name',
 	'no-automation-events': 'Object does not source Automation events',
+	'own-events': 'Cannot handle events for the object specified',
 	'invalid-event-name': 'Invalid event name',
 	'interface-underscore': 'Bad interface for Implements: method has underscore in name',
 	'invalid-interface': 'Interface not valid for Implements',

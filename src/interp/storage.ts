@@ -162,10 +162,27 @@ export class ArrayCell implements Ref {
 	set(v: Value): void {
 		const current = (this.value as { v: VbaArray }).v;
 		if (current.fixed) throw new VbaRuntimeError(13, "Can't assign to array");
-		const next = vArr(assignArray(current.elemVt, v, this.env, current.fixedStringLength));
+		this.replace(vArr(assignArray(current.elemVt, v, this.env, current.fixedStringLength)));
+	}
+	/**
+	 * `x = v` where `x` is a ByRef Variant parameter given this array: only an array of the same
+	 * type, else error 458. Gives the storage the parameter goes on with, which for a fixed array is
+	 * no longer the caller's.
+	 */
+	assign(v: Value): Ref {
+		const { elemVt, fixedStringLength, fixed } = (this.value as { v: VbaArray }).v;
+		if (v.vt !== 8192 || v.v.elemVt !== elemVt || v.v.fixedStringLength !== fixedStringLength)
+			throw new VbaRuntimeError(458);
+		const next = assignArray(elemVt, v, this.env, fixedStringLength);
+		if (fixed) return new ArrayCell(next, this.env);
+		this.replace(vArr(next));
+		return this;
+	}
+	private replace(next: Value): void {
+		const old = this.value;
 		retain(next);
 		this.value = next;
-		release(vArr(current));
+		release(old);
 	}
 	/** Drops the objects in it; what a procedure still running stores in it later is counted. */
 	clear(): void {
@@ -199,6 +216,8 @@ export class ElementRef implements Ref {
 	constructor(
 		readonly array: VbaArray,
 		readonly at: readonly number[],
+		/** Found in a Variant, so it is no variable of its element type to a typed ByRef parameter. */
+		readonly inVariant = false,
 	) {}
 	get(): Value {
 		return this.array.get(this.at);
@@ -249,6 +268,10 @@ export class FieldRef implements Ref {
 /** An array whose elements may be As New: reading one may wait for its Class_Initialize. */
 export abstract class LazyArray extends VbaArray {
 	abstract ensure(at: readonly number[], run: RunContext): MaybePromise<Value>;
+	/** The caller's variable an element is, in a ParamArray. */
+	standsFor(_at: readonly number[]): Ref | null {
+		return null;
+	}
 }
 
 /** An element of an array, waiting for its object when it is As New. */
@@ -297,11 +320,31 @@ export class AutoNewArray extends LazyArray {
 export function holdsType(ref: Ref, vt: number | undefined): boolean {
 	if (vt === undefined) return true;
 	if (ref instanceof ScalarCell) return ref.vt === vt;
-	if (ref instanceof ElementRef) return ref.array.elemVt === vt;
+	if (ref instanceof ElementRef) return !ref.inVariant && ref.array.elemVt === vt;
 	if (ref instanceof FieldRef) return ref.udt.type.fields[ref.index]?.vt === vt;
 	if (ref instanceof FixedStringCell) return vt === VT.String;
 	if (ref instanceof ObjectCell) return vt === VT.Object;
 	return !(ref instanceof VariantCell);
+}
+
+/** What a ByRef Variant parameter holds of a variable declared as an object: `p = 5` is a Let to it. */
+export class LentCell extends VariantCell {}
+
+/** A variable, element or field declared as a Variant, or a value that no variable holds. */
+export function isVariantPlace(ref: Ref): boolean {
+	if (ref instanceof ElementRef) return ref.array.elemVt === VT.Variant;
+	if (ref instanceof FieldRef) return ref.udt.type.fields[ref.index]?.vt === VT.Variant;
+	if (ref instanceof LentCell || isObjectPlace(ref)) return false;
+	const cell: unknown = ref;
+	const typed = [ScalarCell, ArrayCell, UdtCell, FixedStringCell];
+	return !typed.some((type) => cell instanceof type);
+}
+
+/** A variable, element or field declared as an object. */
+export function isObjectPlace(ref: Ref | null): ref is Ref {
+	if (ref instanceof ObjectCell) return true;
+	if (ref instanceof ElementRef) return ref.array.elemVt === VT.Object;
+	return ref instanceof FieldRef && ref.udt.type.fields[ref.index]?.vt === VT.Object;
 }
 
 /** Gives back what a variable holds when it goes. This is no VBA read: an As New stays Nothing. */
@@ -331,3 +374,23 @@ export function letPlaceOfRef(ref: Ref): LetPlace {
 	if (ref instanceof FieldRef) return letPlaceOf(ref.udt.type.fields[ref.index]?.vt ?? VT.Variant);
 	return 'typed';
 }
+
+/** An array element given to a ParamArray before another argument that may erase the array. */
+export class KeptElement extends ElementRef {
+	private readonly was = this.get();
+	/** What the parameter holds when the element has gone. */
+	left(): TempCell | null {
+		try {
+			this.array.offset(this.at);
+			// A Variant that took another value let go of the array.
+			if (this.array.owned || !this.inVariant) return null;
+			return new TempCell({ vt: 0 });
+		} catch {
+			return new TempCell(this.array.elemVt === 12 ? { vt: 0 } : this.was);
+		}
+	}
+}
+
+/** What a parameter takes for `ref`: the value it has left when a kept element has gone. */
+export const standing = (ref: Ref | null): Ref | null =>
+	ref instanceof KeptElement ? (ref.left() ?? ref) : ref;

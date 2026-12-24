@@ -31,6 +31,7 @@ import { ModuleRuntime } from './module-runtime';
 import { ModuleState } from './module-state';
 import type { ClassInstance } from './objects/class-instance';
 import { ObjectFactory } from './objects/factory';
+import { fields } from './objects/fields';
 import { debugObject, errObject } from './objects/library-objects';
 import { RunContext, type Terminable } from './run-context';
 import { UserForms } from './user-forms';
@@ -42,6 +43,7 @@ import type { VbaExecLimits } from '../exec/contract';
 
 export class InterpreterCore implements Services {
 	readonly library = new LibraryDispatch();
+	readonly fields = fields;
 	readonly err: VbaObject;
 	readonly debug: VbaObject;
 	readonly formInstances: FormInstances = new FormInstances(this);

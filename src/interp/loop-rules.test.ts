@@ -54,7 +54,7 @@ describe('Null in a For statement', () => {
 	});
 	it('still takes Empty and numeric text', async () => {
 		const r = await run('Dim c, e\nFor c = e To "1"\nDebug.Print c\nNext');
-		expect(r).toMatchObject({ out: ['', '1'], error: 0 });
+		expect(r).toMatchObject({ out: ['0', '1'], error: 0 });
 	});
 	it('ends the loop in plain Basic', async () => {
 		expect(await run('Dim n, c\nn = Null\nFor c = 1 To n\nNext', true)).toMatchObject({ error: 0 });

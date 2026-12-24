@@ -1,0 +1,21 @@
+{
+    "output":  [
+                   "cleared",
+                   "9",
+                   "cleared",
+                   "9",
+                   "cleared",
+                   "9",
+                   "cleared",
+                   "p 1",
+                   "Empty",
+                   "0",
+                   "cleared",
+                   "9",
+                   "cleared",
+                   "9"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

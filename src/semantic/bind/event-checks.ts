@@ -59,6 +59,7 @@ export function checkEventVariables(ctx: DeclarationContext): void {
 		const cls = classOf(ctx, v.type);
 		const silent = v.type.kind !== 'object' || (isKnownObject(v.type) && !v.type.classModule);
 		if (silent || cls?.events.length === 0) ctx.report('no-automation-events', span);
+		else if (cls && cls === ctx.module) ctx.report('own-events', span);
 	}
 }
 

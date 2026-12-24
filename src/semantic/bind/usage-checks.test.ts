@@ -68,6 +68,7 @@ describe('arrays', () => {
 		['Dim a As R: a.s(1) = "x"', 'Expected array'],
 		['Const k = 1: Debug.Print k(1)', 'Expected array'],
 		['Dim a As Long: Debug.Print UBound(a)', 'Expected array'],
+		['Dim o As Object: Debug.Print UBound(o)', 'Expected array'],
 		['Debug.Print LBound("a")', 'Expected array'],
 		['Dim a As Long: ReDim a(3)', 'Expected array'],
 		['Dim a As String: Erase a', 'Expected array'],
@@ -102,7 +103,7 @@ describe('arrays', () => {
 		'ReDim M2.Held(3): M2.Held(1) = 2',
 		'Dim a(2), v: a(1) = Array(1, 2): Debug.Print a(1)(0): v = a: For Each v In a: Next',
 		'Dim a(2) As R, b(2) As String * 3: Debug.Print UBound(a) & LBound(b) & a(1).f(2)',
-		'Dim o As Object: Debug.Print o(1) & UBound(o): Erase o',
+		'Dim o As Object: Debug.Print o(1) & UBound(o(1)): Erase o',
 		'Dim a() As Long, n As Long: n = Not Not a: If (Not a) = -1 Then Debug.Print n',
 		['Dim n: n = F()(1)', 'Function F(Optional i): Dim r(1): F = r: End Function'],
 		[

@@ -5,26 +5,37 @@ import type { Argument, Expression, Statement } from '../../lang/index';
 import { EMPTY, VbaRuntimeError, letAs, type Ref, type Value } from '../../runtime/index';
 import { declareCall } from './declares';
 import { andThen, type MaybeValue } from '../async';
-import type { Binding, Invocation, PropertyGroup, CallSite } from '../../semantic/index';
+import { type Invocation, type PropertyGroup, type CallSite } from '../../semantic/index';
 import type { Frame } from '../frame';
-import { ClassInstance, classInstanceOf } from '../objects/class-instance';
-import { InterfaceView } from '../objects/interface-view';
+import { classInstanceOf, type ClassInstance } from '../objects/class-instance';
 import { indexOf, indexValue, member, objectOf } from '../objects/members';
 import { scalarOf } from '../ops';
 import { TempCell, elementOf } from '../storage';
-import { kept, whileAllHeld, whileHeld } from '../holding';
+import { kept as whileKept, whileAllHeld, whileHeld } from '../holding';
+import { kept } from './kept';
 import { libraryCall } from './library-call';
-import { allRefs, lateArgs, memberArguments, siteArgs, type LateArgs } from './args';
+import { siteArgs } from './args';
+import { unlocking } from './locked';
 import type { Part } from './collect';
-import { callsCode, mayDrop } from './held';
+import { isPlain } from './deferred';
+import { callsCode, mayDrop, notedAs } from './held';
 import { indexParts, indexed } from './indexing';
+import { memberCall } from './member-call';
+import { checked, withoutObject } from './receiver';
+import { AFTER_ARGUMENTS, RECEIVER, rankArguments, temporaries } from './release-order';
 import { fail, type Access, type Compiler, type Eval } from './types';
 
 /**
  * Compiles a call or index. `value` (for Let and Set) is the right-hand side, appended as the
  * last argument of a Property Let/Set or stored into the element or default member.
  */
-export function invocationValue(
+export function invocationValue(...given: Parameters<typeof invocation>): Eval {
+	const value = invocation(...given);
+	const kind = given[0].ctx.invocation(given[1])?.kind;
+	return kind === 'call' || kind === 'member' ? kept(given[0], value) : value;
+}
+
+function invocation(
 	x: Compiler,
 	node: Expression | Statement,
 	target: Expression,
@@ -88,52 +99,78 @@ export function procedureCall(
 	if (!proc) return fail(access === 'get' ? 451 : 438);
 	const services = x.ctx.services;
 	const argsOf = siteArgs(x, site, proc.params);
-	const me = receiverOf(x, target);
+	const b = x.ctx.binding(target);
+	const object =
+		b?.kind === 'procedure' && b.receiver === 'object' && target.kind === 'MemberAccess'
+			? x.qualifier(target)
+			: null;
+	const isSelf = b?.kind === 'procedure' && b.receiver !== 'none';
 	const given = [...site.params.map((a) => a?.expression), ...site.rest];
 	const argsDrop = mayDrop(x.ctx, given, undefined);
+	// An element given as the value keeps its array locked while the arguments are evaluated.
+	const locks = value !== undefined && callsCode(x.ctx, given, undefined);
 	const drops = argsDrop || mayDrop(x.ctx, [], value);
-	// The object of an early-bound member is evaluated first, then the right-hand side, then the
-	// arguments.
-	return (f) => {
-		const call = (instance: ClassInstance | null): MaybeValue => {
-			const withArgs = (r: Args, rhs?: Value) =>
-				services.invoke(
-					proc,
-					rhs ? [...r.refs, new TempCell(rhs)] : r.refs,
-					r.rest,
-					instance,
-					f.run,
-				);
-			if (!value) return andThen(argsOf(f), (r) => withArgs(r));
-			return andThen(value(f), (rhs) => {
-				const rest = () => andThen(argsOf(f), (r) => withArgs(r, rhs));
-				return argsDrop ? whileHeld(rhs, rest) : rest();
+	// The right-hand side comes before the arguments, and an object, however it is found, after both
+	// when one of them calls something. Only then does a missing object raise its error.
+	const evaluated = (f: Frame, go: (r: Args) => MaybeValue): MaybeValue => {
+		if (locks) return unlocking((g) => evaluate(g, go))(f);
+		return evaluate(f, go);
+	};
+	const evaluate = (f: Frame, go: (r: Args) => MaybeValue): MaybeValue => {
+		if (!value) return andThen(argsOf(f), go);
+		return andThen(value(f), (rhs) => {
+			f.run.terminations.rank(rhs, AFTER_ARGUMENTS);
+			const rest = () =>
+				andThen(argsOf(f), (r) => go({ refs: [...r.refs, new TempCell(rhs)], rest: r.rest }));
+			return argsDrop ? whileHeld(rhs, rest) : rest();
+		});
+	};
+	if (!object)
+		return (f) =>
+			evaluated(f, (r) => services.invoke(proc, r.refs, r.rest, isSelf ? f.instance : null, f.run));
+	if (callsCode(x.ctx, given, value))
+		return (f) =>
+			evaluated(f, (r) =>
+				whileAllHeld([...r.refs, ...r.rest], () => {
+					const { mark } = f.run.terminations;
+					return andThen(object(f), (ov) => {
+						f.rank(ov, RECEIVER);
+						let instance: ClassInstance;
+						try {
+							instance = instanceOf(ov);
+						} catch (e) {
+							return withoutObject(proc.params, r.refs, f, e);
+						}
+						if (access === 'set') checked(access, r.refs.at(-1)?.get());
+						if (!value) rankArguments(f, r.refs);
+						f.run.terminations.precede(mark, temporaries(r.refs));
+						return services.invoke(proc, r.refs, r.rest, instance, f.run);
+					});
+				}),
+			);
+	const on = (f: Frame, ov: Value): MaybeValue => {
+		f.rank(ov, RECEIVER);
+		let instance: ClassInstance;
+		try {
+			instance = instanceOf(ov);
+		} catch (e) {
+			return evaluated(f, (r) => withoutObject(proc.params, r.refs, f, e));
+		}
+		const call = () =>
+			evaluated(f, (r) => {
+				if (access === 'set') checked(access, r.refs.at(-1)?.get());
+				if (!value) rankArguments(f, r.refs);
+				return services.invoke(proc, r.refs, r.rest, instance, f.run);
 			});
-		};
-		const instance = me(f);
-		if (!drops) return instance instanceof Promise ? instance.then(call) : call(instance);
-		const held = (o: ClassInstance | null): MaybeValue =>
-			o ? whileHeld({ vt: 9, v: o }, () => call(o)) : call(o);
-		return instance instanceof Promise ? instance.then(held) : held(instance);
+		return drops ? whileHeld(ov, call) : call();
+	};
+	return (f) => {
+		const o = object(f);
+		return o instanceof Promise ? o.then((ov) => on(f, ov)) : on(f, o);
 	};
 }
 
 type Args = { refs: (Ref | null)[]; rest: (Ref | null)[] };
-
-/** Where `Me` of the called procedure comes from: none, the caller's own, or the member's object. */
-function receiverOf(
-	x: Compiler,
-	target: Expression,
-): (f: Frame) => ClassInstance | null | Promise<ClassInstance | null> {
-	const b: Binding | undefined = x.ctx.binding(target);
-	if (b?.kind !== 'procedure' || b.receiver === 'none') return () => null;
-	if (b.receiver === 'self' || target.kind !== 'MemberAccess') return (f) => f.instance;
-	const object = x.qualifier(target);
-	return (f) => {
-		const o = object(f);
-		return o instanceof Promise ? o.then(instanceOf) : instanceOf(o);
-	};
-}
 
 function indexCall(
 	x: Compiler,
@@ -165,7 +202,7 @@ function indexCall(
 					),
 				);
 			// The array stays while a default member in the index is read.
-			const i = drops ? kept(a, f, index) : index(f);
+			const i = drops ? whileKept(a, f, index) : index(f);
 			if (i instanceof Promise) return i.then((iv) => indexValue(a, [iv], [], f));
 			if (a.vt === 8192 && (i.vt === 2 || i.vt === 3)) return elementOf(a.v, [i.v], f.run);
 			if (a.vt === 8192) {
@@ -185,9 +222,10 @@ function indexCall(
 		const vt = type.element.vt;
 		const converted: Eval = (f) =>
 			andThen(value(f), (rhs) => andThen(scalarOf(rhs, f.run), (v) => letAs(vt, v, f.session)));
-		return indexed(x, base, args, access, converted, true);
+		const last = isPlain(x.ctx, target);
+		return indexed(x, base, args, access, notedAs(value, converted), true, false, type, last);
 	}
-	return indexed(x, base, args, access, value, rhsFirst);
+	return indexed(x, base, args, access, value, rhsFirst, false, type, isPlain(x.ctx, target));
 }
 
 export function dynamicCall(
@@ -198,67 +236,9 @@ export function dynamicCall(
 	value: Eval | undefined,
 	basic = false,
 ): Eval {
-	return indexed(x, x.value(target), args, access, value, false, basic);
-}
-
-/** Indexes a value at run time: an array element, or the default member with the arguments. */
-
-function memberCall(
-	x: Compiler,
-	target: Expression,
-	args: readonly Argument[],
-	name: string,
-	access: Access,
-	value: Eval | undefined,
-): Eval {
-	const b = x.ctx.binding(target);
-	const argsOf = lateArgs(x, memberArguments(x, b, access, args));
-	const valueDrops = mayDrop(x.ctx, [], value);
-	const drops =
-		valueDrops ||
-		mayDrop(
-			x.ctx,
-			args.map((a) => a.value),
-			undefined,
-		);
-	/** Evaluates the right-hand side, if any, then goes on with the member. */
-	const withValue = (f: Frame, r: LateArgs, go: (v?: Value) => MaybeValue): MaybeValue => {
-		if (!value) return go();
-		const rest = () => andThen(value(f), go);
-		return valueDrops ? whileAllHeld(allRefs(r), rest) : rest();
-	};
-	if (target.kind === 'Name' && b?.kind === 'dynamic') {
-		const n = x.dynamics.of(b.name, b.document, b.fallback);
-		return (f) => {
-			const a = argsOf(f);
-			const go = (r: LateArgs) =>
-				withValue(f, r, (v) => x.dynamics.access(n, f, access, r.refs, r.named, v));
-			return a instanceof Promise ? a.then(go) : go(a);
-		};
-	}
-	if (target.kind !== 'MemberAccess' && target.kind !== 'DictionaryAccess')
-		return fail(51, 'Internal error: a member call without an object');
-	const object = x.qualifier(target);
-	return (f) => {
-		const o = object(f);
-		const go = (ov: Value) => {
-			const obj = objectOf(ov);
-			const a = argsOf(f, obj instanceof ClassInstance || obj instanceof InterfaceView);
-			const call = (r: LateArgs) => {
-				if (!value) return member(obj, name, access, r.refs, r.named, f.run);
-				return withValue(f, r, (v) => {
-					const store = () => member(obj, name, access, r.refs, r.named, f.run, v);
-					// The value's default member may drop the object and the arguments.
-					if (v?.vt !== 9 || access !== 'let') return store();
-					return whileHeld(ov, () => whileAllHeld(allRefs(r), store));
-				});
-			};
-			return a instanceof Promise ? a.then(call) : call(a);
-		};
-		if (!drops) return o instanceof Promise ? o.then(go) : go(o);
-		const held = (ov: Value) => whileHeld(ov, () => go(ov));
-		return o instanceof Promise ? o.then(held) : held(o);
-	};
+	const type = x.ctx.typeOf(target);
+	const last = !basic && isPlain(x.ctx, target);
+	return indexed(x, x.value(target), args, access, value, false, basic, type, last);
 }
 
 /** The instance an early-bound member is called on: error 91 for Nothing, 13 for another object. */

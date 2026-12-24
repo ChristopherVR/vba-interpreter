@@ -3,12 +3,14 @@
 import { vArr, vUdt, type Ref, type Value } from '../runtime/index';
 import type { MaybePromise } from './async';
 import { isHeld, release, retain } from './objects/lifetime';
-import { ElementRef, FieldRef, TempCell } from './storage';
+import { ElementRef, FieldRef, KeptElement, TempCell } from './storage';
 
 /** What of an evaluated operand has to be held: nothing for a scalar or a plain variable. */
 function toHold(x: Value | Ref | null | undefined): Value | undefined {
 	if (!x) return undefined;
 	if (x instanceof TempCell) return isHeld(x.value) ? x.value : undefined;
+	// An element for a ParamArray or a late-bound call does not keep its array.
+	if (x instanceof KeptElement) return undefined;
 	if (x instanceof ElementRef) return vArr(x.array);
 	if (x instanceof FieldRef) return vUdt(x.udt);
 	return 'get' in x || !isHeld(x) ? undefined : x;

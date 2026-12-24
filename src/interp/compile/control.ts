@@ -9,6 +9,7 @@ import type {
 	Expression,
 } from '../../lang/index';
 import {
+	ForEachCursor,
 	eq,
 	ge,
 	gt,
@@ -22,8 +23,9 @@ import {
 import type { MaybePromise } from '../async';
 import { closeCursor, type Frame } from '../frame';
 import { release, retain } from '../objects/lifetime';
+import { scalarAlone } from './ahead';
 import { CodeBuilder, Target } from './builder';
-import { forEachInit, forEachLoop, forEachNext } from './for-each';
+import { forEachInit, forEachNext } from './for-each';
 import { forInit, forNext } from './for-loop';
 import type { StatementHandlers, StatementCompilerLike } from './statement-types';
 import type { Instr } from './types';
@@ -75,7 +77,7 @@ export const CONTROL: Pick<
 		for (const branch of s.branches) {
 			const next = new Target();
 			c.at(branch);
-			jumpUnless(c.b, condition(c.x.scalar(branch.condition)), next);
+			jumpUnless(c.b, condition(scalarAlone(c.x, branch.condition)), next);
 			c.block(branch.body);
 			c.b.jump(end);
 			c.b.mark(next);
@@ -85,7 +87,7 @@ export const CONTROL: Pick<
 	},
 	SelectCase: (c, s: SelectCaseStatement) => {
 		const id = c.b.block();
-		const subject = c.x.scalar(s.subject);
+		const subject = scalarAlone(c.x, s.subject);
 		const evaluate = c.b.effect((f) => {
 			const v = subject(f);
 			if (v instanceof Promise)
@@ -132,13 +134,16 @@ export const CONTROL: Pick<
 		forEachInit(c, s, id, { from: fetch, to: exit });
 		c.b.mark(fetch);
 		forEachNext(c, s, id, exit);
+		const body = new Target();
+		c.b.mark(body);
 		c.b.loops.push({ kind: 'For', exit, cursor: id });
 		c.block(s.body);
 		c.b.loops.pop();
-		forEachLoop(c, id, fetch);
+		forEachNext(c, s, id, exit, body);
 		c.b.mark(exit);
 		c.b.emit((f) => {
-			closeCursor(f, id);
+			const cursor = f.loops[id];
+			if (!(cursor instanceof ForEachCursor && cursor.abandoned)) closeCursor(f, id);
 			return undefined;
 		});
 	},
@@ -146,7 +151,10 @@ export const CONTROL: Pick<
 		const top = new Target();
 		const exit = new Target();
 		const cond = s.condition;
-		const test = cond ? condition(c.x.scalar(cond.expression)) : null;
+		const alone = cond?.position === 'pre';
+		const test = cond
+			? condition(alone ? scalarAlone(c.x, cond.expression) : c.x.scalar(cond.expression))
+			: null;
 		c.b.mark(top);
 		if (cond && test && cond.position === 'pre') {
 			c.at(cond);
@@ -167,7 +175,7 @@ export const CONTROL: Pick<
 		const top = new Target();
 		const exit = new Target();
 		c.b.mark(top);
-		jumpUnless(c.b, condition(c.x.scalar(s.condition)), exit);
+		jumpUnless(c.b, condition(scalarAlone(c.x, s.condition)), exit);
 		c.block(s.body);
 		c.b.jump(top);
 		c.b.mark(exit);

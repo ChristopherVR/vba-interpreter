@@ -23,9 +23,12 @@ import { andThen, type MaybePromise } from '../async';
 import type { Frame } from '../frame';
 import { whileAllHeld } from '../holding';
 import { ArrayCell, TempCell, VariantCell } from '../storage';
+import { scalarOf } from '../ops';
+import { valueList } from './args';
 import { collect, type Part } from './collect';
 import { elementVt } from './cells';
 import { collector } from './held';
+import { called, scalarAlone, store } from './ahead';
 import { Later, elementTarget } from './refs';
 import type { StatementCompilerLike, StatementHandlers } from './statement-types';
 import { filePrintStatement } from './files';
@@ -37,8 +40,8 @@ function redimClause(c: StatementCompilerLike, clause: ReDimClause, preserve: bo
 	const base = c.x.ctx.module.options.base;
 	const bounds: Part<Value>[] = [];
 	for (const b of clause.bounds) {
-		bounds.push(b.lower ? c.x.scalar(b.lower) : () => ({ vt: 3, v: base }) as Value);
-		bounds.push(c.x.scalar(b.upper));
+		bounds.push(b.lower ? scalarAlone(c.x, b.lower) : () => ({ vt: 3, v: base }) as Value);
+		bounds.push(scalarAlone(c.x, b.upper));
 	}
 	const t = c.x.ctx.typeOf(clause.target);
 	// `As` gives the elements of an array in a Variant their type; without it an array already
@@ -60,6 +63,8 @@ function redimClause(c: StatementCompilerLike, clause: ReDimClause, preserve: bo
 			const r = ref(f);
 			const put = (cell: Ref) => {
 				const cur = cell.get();
+				// `ReDim Preserve` of a Variant without an array has nothing to preserve.
+				if (preserve && !basic && cur.vt !== 8192) throw new VbaRuntimeError(13);
 				if (cur.vt === 8192 && !(cell instanceof ArrayCell)) {
 					// An array in a Variant: For Each locks it, and Preserve keeps its element type.
 					if (cur.v.held > 0) throw new VbaRuntimeError(10);
@@ -117,10 +122,10 @@ export const SIMPLE: Omit<
 	| 'Resume'
 > = {
 	Assignment: (c, s) => {
-		c.b.effect(assignment(c.x, s));
+		c.b.effect(store(c.x, s.target, s.value, () => assignment(c.x, s)));
 	},
 	Call: (c, s) => {
-		c.b.effect(c.x.invoke(s, s.callee, s.args, 'call'));
+		c.b.effect(called(c.x, s, s.callee, s.args, () => c.x.invoke(s, s.callee, s.args, 'call')));
 	},
 	ReDim: (c, s) => {
 		for (const clause of s.clauses) redimClause(c, clause, s.preserve);
@@ -132,6 +137,8 @@ export const SIMPLE: Omit<
 				const erase = (cell: Ref) => {
 					const v = cell.get();
 					if (v.vt !== 8192) throw new VbaRuntimeError(13);
+					// An element of an array in a Variant is on loan, or a loop walks the array.
+					if (v.v.held > 0 && !(cell instanceof ArrayCell)) throw new VbaRuntimeError(10);
 					v.v.erase();
 					return undefined;
 				};
@@ -211,28 +218,60 @@ export const SIMPLE: Omit<
 	},
 	Print: (c, s) => {
 		if (s.channel === 'file') return filePrintStatement(c, s.fileNumber as Expression, s.items);
-		const parts: Part<PrintPart[]>[] = s.items.map((item) => {
-			const value = item.value ? c.x.scalar(item.value) : null;
+		const { items } = s;
+		const values = valueList(
+			c.x,
+			items.map((item) => item.value),
+		);
+		const partsOf = (v: Value | undefined, i: number, f: Frame): PrintPart[] => {
+			const item = items[i] as (typeof items)[number];
 			const sep: PrintPart[] = item.separator ? [{ sep: item.separator }] : [];
-			return (f: Frame) => {
-				const make = (v: Value | null): PrintPart[] => {
-					if (item.form === 'spc') return [{ spc: v ? toLng(v, f.session) : 0 }, ...sep];
-					if (item.form === 'tab') return [{ tab: v ? toLng(v, f.session) : undefined }, ...sep];
-					return v ? [{ value: v }, ...sep] : sep;
+			if (item.form === 'spc') return [{ spc: v ? toLng(v, f.session) : 0 }, ...sep];
+			if (item.form === 'tab') return [{ tab: v ? toLng(v, f.session) : undefined }, ...sep];
+			return v ? [{ value: v }, ...sep] : sep;
+		};
+		/** Prints the items one by one: what stands before one that fails has been printed. */
+		const inTurn = (
+			f: Frame,
+			list: readonly (Value | undefined)[],
+			i = 0,
+		): MaybePromise<undefined> => {
+			for (; i < list.length; i++) {
+				const at = i;
+				const v = list[at];
+				const print = (value: Value | undefined): void => {
+					const parts = partsOf(value, at, f);
+					const open: PrintPart[] = at < list.length - 1 ? [{ sep: ';' }] : [];
+					debugPrint(f.session, [...parts, ...open]);
 				};
-				if (!value) return make(null);
-				const v = value(f);
-				return v instanceof Promise ? v.then(make) : make(v);
-			};
-		});
-		c.b.emit((f) => {
-			const list = collect(parts, f);
-			const print = (groups: PrintPart[][]) => {
-				debugPrint(f.session, groups.flat());
-				return undefined;
-			};
-			return list instanceof Promise ? list.then(print) : print(list);
-		});
+				const r = v?.vt === 9 ? scalarOf(v, f.run) : v;
+				if (r instanceof Promise)
+					return r.then((value) => {
+						print(value);
+						return inTurn(f, list, at + 1);
+					});
+				print(r);
+			}
+			return undefined;
+		};
+		const plain = (v: Value | undefined): boolean => !v || v.vt < 9 || v.vt === 11 || v.vt === 20;
+		c.b.emit((f) =>
+			andThen(values(f), (list) => {
+				if (f.session.debugLine && !list.every(plain))
+					return whileAllHeld(list, () => inTurn(f, list));
+				const parts = collect(
+					list.map((v) => () => (v?.vt === 9 ? scalarOf(v, f.run) : v)),
+					f,
+				);
+				return andThen(parts, (scalars) => {
+					debugPrint(
+						f.session,
+						scalars.flatMap((v, i) => partsOf(v, i, f)),
+					);
+					return undefined;
+				});
+			}),
+		);
 	},
 	VariableDeclaration: () => undefined,
 	ConstDeclaration: () => undefined,

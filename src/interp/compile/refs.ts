@@ -4,10 +4,11 @@ import type { CallOrIndex, Expression } from '../../lang/index';
 import { VbaRuntimeError, type Ref, type Value } from '../../runtime/index';
 import { andThen, type MaybePromise } from '../async';
 import type { Frame } from '../frame';
-import { whileHeld } from '../holding';
-import { arrayIndices } from '../objects/members';
+import { whileAllHeld, whileHeld } from '../holding';
+import { arrayIndices, indexValue } from '../objects/members';
 import { ElementRef, FieldRef } from '../storage';
-import { collector, mayDrop, runsCode } from './held';
+import { isPlain } from './deferred';
+import { callsCode, collector, mayDrop, runsCode } from './held';
 import { indexed } from './indexing';
 import type { Compiler, RefEval } from './types';
 import { temp, variableRef } from './variables';
@@ -45,7 +46,7 @@ function elementPlace(x: Compiler, e: CallOrIndex, base: PlaceEval): PlaceEval {
 	const sources = e.args.map((a) => a.value);
 	const drops = mayDrop(x.ctx, sources, undefined);
 	const listOf = collector(x.ctx, parts, sources);
-	const at = (f: Frame, ref: Ref, v: Value): MaybePromise<Ref | Later> => {
+	const at = (f: Frame, ref: Ref, v: Value, known?: Value[]): MaybePromise<Ref | Later> => {
 		if (v.vt !== 8192) {
 			if (!whole) throw new VbaRuntimeError(13);
 			const value = again ? indexed(x, () => v, e.args, 'get', undefined) : whole;
@@ -54,11 +55,11 @@ function elementPlace(x: Compiler, e: CallOrIndex, base: PlaceEval): PlaceEval {
 			return v.vt === 9 ? new Later(v, found) : found(f);
 		}
 		if (parts.length === 0) return ref;
-		return andThen(listOf(f), (vals) => {
+		return andThen(known ?? listOf(f), (vals) => {
 			const find = () =>
 				andThen(arrayIndices(vals, f.run), (idx) => {
 					v.v.offset(idx);
-					return new ElementRef(v.v, idx);
+					return new ElementRef(v.v, idx, dynamic);
 				});
 			// The default member of an index may drop the array.
 			return vals.some((i) => i.vt === 9) ? whileHeld(v, find) : find();
@@ -76,6 +77,29 @@ function elementPlace(x: Compiler, e: CallOrIndex, base: PlaceEval): PlaceEval {
 			),
 		);
 	};
+	// Subscripts that call something come before a plain variable is looked at.
+	if (callsCode(x.ctx, sources, undefined) && isPlain(x.ctx, e.target))
+		return (f) =>
+			andThen(listOf(f), (vals) =>
+				whileAllHeld(vals, () =>
+					andThen(base(f), (r) => {
+						if (r instanceof Later) return from(f, r);
+						const v = r.get();
+						// An object's default member takes the subscripts as they are.
+						if (v.vt !== 8192 && whole)
+							return andThen(
+								indexValue(
+									v,
+									vals,
+									vals.map((i) => temp(i)),
+									f,
+								),
+								temp,
+							);
+						return at(f, r, v, vals);
+					}),
+				),
+			);
 	return (f) => {
 		const r = base(f);
 		return r instanceof Promise ? r.then((found) => from(f, found)) : from(f, r);
@@ -90,7 +114,8 @@ export function elementTarget(x: Compiler, e: Expression): PlaceEval | null {
 	if (!x.isVariable(e)) return null;
 	if (e.kind === 'CallOrIndex' && e.args.length > 0)
 		return elementPlace(x, e, elementTarget(x, e.target) ?? x.ref(e.target));
-	if (e.kind === 'MemberAccess' && e.object && elementTarget(x, e.object)) return x.ref(e);
+	// A field of the With record: the record is looked at first, and may be missing (error 91).
+	if (e.kind === 'MemberAccess' && (!e.object || elementTarget(x, e.object))) return x.ref(e);
 	return null;
 }
 

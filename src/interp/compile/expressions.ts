@@ -36,11 +36,13 @@ import {
 } from '../../semantic/index';
 import { andThen, type MaybeValue } from '../async';
 import { whileHeld } from '../holding';
-import { binaryOperator, scalarOf, unaryOperator } from '../ops';
+import { binaryOperator, unaryOperator } from '../ops';
 import { typeOfTest } from '../objects/type-of';
 import { invocationValue } from './calls';
 import type { CompileContext } from './context';
+import { leftWaits } from './deferred';
 import { mayDrop } from './held';
+import { operand, variantOperand, variantOperation } from './operands';
 import { memberValue, nameValue } from './names';
 import { referenceOf, type RefCompiler } from './refs';
 import { notArray } from './addresses';
@@ -76,15 +78,6 @@ function numberValue(e: NumberLiteral): Value {
 	}
 }
 
-/** The simple value of an operand: an object's default member (`Is` keeps the object). */
-function operand(ev: Eval): Eval {
-	return (f) => {
-		const v = ev(f);
-		if (v instanceof Promise) return v.then((x) => (x.vt === 9 ? scalarOf(x, f.run) : x));
-		return v.vt === 9 ? scalarOf(v, f.run) : v;
-	};
-}
-
 const HANDLERS: Table = {
 	NumberLiteral: (_x, e) => constant(numberValue(e)),
 	StringLiteral: (_x, e) => constant(vStr(e.value)),
@@ -109,7 +102,10 @@ const HANDLERS: Table = {
 			return notArray(x, e.operand);
 		const strict = !isVariant(x.ctx.typeOf(e.operand));
 		const op = unaryOperator(e.operator, strict);
-		const a = operand(x.value(e.operand));
+		const value = x.value(e.operand);
+		const a: Eval = strict
+			? operand(value)
+			: (f) => andThen(value(f), (v) => (v.vt === 9 ? variantOperand(v, e.operator, f.run) : v));
 		return (f) => {
 			const v = a(f);
 			return v instanceof Promise ? v.then((y) => op(y, f.session)) : op(v, f.session);
@@ -131,13 +127,18 @@ const HANDLERS: Table = {
 		const add = e.operator === '+' || e.operator === '-';
 		const l = raw
 			? x.value(e.left)
-			: ((add ? asCurrency(x, e.left, rt) : undefined) ?? operand(x.value(e.left)));
+			: ((add ? asCurrency(x, e.left, rt) : undefined) ??
+				(isVariant(lt) ? x.value(e.left) : operand(x.value(e.left))));
 		const r = raw
 			? x.value(e.right)
-			: ((add ? asCurrency(x, e.right, lt) : undefined) ?? operand(x.value(e.right)));
+			: ((add ? asCurrency(x, e.right, lt) : undefined) ??
+				(isVariant(rt) ? x.value(e.right) : operand(x.value(e.right))));
+		if (!raw && (isVariant(lt) || isVariant(rt))) return variantOperation(x, e, l, r, op);
 		// Only `Is` has an object as its operand: any other has read its default member by then.
 		if (raw && mayDrop(x.ctx, [e.right], undefined))
 			return (f) => andThen(l(f), (a) => whileHeld(a, () => binaryRest(a, r, op, f)));
+		if (leftWaits(x.ctx, e))
+			return (f) => andThen(r(f), (b) => andThen(l(f), (a) => op(a, b, f.session)));
 		return (f) => {
 			const a = l(f);
 			if (a instanceof Promise) return a.then((av) => binaryRest(av, r, op, f));
@@ -183,6 +184,7 @@ function binaryRest(
 export class ExpressionCompiler implements RefCompiler {
 	readonly dynamics: DynamicNames;
 	readonly constants = new DoubleConstants();
+	readonly hoisted = new Map<Expression, Eval>();
 
 	constructor(readonly ctx: CompileContext) {
 		this.dynamics = new DynamicNames(ctx);
@@ -190,6 +192,8 @@ export class ExpressionCompiler implements RefCompiler {
 
 	/** The value of an expression. */
 	value(e: Expression): Eval {
+		const ran = this.hoisted.size > 0 ? this.hoisted.get(e) : undefined;
+		if (ran) return ran;
 		return (HANDLERS[e.kind] as Handler<Expression['kind']>)(this, e as never);
 	}
 

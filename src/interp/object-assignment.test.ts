@@ -51,10 +51,16 @@ Sub Fill()
 End Sub`;
 
 describe('assignment through a returned object', () => {
-	it.each(['C', 'Object'])('stores into the object a property returns (As %s)', async (type) => {
+	it('has no place for Set in a late-bound Property Get (error 450)', async () => {
+		const body = 'Dim c As Object: Set c = New C: Set c.D("b") = New Collection';
+		const r = await run(`Sub T()\n${body}\nEnd Sub`, ['C', HOLDER]);
+		expect(r.error).toBe(450);
+	});
+
+	it('stores into the object a property returns', async () => {
 		const r = await run(
 			`Sub T()
-Dim c As ${type}: Set c = New C
+Dim c As C: Set c = New C
 c.D("a") = 5
 Set c.D("b") = New Collection
 Set c.Field = CreateObject("Scripting.Dictionary")

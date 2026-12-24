@@ -1,12 +1,17 @@
 // A call of a VBA library function: its arguments, objects' default members read first when they
 // may answer later, then the runtime's function.
-import { lenOfType, settleArguments, type Value } from '../../runtime/index';
+import type { Argument } from '../../lang/index';
+import { MISSING, lenOfType, settleArguments, toLng, toStr, type Value } from '../../runtime/index';
 import type { CallSite, Invocation } from '../../semantic/index';
 import { andThen } from '../async';
 import { whileAllHeld } from '../holding';
+import type { LibraryCall } from '../library';
+import { callByName } from '../objects/call-by-name';
+import { classInstanceOf } from '../objects/class-instance';
 import { mayWait } from '../objects/members';
+import { scalarOf } from '../ops';
 import { addressCall } from './addresses';
-import { libraryArgs } from './args';
+import { lateArgs, libraryArgs } from './args';
 import type { Compiler, Eval } from './types';
 
 /** Whether a default member the function reads may drop another of its arguments. */
@@ -31,6 +36,7 @@ export function libraryCall(x: Compiler, inv: Extract<Invocation, { kind: 'libra
 		inv.arrayBase,
 	);
 	const { name } = inv.entry;
+	if (name === 'CallByName') return byName(x, inv.site, run);
 	// An object whose default member may answer later is asked before the function runs.
 	const call: typeof run = (args, rest, f) =>
 		andThen(settleArguments(name, args, mayWait, 0, f.run.awaits), (given) =>
@@ -38,7 +44,7 @@ export function libraryCall(x: Compiler, inv: Extract<Invocation, { kind: 'libra
 				f.run.answer(run(given, more, f)),
 			),
 		);
-	const values = libraryArgs(x, inv.site);
+	const values = libraryArgs(x, name, inv.site);
 	if (inv.site.params.length + inv.site.rest.length > 1 && drops(x, inv.site))
 		return (f) =>
 			andThen(values(f), ({ args, rest }) =>
@@ -51,4 +57,38 @@ export function libraryCall(x: Compiler, inv: Extract<Invocation, { kind: 'libra
 		if (a instanceof Promise) return a.then((r) => call(r.args, r.rest, f));
 		return call(a.args, a.rest, f);
 	};
+}
+
+/** `CallByName`: an object of the program takes the caller's variables, any other their values. */
+function byName(x: Compiler, site: CallSite, run: LibraryCall): Eval {
+	const sources = [...site.params.map((a) => a?.expression ?? null), ...site.rest];
+	const argsOf = lateArgs(
+		x,
+		sources.map((value) => ({ value, name: null, byVal: false }) as unknown as Argument),
+	);
+	const fixed = site.params.length;
+	return (f) =>
+		andThen(argsOf(f), ({ refs }) => {
+			const [o, name, type] = refs.map((r) => r?.get());
+			const rest = refs.slice(fixed);
+			const instance = o && classInstanceOf(o);
+			if (!instance || !name || !type || o?.vt !== 9 || o.v === null)
+				return whileAllHeld(refs, () =>
+					f.run.answer(
+						run(
+							refs.slice(0, fixed).map((r) => r?.get()),
+							rest.map((r) => r?.get() ?? MISSING),
+							f,
+						),
+					),
+				);
+			const object = o.v;
+			return whileAllHeld(refs, () =>
+				andThen(scalarOf(name, f.run), (n) =>
+					andThen(scalarOf(type, f.run), (t) =>
+						callByName(instance, object, toStr(n, f.session), toLng(t, f.session), rest, f.run),
+					),
+				),
+			);
+		});
 }

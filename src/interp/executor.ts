@@ -71,6 +71,11 @@ export function collectGarbage(run: RunContext, depth = 0, since = 0): MaybeProm
 	);
 }
 
+const collected = (f: Frame): MaybePromise<void> => {
+	f.letGo();
+	return f.run.terminations.size > 0 ? collectGarbage(f.run, f.depth, f.since) : undefined;
+};
+
 /** Runs a frame's instructions from `from`. */
 export function execute(f: Frame, from = 0): MaybePromise<void> {
 	const code = f.code.code;
@@ -85,20 +90,23 @@ export function execute(f: Frame, from = 0): MaybePromise<void> {
 		try {
 			r = (code[pc] as (typeof code)[number]).run(f);
 		} catch (e) {
-			pc = recover(f, e, pc);
-			// What the failed statement made and dropped goes before the program continues.
-			const g = run.terminations.size > 0 ? collectGarbage(run, f.depth, f.since) : undefined;
+			// What the failed statement made and dropped goes before its error reaches Err.
+			const g = isTrappable(e) ? collected(f) : undefined;
 			if (g)
 				return continueAsync(
 					f,
 					pc,
-					g.then(() => pc),
+					g.then(() => {
+						throw e;
+					}),
 				);
+			pc = recover(f, e, pc);
 			continue;
 		}
 		if (r instanceof Promise) return continueAsync(f, pc, r);
 		const after = run.debugger?.after();
 		if (after) return continueAsync(f, pc, { after, value: r });
+		if (f.kept) f.letGo();
 		if (run.terminations.size > 0) {
 			const g = collectGarbage(run, f.depth, f.since);
 			if (g instanceof Promise)
@@ -189,11 +197,12 @@ async function continueAsync(f: Frame, at: number, pending: Pending): Promise<vo
 			}
 			const after = run.debugger?.after();
 			if (after) await after;
+			f.letGo();
 			if (run.terminations.size > 0) await collectGarbage(run, f.depth, f.since);
 			pc = next === undefined ? pc + 1 : next;
 		} catch (e) {
+			if (isTrappable(e)) await collected(f);
 			pc = recover(f, e, pc);
-			if (run.terminations.size > 0) await collectGarbage(run, f.depth, f.since);
 		}
 		if (pc >= code.length) return;
 		try {

@@ -37,6 +37,8 @@ export class RunContext {
 	debugger: RunDebugger | undefined;
 	/** Objects to check for Class_Terminate at the end of the statement that dropped them. */
 	readonly terminations = new TerminationQueue<Terminable>();
+	/** The place among the terminations of an object held since an earlier part of the statement. */
+	releasing: number | undefined;
 	/** The procedures each unhandled error left, innermost first. */
 	readonly stacks = new WeakMap<object, VbaStackFrame[]>();
 	/**
@@ -196,6 +198,6 @@ export class RunContext {
 
 	/** Queues an object to be checked when the current statement ends. */
 	queue(o: Terminable): void {
-		this.terminations.push(o, this.guard.depth);
+		this.terminations.push(o, this.guard.depth, this.releasing);
 	}
 }

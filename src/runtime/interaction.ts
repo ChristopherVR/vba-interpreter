@@ -153,6 +153,8 @@ export function callByName(
 	switch (toLng(scalar(callType), env)) {
 		case VB_METHOD:
 			return o.call(name, args);
+		// Either kind of access (3): how a late-bound expression reads a member.
+		case VB_METHOD | VB_GET:
 		case VB_GET:
 			return o.get(name, args);
 		case VB_LET: {

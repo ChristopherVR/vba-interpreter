@@ -18,6 +18,7 @@ import type { Frame } from '../frame';
 import { member, objectOf } from '../objects/members';
 import { procedureCall } from './calls';
 import { FieldRef, TempCell, read } from '../storage';
+import { isEarly } from './receiver';
 import { fail, type Access, type Compiler, type Eval } from './types';
 import { variableRef } from './variables';
 
@@ -159,11 +160,15 @@ export function memberValue(x: Compiler, e: MemberAccess | DictionaryAccess, acc
 			}
 			const name = b.name;
 			const how = access === 'call' ? 'call' : 'get';
+			const early = isEarly(x, e);
+			const read = (v: Value, f: Frame) => {
+				f.rank(v, 0);
+				return member(objectOf(v), name, how, [], undefined, f.run, undefined, early);
+			};
 			return (f: Frame) => {
 				const o = object(f);
-				if (o instanceof Promise)
-					return o.then((v) => member(objectOf(v), name, how, [], undefined, f.run));
-				return member(objectOf(o), name, how, [], undefined, f.run);
+				if (o instanceof Promise) return o.then((v) => read(v, f));
+				return read(o, f);
 			};
 		}
 		default:

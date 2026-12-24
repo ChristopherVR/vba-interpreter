@@ -38,7 +38,7 @@ async function run(source: string, ...classes: { name: string; source: string }[
 }
 
 describe('For Each over a temporary collection', () => {
-	it('keeps the collection and its items until the loop ends', async () => {
+	it('keeps the collection and its items until the procedure ends, as in Excel (for_each_group)', async () => {
 		const main = `Sub Main()
 Dim x
 For Each x In Mk()
@@ -46,7 +46,7 @@ Debug.Print "in" & x.N
 Next
 Debug.Print "after"
 End Sub`;
-		expect(await run(MAKE + main)).toEqual(['in1', 'in2', 'in3', 't1', 't2', 'after', 't3']);
+		expect(await run(MAKE + main)).toEqual(['in1', 'in2', 'in3', 'after', 't1', 't2', 't3']);
 	});
 
 	it('releases them when the loop is left early', async () => {

@@ -18,6 +18,7 @@ import type { FormInstances } from './form-instances';
 import type { LibraryDispatch } from './library';
 import type { DataStructs } from './objects/data-structs';
 import type { ClassInstance } from './objects/class-instance';
+import type { Fields } from './objects/fields';
 import type { UserForms } from './user-forms';
 import type { ModuleState } from './module-state';
 import type { RunContext, Terminable } from './run-context';
@@ -57,6 +58,8 @@ export interface Services {
 	readonly session: VbaSession;
 	readonly host: HostScope;
 	readonly library: LibraryDispatch;
+	/** A class's public variables, and what a member's result does with arguments. */
+	readonly fields: Fields;
 	/** The `Err` and `Debug` objects. */
 	readonly err: VbaObject;
 	readonly debug: VbaObject;

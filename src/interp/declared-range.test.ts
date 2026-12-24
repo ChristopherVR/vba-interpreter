@@ -58,9 +58,12 @@ describe('ReDim Preserve of an array in a Variant', () => {
 	});
 	it('takes the same type, no type, and any type without Preserve', async () => {
 		const r = await run(
-			'Dim a, b\nReDim a(5) As Long\nReDim Preserve a(6) As Long\nReDim Preserve a(7)\nDebug.Print UBound(a)\nReDim a(1) As String\nDebug.Print TypeName(a)\nReDim Preserve b(2) As Long\nDebug.Print TypeName(b)',
+			'Dim a, b\nReDim a(5) As Long\nReDim Preserve a(6) As Long\nReDim Preserve a(7)\nDebug.Print UBound(a)\nReDim a(1) As String\nDebug.Print TypeName(a)',
 		);
-		expect(r).toEqual({ out: ['7', 'String()', 'Long()'], error: 0 });
+		expect(r).toEqual({ out: ['7', 'String()'], error: 0 });
+	});
+	it('raises 13 for a Variant that holds no array', async () => {
+		expect((await run('Dim b\nReDim Preserve b(2) As Long')).error).toBe(13);
 	});
 });
 

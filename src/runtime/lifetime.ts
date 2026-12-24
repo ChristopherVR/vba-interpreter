@@ -118,6 +118,19 @@ export const countsReferences = <T extends object>(o: T): T => {
 export const isCountingStore = (o: object): boolean =>
 	(o as Record<symbol, boolean>)[COUNTS_REFERENCES] === true;
 
+/** So many objects are looked through one by one. */
+const UNMAPPED = 8;
+
+/** An object that waits, whether a later entry has replaced this one, and its place in line. */
+interface Entry<T> {
+	readonly o: T;
+	readonly depth: number;
+	readonly seq: number;
+	rank: number;
+	order: number;
+	moved: boolean;
+}
+
 /**
  * Objects waiting for the end of a statement. Each entry records the call depth and the order in
  * which it was queued: a statement of a frame collects what was queued at its depth or deeper since
@@ -125,7 +138,11 @@ export const isCountingStore = (o: object): boolean =>
  * collected by a sibling call.
  */
 export class TerminationQueue<T> {
-	private items: { readonly o: T; readonly depth: number; readonly seq: number }[] = [];
+	private items: Entry<T>[] = [];
+	/** The entry of each object: one released again keeps its place among the others. */
+	private entries: Map<unknown, Entry<T>> | undefined;
+	/** Whether an entry has another rank than 1, or another place than its number. */
+	private ranked = false;
 	private seq = 0;
 
 	get size(): number {
@@ -137,25 +154,105 @@ export class TerminationQueue<T> {
 		return this.seq;
 	}
 
-	push(o: T, depth: number): void {
-		this.items.push({ o, depth, seq: this.seq++ });
+	/** The entry of `o`: most statements leave few, which need no map. */
+	private entry(o: unknown): Entry<T> | undefined {
+		if (this.entries) return this.entries.get(o);
+		for (let i = this.items.length - 1; i >= 0; i--)
+			if (this.items[i]!.o === o) return this.items[i];
+		return undefined;
+	}
+
+	/** `order` is the place of an object held since an earlier `mark`. */
+	push(o: T, depth: number, order?: number): void {
+		const old = this.entry(o);
+		if (old) old.moved = true;
+		const seq = this.seq++;
+		const place = old?.order ?? order ?? seq;
+		if (place !== seq) this.ranked = true;
+		const entry = { o, depth, seq, rank: old?.rank ?? 1, order: place, moved: false };
+		this.items.push(entry);
+		if (this.entries) this.entries.set(o, entry);
+		else if (this.items.length > UNMAPPED) {
+			this.entries = new Map();
+			for (const item of this.items) this.entries.set(item.o, item);
+		}
+	}
+
+	/** Collects the object `v` holds, if it waits here, before (0) or after (2) others (1). */
+	rank(v: Value, rank: number): void {
+		if (this.items.length === 0 || v.vt !== 9) return;
+		const item = this.entry(v.v);
+		if (!item || item.rank === rank) return;
+		item.rank = rank;
+		this.ranked = true;
+	}
+
+	/** The place of the first of `values` that waits here. */
+	private first(values: readonly Value[]): number {
+		let place = Infinity;
+		for (const v of values)
+			if (v.vt === 9) place = Math.min(place, this.entry(v.v)?.order ?? Infinity);
+		return place;
+	}
+
+	/**
+	 * Puts what a statement made since `mark` before the first of `others`: the object of a call is
+	 * found after its arguments, but stands before them.
+	 */
+	precede(mark: number, others: readonly Value[]): void {
+		const place = this.first(others);
+		if (place >= mark) return;
+		const width = this.seq - mark + 1;
+		for (let i = this.items.length - 1; i >= 0 && this.items[i]!.seq >= mark; i--) {
+			const item = this.items[i]!;
+			if (item.order < mark) continue;
+			item.order = place - 0.5 + (0.4 * (item.order - mark)) / width;
+			this.ranked = true;
+		}
+	}
+
+	/** Puts the objects among `values` just after the first of `others`, or last without them. */
+	follow(values: readonly Value[], others?: readonly Value[]): void {
+		const place = others ? this.first(others) : this.seq;
+		if (place === Infinity) return;
+		values.forEach((v, i) => {
+			const item = v.vt === 9 ? this.entry(v.v) : undefined;
+			if (!item) return;
+			item.order = place + (0.4 * (i + 1)) / (values.length + 1);
+			this.ranked = true;
+		});
 	}
 
 	/** Removes and returns what a statement at `depth`, in a frame begun at `since`, collects. */
 	take(depth: number, since: number): T[] {
+		const only = this.items[0];
+		if (this.items.length === 1 && only && only.seq >= since && only.depth >= depth) {
+			this.items.length = 0;
+			this.entries = undefined;
+			this.ranked = false;
+			return [only.o];
+		}
 		// Sequence numbers increase. A nested release only needs the new suffix,
 		// even if many temporaries are still held by an outer call.
 		let start = this.items.length;
 		while (start > 0 && this.items[start - 1]!.seq >= since) start--;
-		const due: T[] = [];
+		const due: Entry<T>[] = [];
 		let write = start;
 		for (let i = start; i < this.items.length; i++) {
 			const item = this.items[i]!;
-			if (item.depth >= depth) due.push(item.o);
-			else this.items[write++] = item;
+			if (item.moved) continue;
+			if (item.depth >= depth) {
+				due.push(item);
+				this.entries?.delete(item.o);
+			} else this.items[write++] = item;
 		}
 		this.items.length = write;
-		return due;
+		if (this.ranked) due.sort((a, b) => a.rank - b.rank || a.order - b.order);
+		if (write === 0) {
+			this.ranked = false;
+			this.entries = undefined;
+		}
+		return due.map((item) => item.o);
 	}
 }
 

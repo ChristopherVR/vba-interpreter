@@ -129,7 +129,7 @@ and its [threat model](https://christophervr.github.io/vba-interpreter/guide/sec
 
 ## Compatibility
 
-The interpreter gives exactly the output Excel gave on **256 of 256** macros of its conformance corpus, captured
+The interpreter gives exactly the output Excel gave on **281 of 281** macros of its conformance corpus, captured
 from real Excel through its documented COM automation. The [compatibility page](https://christophervr.github.io/vba-interpreter/guide/compatibility)
 lists what is supported, the known gaps and what is refused.
 

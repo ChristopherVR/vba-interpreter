@@ -39,6 +39,8 @@ export interface LetPort<A> {
 	get(o: VbaObject, name: string, args: readonly A[]): MaybePromise<Value>;
 	/** Sees a default member's Promise before it is waited for. */
 	readonly awaits?: Awaits;
+	/** Whether `let` itself tried the default member of what the member returns. */
+	settled?(o: VbaObject): boolean;
 }
 
 /**
@@ -102,6 +104,7 @@ export function letMember<A = Value>(
 	const throughResult = (e: unknown): MaybePromise<void> => {
 		if (!(e instanceof VbaRuntimeError) || !NO_LET.has(e.number) || depth >= MAX_DEFAULT_DEPTH)
 			throw e;
+		if (port.settled?.(o)) throw e;
 		const got = port.get(o, name, args);
 		const assign = (target: Value): MaybePromise<void> => {
 			if (target.vt !== 9 || target.v === null) throw e;
