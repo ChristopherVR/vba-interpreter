@@ -13,6 +13,7 @@ import {
 	vObj,
 	type LetPlace,
 	type LetPort,
+	type MemberArguments,
 	type NamedArgs,
 	type Ref,
 	type Value,
@@ -71,6 +72,8 @@ function namedValues(args: NamedRefs | undefined, counting: boolean): NamedArgs 
 	return out;
 }
 
+const NEW_ENUM = '_newenum';
+
 /** Calls a member of an object with argument references (`value` for Let and Set). */
 export function member(
 	o: VbaObject,
@@ -104,7 +107,12 @@ export function member(
 			'private',
 			o.contract(name, access),
 		);
-	if (name.toLowerCase() === '_newenum' && o.enumerate && args.length === 0)
+	if (
+		args.length === 0 &&
+		name.length === NEW_ENUM.length &&
+		name.toLowerCase() === NEW_ENUM &&
+		o.enumerate
+	)
 		return vObj(enumerator(o));
 	const waits = made(args, run);
 	if (waits) return waits.then(() => member(o, name, access, args, named, run, value));
@@ -114,17 +122,29 @@ export function member(
 		case 'get':
 		case 'call': {
 			const given = { args: list, named: namedValues(named, counting) };
-			return andThen(settleMember(o, name, given, mayWait, run.awaits), (a) => {
-				const r = access === 'get' ? o.get(name, a.args, a.named) : o.call(name, a.args, a.named);
-				if (counting) return r;
-				return run.answer(r, hosted);
-			});
+			const a = settleMember(o, name, given, mayWait, run.awaits);
+			return a instanceof Promise
+				? a.then((settled) => ask(o, name, access, settled, counting, run))
+				: ask(o, name, access, a, counting, run);
 		}
 		case 'set':
 			// A store that counts its references (a Dictionary) holds the object counted.
 			if (!counting) escape(value as Value);
 			return done(run.answer(o.set(name, list, value as VObj, namedValues(named, counting))));
 	}
+}
+
+/** Reads or calls a host member; one that counts references gives values counted already. */
+function ask(
+	o: VbaObject,
+	name: string,
+	access: 'get' | 'call',
+	{ args, named }: MemberArguments,
+	counting: boolean,
+	run: RunContext,
+): MaybeValue {
+	const r = access === 'get' ? o.get(name, args, named) : o.call(name, args, named);
+	return counting ? r : run.answer(r, hosted);
 }
 
 /** A host may keep the array or record it answers with, so what the program stores in it too. */

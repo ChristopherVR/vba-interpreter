@@ -1,7 +1,7 @@
 // The operands of operators: an object's default member is read for its value, and what a Variant
 // that holds an object does is not what a variable declared as one does (conformance case
 // operand_order).
-import type { BinaryExpression } from '../../lang/index';
+import type { BinaryExpression, Expression } from '../../lang/index';
 import { VbaRuntimeError, type Value, type VbaSession } from '../../runtime/index';
 import { andThen, type MaybeValue } from '../async';
 import type { Frame } from '../frame';
@@ -11,6 +11,7 @@ import type { RunContext } from '../run-context';
 import { leftWaits } from './deferred';
 import { mayDrop } from './held';
 import type { Compiler, Eval } from './types';
+import { ownScalar } from './variables';
 
 /** The simple value of an operand: an object's default member (`Is` keeps the object). */
 export function operand(ev: Eval): Eval {
@@ -19,6 +20,27 @@ export function operand(ev: Eval): Eval {
 		if (v instanceof Promise) return v.then((x) => (x.vt === 9 ? scalarOf(x, f.run) : x));
 		return v.vt === 9 ? scalarOf(v, f.run) : v;
 	};
+}
+
+/** Whether `e` never gives an object: a literal, a variable of a scalar type, or an operation. */
+export function isSimple(x: Compiler, e: Expression): boolean {
+	switch (e.kind) {
+		case 'NumberLiteral':
+		case 'StringLiteral':
+		case 'Binary':
+			return true;
+		case 'Paren':
+			return isSimple(x, e.expression);
+		case 'Name': {
+			const b = x.ctx.binding(e);
+			return (
+				(b?.kind === 'variable' || b?.kind === 'param' || b?.kind === 'result') &&
+				ownScalar(b.symbol) !== null
+			);
+		}
+		default:
+			return false;
+	}
 }
 
 /** Operators for which a Variant that holds Nothing is no number (13); `=` and `&` raise 91. */

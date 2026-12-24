@@ -34,6 +34,7 @@ import {
 } from '../runtime/index';
 import type { MaybeValue } from './async';
 import type { RunContext } from './run-context';
+import { withWhole } from './whole-ops';
 
 export type BinaryFn = (a: Value, b: Value, s: VbaSession) => Value;
 export type UnaryFn = (a: Value, s: VbaSession) => Value;
@@ -48,7 +49,11 @@ export interface OperatorFlags {
 }
 
 /** The function of a binary operator (`Is` compares objects and needs no default values). */
-export function binaryOperator(op: BinaryOperator, flags: OperatorFlags): BinaryFn {
+export const binaryOperator = (op: BinaryOperator, flags: OperatorFlags): BinaryFn =>
+	withWhole(op, fullOperator(op, flags));
+
+/** The runtime's operator alone. */
+export function fullOperator(op: BinaryOperator, flags: OperatorFlags): BinaryFn {
 	const { strict, typed } = flags;
 	const compare: CompareMode = flags.compareText ? 1 : 0;
 	switch (op) {

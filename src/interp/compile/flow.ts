@@ -11,12 +11,13 @@ import type { StatementHandlers } from './statement-types';
  * depth limit; the procedure's own On Error cannot trap it (its callers can), as in Office.
  */
 function pushReturn(f: Frame, back: number): void {
-	if (f.gosub.length >= f.run.guard.limits.maxCallDepth) {
+	const returns = (f.gosub ??= []);
+	if (returns.length >= f.run.guard.limits.maxCallDepth) {
 		const e = new VbaRuntimeError(28);
 		f.run.untrappable.set(e, f);
 		throw e;
 	}
-	f.gosub.push(back);
+	returns.push(back);
 }
 
 /** Where a GoSub jumps from, for a For Each: it comes back, so it frees nothing, but may go in. */
@@ -53,7 +54,7 @@ export const FLOW: Pick<
 	Return: (c) => {
 		const from = c.b.pc;
 		c.b.emit((f) => {
-			const back = f.gosub.pop();
+			const back = f.gosub?.pop();
 			if (back === undefined) throw new VbaRuntimeError(3);
 			return jumpedTo(f, back, from);
 		});

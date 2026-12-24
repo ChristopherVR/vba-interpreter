@@ -55,12 +55,29 @@ export const whileHeld = <T>(v: Value, work: () => MaybePromise<T>): MaybePromis
 
 /** `whileHeld` for a list of arguments or indexes. */
 export function whileAllHeld<T>(
-	list: Iterable<Value | Ref | null | undefined>,
+	list: readonly (Value | Ref | null | undefined)[],
 	work: () => MaybePromise<T>,
+	/** The rest of the list, held after it. */
+	more: readonly (Value | Ref | null | undefined)[] = NONE,
 ): MaybePromise<T> {
-	const held: Value[] = [];
-	for (const x of list) hold(x, held);
-	return held.length === 0 ? work() : letGo(held, work);
+	const held = more.length === 0 ? allHeld(list) : allHeld(more, allHeld(list));
+	return held ? letGo(held, work) : work();
+}
+
+const NONE: readonly never[] = [];
+
+/** Retains what `list` stands for and adds it to `held`, made for the first that needs it. */
+function allHeld(
+	list: readonly (Value | Ref | null | undefined)[],
+	held?: Value[],
+): Value[] | undefined {
+	for (let i = 0; i < list.length; i++) {
+		const v = toHold(list[i]);
+		if (!v) continue;
+		retain(v);
+		(held ??= []).push(v);
+	}
+	return held;
 }
 
 /** Runs `work`, then releases what is `held`. */

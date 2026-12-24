@@ -81,6 +81,12 @@ function given(param: ParamSymbol, arg: Ref, run: RunContext): MaybePromise<Ref>
 	return andThen(lateScalar(type.vt, v, run), (x) => new TempCell(x));
 }
 
+/** An argument that is a scalar of the parameter's own type already. */
+const fitting = (param: ParamSymbol | undefined, arg: Ref): boolean =>
+	param?.type.kind === 'scalar' &&
+	(arg instanceof TempCell || arg instanceof ScalarCell) &&
+	arg.value.vt === param.type.vt;
+
 /** The parameters of a procedure that convert their arguments; null when all are Variants. */
 const typed = new WeakMap<BoundProcedure, readonly ParamSymbol[] | null>();
 
@@ -97,6 +103,7 @@ export function lateArguments(
 		typed.set(proc, params);
 	}
 	if (params === null) return args;
+	if (args.every((a, i) => !a || fitting(params[i], a))) return args;
 	const formals = params;
 	const out = args.map((a) => (a ? variableOf(a) : a));
 	const from = (start: number): MaybePromise<Args> => {

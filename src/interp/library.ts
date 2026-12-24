@@ -117,7 +117,8 @@ export class LibraryDispatch {
 			};
 		const f = fn as RuntimeFn;
 		const n = entry.paramArray ? entry.params.length - 1 : entry.params.length;
-		const pad = (args: readonly (Value | undefined)[]): (Value | undefined)[] => {
+		const pad = (args: readonly (Value | undefined)[]): readonly (Value | undefined)[] => {
+			if (args.length === n) return args;
 			const out = args.slice(0, n);
 			while (out.length < n) out.push(undefined);
 			return out;

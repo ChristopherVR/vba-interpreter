@@ -16,19 +16,19 @@ import type { RunContext } from './run-context';
 
 export class Frame {
 	/** The subject of each With block, by block id: undefined outside the block (error 91). */
-	readonly with: (Value | undefined)[] = [];
+	with: (Value | undefined)[] | undefined;
 	/** The storage of a With block over a user-defined type: `.X` reads and writes the variable. */
-	readonly withRefs: (Ref | undefined)[] = [];
+	withRefs: (Ref | undefined)[] | undefined;
 	/** Per-loop state (For limits and step, For Each iterators), by loop id. */
 	readonly loops: unknown[] = [];
 	/** Results of calls that run ahead of the expression around them (compile/deferred.ts). */
 	/** Results of the statement's calls that something else held too when they returned. */
 	kept: { readonly v: Value; readonly order: number; rank: number }[] | undefined;
 	/** Arrays in Variants that an argument list being evaluated has locked. */
-	locking: VbaArray[] = [];
+	locking: VbaArray[] | undefined;
 	private ran: Map<object, Value> | undefined;
 	/** Return points of GoSub. */
-	readonly gosub: number[] = [];
+	gosub: number[] | undefined;
 	readonly handler = new ErrorHandlerState();
 	/** The call depth of this activation (Class_Terminate checks use it). */
 	readonly depth: number;
@@ -50,7 +50,7 @@ export class Frame {
 		readonly me: VbaObject | null,
 		readonly instance: ClassInstance | null,
 		/** The procedure's Static locals (per instance in a class module). */
-		readonly statics: Ref[],
+		readonly statics: readonly Ref[],
 	) {
 		this.depth = run.guard.depth;
 		this.since = run.terminations.mark;

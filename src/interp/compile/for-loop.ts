@@ -18,20 +18,22 @@ import {
 	toDbl,
 	vInt,
 	vLng,
+	type VLng,
 	type Value,
 	type VbaSession,
 } from '../../runtime/index';
 import { isVariant } from '../../semantic/index';
 import { andThen, type MaybePromise } from '../async';
 import type { Frame } from '../frame';
+import type { ScalarCell } from '../storage';
 import { scalarOf } from '../ops';
 import { scalarAlone, valueAlone } from './ahead';
 import { collect } from './collect';
 import type { Target } from './builder';
 import type { StatementCompilerLike } from './statement-types';
 import { assignTo } from './stores';
-import type { Eval } from './types';
-import { variableRef } from './variables';
+import type { Eval, Step } from './types';
+import { ownScalar, variableRef } from './variables';
 
 class ForState {
 	/** The value being stored into the counter. */
@@ -241,7 +243,7 @@ export function forNext(c: StatementCompilerLike, s: ForStatement, id: number, b
 			? r.then(() => readBack(counter, f, check))
 			: readBack(counter, f, check);
 	};
-	c.b.emit((f) => {
+	const count: Step = (f) => {
 		const st = stateOf(s, id, vt, basic, f);
 		// A jump into the body, or a For statement that failed under Resume Next.
 		if (!st.ready) throw new VbaRuntimeError(92);
@@ -265,5 +267,20 @@ export function forNext(c: StatementCompilerLike, s: ForStatement, id: number, b
 		}
 		const cur = counter(f);
 		return cur instanceof Promise ? cur.then((v) => slow(f, st, v)) : slow(f, st, cur);
+	};
+	// The usual counter, a local Long, counts here until it would overflow.
+	const own = b?.kind === 'variable' && vt === VT.Long ? ownScalar(b.symbol) : null;
+	if (own === null) {
+		c.b.emit(count);
+		return;
+	}
+	c.b.emit((f) => {
+		const st = f.loops[id] as ForState | undefined;
+		if (!st?.ready || st.stepNum === null || st.endNum === null) return count(f);
+		const cell = f.slots[own] as ScalarCell;
+		const n = (cell.value as VLng).v + st.stepNum;
+		if (n < -2147483648 || n > 2147483647) return count(f);
+		cell.value = vLng(n);
+		return (st.up ? n > st.endNum : n < st.endNum) ? undefined : body.pc;
 	});
 }

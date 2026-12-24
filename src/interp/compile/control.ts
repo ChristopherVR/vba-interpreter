@@ -215,7 +215,7 @@ export const CONTROL: Pick<
 			// The record lives as long as the block, whatever becomes of where it was found.
 			const { holds } = c.x.ctx.services.udtType(block.subjectType.udt);
 			enter<Ref>(storage, (f, ref) => {
-				f.withRefs[id] = ref;
+				(f.withRefs ??= [])[id] = ref;
 				if (holds) hold(f, id, ref.get());
 			});
 			c.block(s.body);
@@ -232,17 +232,18 @@ export const CONTROL: Pick<
 
 /** The subject of With block `id` is now `v`. */
 function hold(f: Frame, id: number, v: Value): void {
-	const old = f.with[id];
+	const subjects = (f.with ??= []);
+	const old = subjects[id];
 	retain(v);
-	f.with[id] = v;
+	subjects[id] = v;
 	if (old) release(old);
 }
 
 /** With block `id` has no subject: it ended, or its subject could not be evaluated. */
 function leave(f: Frame, id: number): undefined {
-	const old = f.with[id];
-	f.with[id] = undefined;
-	f.withRefs[id] = undefined;
+	const old = f.with?.[id];
+	if (f.with) f.with[id] = undefined;
+	if (f.withRefs) f.withRefs[id] = undefined;
 	if (old) release(old);
 	return undefined;
 }

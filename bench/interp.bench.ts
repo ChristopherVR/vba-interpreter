@@ -21,6 +21,8 @@ interface Case {
 	/** The result as `String(value.v)`. */
 	readonly expected: string;
 	readonly globals?: Record<string, VbaObject>;
+	/** The source of a class module `Counter`. */
+	readonly classModule?: string;
 }
 
 const sync = hostClass<null>({ name: 'Host', members: { Id: { get: (_s, a) => a[0] as Value } } })(
@@ -33,6 +35,9 @@ const async = hostClass<null>({
 
 const HOST_LOOP =
 	'Function Main() As Long\n  Dim i As Long, t As Long\n  For i = 1 To 100000\n    t = t + Host.Id(1)\n  Next\n  Main = t\nEnd Function\n';
+
+const COUNTER =
+	'Private m As Long\nPublic Property Get Total() As Long\n  Total = m\nEnd Property\nPublic Property Let Total(ByVal v As Long)\n  m = v\nEnd Property\nPublic Sub Add(ByVal n As Long)\n  m = m + n\nEnd Sub\n';
 
 const CASES: Case[] = [
 	{
@@ -60,6 +65,55 @@ const CASES: Case[] = [
 			'Function Main() As Long\n  Dim a() As Variant, i As Long, j As Long, t As Variant, n As Long\n  n = 1500\n  ReDim a(1 To n)\n  For i = 1 To n\n    a(i) = (i * 7919) Mod 1000\n  Next\n  For i = 1 To n - 1\n    For j = 1 To n - i\n      If a(j) > a(j + 1) Then t = a(j): a(j) = a(j + 1): a(j + 1) = t\n    Next\n  Next\n  Main = a(1)\nEnd Function\n',
 	},
 	{
+		name: 'empty For (300k)',
+		expected: '300001',
+		source:
+			'Function Main() As Double\n  Dim i As Long\n  For i = 1 To 300000\n  Next\n  Main = i\nEnd Function\n',
+	},
+	{
+		name: 'arithmetic on Long (100k)',
+		expected: '300000',
+		source:
+			'Function Main() As Double\n  Dim i As Long, k As Long, t As Long\n  For i = 1 To 100000\n    k = i Mod 7 + 2\n    t = t + k * 2 - k - k + 3\n  Next\n  Main = t\nEnd Function\n',
+	},
+	{
+		name: 'Do While and If (100k)',
+		expected: '33333',
+		source:
+			'Function Main() As Double\n  Dim i As Long, n As Long\n  Do While i < 100000\n    i = i + 1\n    If i Mod 3 = 0 Then n = n + 1\n  Loop\n  Main = n\nEnd Function\n',
+	},
+	{
+		name: 'Sub calls (100k)',
+		expected: '100001',
+		source:
+			'Sub Nop()\nEnd Sub\nFunction Main() As Double\n  Dim i As Long\n  For i = 1 To 100000\n    Nop\n  Next\n  Main = i\nEnd Function\n',
+	},
+	{
+		name: 'Function calls, ByVal (100k)',
+		expected: '100002',
+		source:
+			'Function Plus(ByVal a As Long, ByVal b As Long) As Long\n  Plus = a + b\nEnd Function\nFunction Main() As Double\n  Dim i As Long, t As Long\n  For i = 1 To 100000\n    t = Plus(i, 2)\n  Next\n  Main = t\nEnd Function\n',
+	},
+	{
+		name: 'Function calls, ByRef (100k)',
+		expected: '100000',
+		source:
+			'Function Plus(a As Long, b As Long) As Long\n  Plus = a + b\nEnd Function\nFunction Main() As Double\n  Dim i As Long, t As Long, z As Long\n  For i = 1 To 100000\n    t = Plus(i, z)\n  Next\n  Main = t\nEnd Function\n',
+	},
+	{
+		name: 'one-dimensional array (100k)',
+		expected: '50050000',
+		source:
+			'Function Main() As Double\n  Dim a(1 To 100) As Long, i As Long, k As Long, t As Long\n  For i = 1 To 100000\n    k = i Mod 100 + 1\n    a(k) = a(k) + 1\n    t = t + a(k)\n  Next\n  Main = t\nEnd Function\n',
+	},
+	{
+		name: 'property and method of a class (50k)',
+		expected: '100000',
+		source:
+			'Function Main() As Double\n  Dim c As New Counter, i As Long\n  For i = 1 To 50000\n    c.Total = c.Total + 1\n    c.Add 1\n  Next\n  Main = c.Total\nEnd Function\n',
+		classModule: COUNTER,
+	},
+	{
 		name: 'host member calls (sync host, 100k)',
 		source: HOST_LOOP,
 		expected: '100000',
@@ -84,7 +138,18 @@ console.log(
 for (const c of CASES) {
 	const coldStart = performance.now();
 	const program = createInterpreter({
-		modules: [{ name: 'Module1', kind: 'standard', source: c.source.replace(/\n/g, '\r\n') }],
+		modules: [
+			{ name: 'Module1', kind: 'standard', source: c.source.replace(/\n/g, '\r\n') },
+			...(c.classModule
+				? [
+						{
+							name: 'Counter',
+							kind: 'class' as const,
+							source: c.classModule.replace(/\n/g, '\r\n'),
+						},
+					]
+				: []),
+		],
 		...(c.globals ? { globals: c.globals } : {}),
 	});
 	let cold = 0;

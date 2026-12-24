@@ -68,8 +68,9 @@ export class ScalarCell implements Ref {
 	constructor(
 		readonly vt: number,
 		private readonly env: VbaEnv,
+		initial: Value = defaultFor(vt),
 	) {
-		this.value = defaultFor(vt);
+		this.value = initial;
 	}
 	get(): Value {
 		return this.value;

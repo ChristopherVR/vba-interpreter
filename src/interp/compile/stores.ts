@@ -27,7 +27,7 @@ import type { Frame } from '../frame';
 import { whileHeld } from '../holding';
 import { letRef, member, objectOf } from '../objects/members';
 import { scalarOf } from '../ops';
-import { ArrayCell, LentCell, TempCell } from '../storage';
+import { ArrayCell, LentCell, TempCell, type ScalarCell } from '../storage';
 import { asDate } from './date-store';
 import { asCurrency } from './double-expression';
 import { inVariant, lockedValue } from './locked';
@@ -36,7 +36,7 @@ import { dynamicCall, invocationValue } from './calls';
 import { callsCode, mayDrop, noted, runsCode } from './held';
 import { checked, checkedOn, fieldType, isEarly, tryConversion } from './receiver';
 import type { Compiler, Eval } from './types';
-import { variableRef } from './variables';
+import { ownScalar, variableRef } from './variables';
 
 /**
  * The right-hand side as Let or Set sees it: a Let's value as it is (each place decides how much of
@@ -87,6 +87,19 @@ function variableStore(
 	const ref = variableRef(x.ctx, sym);
 	if (sym.kind === 'param' && sym.passing !== 'ByVal' && isVariant(sym.type))
 		return parameterStore(x, sym, kind, value);
+	const own = kind === 'let' ? ownScalar(sym) : null;
+	if (own !== null) {
+		const store = (f: Frame, v: Value): MaybeValue => {
+			const cell = f.slots[own] as ScalarCell;
+			if (v.vt === 9) return letRef(cell, v, f.run, 'typed');
+			cell.set(v);
+			return EMPTY;
+		};
+		return (f) => {
+			const v = value(f);
+			return v instanceof Promise ? v.then((val) => store(f, val)) : store(f, v);
+		};
+	}
 	if (kind === 'let') {
 		const kind: LetPlace =
 			sym.type.kind === 'object' ? 'object' : isVariant(sym.type) ? 'variant' : 'typed';

@@ -17,10 +17,10 @@ import type { MaybeValue } from '../async';
 import type { Frame } from '../frame';
 import { member, objectOf } from '../objects/members';
 import { procedureCall } from './calls';
-import { FieldRef, TempCell, read } from '../storage';
+import { FieldRef, TempCell, read, type ScalarCell } from '../storage';
 import { isEarly } from './receiver';
 import { fail, type Access, type Compiler, type Eval } from './types';
-import { variableRef } from './variables';
+import { ownScalar, variableRef } from './variables';
 
 export function libraryConstantValue(entry: LibraryConstant): Value {
 	if (entry.value === '') return NULL_STR;
@@ -42,6 +42,8 @@ export function bindingValue(
 		case 'param':
 		case 'implicit':
 		case 'result': {
+			const own = ownScalar(b.symbol);
+			if (own !== null) return (f) => (f.slots[own] as ScalarCell).value;
 			const ref = variableRef(x.ctx, b.symbol);
 			// `Dim o As New C`: the first use creates the object, waiting for an asynchronous
 			// Class_Initialize when there is one. A ByRef parameter may be such a variable.

@@ -5,6 +5,7 @@ import {
 	VT,
 	VbaArray,
 	VbaRuntimeError,
+	defaultFor,
 	vObj,
 	type ArrayOptions,
 	type Ref,
@@ -66,7 +67,8 @@ export class CellFactories {
 					return () => new FixedStringCell(n, env);
 				}
 				const vt = type.vt;
-				return () => new ScalarCell(vt, env);
+				const initial = defaultFor(vt);
+				return () => new ScalarCell(vt, env, initial);
 			}
 			case 'object': {
 				const cast = this.services.castObject(type);

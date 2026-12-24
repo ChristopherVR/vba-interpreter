@@ -55,6 +55,8 @@ export interface ParamPlan {
 	readonly cell: CellFactory;
 	/** What a scalar or object parameter stores, as a `VarType`: undefined for any other type. */
 	readonly stores: number | undefined;
+	/** Stores a scalar in a `ScalarCell` (a `String * n` does not). */
+	readonly scalar: boolean;
 	/** Declared as a Variant. */
 	readonly variant: boolean;
 	/** Refuses (error 13) an object that a ByRef parameter of a class type cannot hold. */

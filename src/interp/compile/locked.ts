@@ -18,7 +18,7 @@ export function locked<T>(part: Part<T>): Part<T> {
 		andThen(part(f), (r) => {
 			if (r instanceof ElementRef && r.inVariant) {
 				r.array.held++;
-				f.locking.push(r.array);
+				(f.locking ??= []).push(r.array);
 			}
 			return r;
 		});
@@ -28,7 +28,7 @@ export function locked<T>(part: Part<T>): Part<T> {
 export function unlocking<T>(work: (f: Frame) => MaybePromise<T>): (f: Frame) => MaybePromise<T> {
 	return (f) => {
 		const outer = f.locking;
-		const own: typeof outer = [];
+		const own: NonNullable<typeof outer> = [];
 		f.locking = own;
 		const end = (): void => {
 			f.locking = outer;

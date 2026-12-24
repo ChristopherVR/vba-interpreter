@@ -76,45 +76,46 @@ const collected = (f: Frame): MaybePromise<void> => {
 	return f.run.terminations.size > 0 ? collectGarbage(f.run, f.depth, f.since) : undefined;
 };
 
+// Out of the loop below, where a closure would cost every instruction a scope of its own.
+const giving = <T>(done: Promise<void>, value: T): Promise<T> => done.then(() => value);
+const failing = (done: Promise<void>, e: unknown): Promise<never> =>
+	done.then(() => {
+		throw e;
+	});
+
 /** Runs a frame's instructions from `from`. */
 export function execute(f: Frame, from = 0): MaybePromise<void> {
 	const code = f.code.code;
 	const run = f.run;
-	const guard = run.guard;
+	const { guard, terminations } = run;
+	// Set when the run starts, before its first frame.
+	const watched = run.debugger;
 	let pc = from;
 	while (pc < code.length) {
 		if (guard.step()) return resume(f, pc);
-		const before = run.debugger?.before(pc);
-		if (before) return continueAsync(f, pc, { before });
+		if (watched) {
+			const before = watched.before(pc);
+			if (before) return continueAsync(f, pc, { before });
+		}
 		let r: MaybePromise<number | undefined>;
 		try {
 			r = (code[pc] as (typeof code)[number]).run(f);
 		} catch (e) {
 			// What the failed statement made and dropped goes before its error reaches Err.
 			const g = isTrappable(e) ? collected(f) : undefined;
-			if (g)
-				return continueAsync(
-					f,
-					pc,
-					g.then(() => {
-						throw e;
-					}),
-				);
+			if (g) return continueAsync(f, pc, failing(g, e));
 			pc = recover(f, e, pc);
 			continue;
 		}
-		if (r instanceof Promise) return continueAsync(f, pc, r);
-		const after = run.debugger?.after();
-		if (after) return continueAsync(f, pc, { after, value: r });
+		if (typeof r === 'object') return continueAsync(f, pc, r);
+		if (watched) {
+			const after = watched.after();
+			if (after) return continueAsync(f, pc, { after, value: r });
+		}
 		if (f.kept) f.letGo();
-		if (run.terminations.size > 0) {
+		if (terminations.size > 0) {
 			const g = collectGarbage(run, f.depth, f.since);
-			if (g instanceof Promise)
-				return continueAsync(
-					f,
-					pc,
-					g.then(() => r),
-				);
+			if (g instanceof Promise) return continueAsync(f, pc, giving(g, r));
 		}
 		pc = r === undefined ? pc + 1 : r;
 	}

@@ -23,7 +23,7 @@ export class CompileGate {
 
 	/** The first compile error of the module, if any (raised when the module is used). */
 	moduleError(m: BoundModule): VbaProgramDiagnostic | null {
-		return this.broken.get(m) ?? null;
+		return this.broken.size === 0 ? null : (this.broken.get(m) ?? null);
 	}
 
 	/**

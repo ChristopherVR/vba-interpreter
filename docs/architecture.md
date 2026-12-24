@@ -23,6 +23,8 @@ cycles.
 | `semantic`    | `vba-interpreter/semantic`  | The AST bound into symbols, scopes, static types and call sites. No values. |
 | `exec`        | `vba-interpreter/exec`      | The executor contract: `VbaProgram`, `VbaRunResult`, limits. Types only. |
 | `interp`      | `vba-interpreter/interp`    | The tree-walking executor over the bound model.             |
+| `node`        | `vba-interpreter/node`      | The Node and Bun platform. A leaf: no other layer imports it. |
+| `browser`     | `vba-interpreter/browser`   | The web page platform. A leaf: no other layer imports it.   |
 | `conformance` | (test helper, not shipped)  | The Excel-captured corpus and `runConformance(compile)`.   |
 
 The `semantic` and `runtime` layers share the dependency-free `numeric` layer.
@@ -66,6 +68,10 @@ classes with their dependencies passed in.
      instruction answers with a Promise (an async host), the rest of that activation continues in
      `continueAsync`, and its callers see a Promise in turn. Code that never touches an async host
      never allocates a Promise.
+   - What is certain when a statement is compiled is not asked again at each step: a variable that
+     is always the activation's own `ScalarCell` (`ownScalar`) is read and stored in its slot, and
+     two whole numbers are added or compared in `whole-ops.ts`, which leaves any other operands to
+     the runtime's operator. An activation makes only the lists its call needs.
    - Errors go to the frame's `ErrorHandlerState` (On Error, Resume, Erl); unhandled ones leave
      the frame. `LimitGuard` counts steps, checks the clock and the signal every 2048 steps,
      tracks call depth (error 28), and bounds every wait on a host Promise.

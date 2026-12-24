@@ -42,7 +42,7 @@ import { invocationValue } from './calls';
 import type { CompileContext } from './context';
 import { leftWaits } from './deferred';
 import { mayDrop } from './held';
-import { operand, variantOperand, variantOperation } from './operands';
+import { isSimple, operand, variantOperand, variantOperation } from './operands';
 import { memberValue, nameValue } from './names';
 import { referenceOf, type RefCompiler } from './refs';
 import { notArray } from './addresses';
@@ -128,11 +128,11 @@ const HANDLERS: Table = {
 		const l = raw
 			? x.value(e.left)
 			: ((add ? asCurrency(x, e.left, rt) : undefined) ??
-				(isVariant(lt) ? x.value(e.left) : operand(x.value(e.left))));
+				(isVariant(lt) ? x.value(e.left) : x.scalar(e.left)));
 		const r = raw
 			? x.value(e.right)
 			: ((add ? asCurrency(x, e.right, lt) : undefined) ??
-				(isVariant(rt) ? x.value(e.right) : operand(x.value(e.right))));
+				(isVariant(rt) ? x.value(e.right) : x.scalar(e.right)));
 		if (!raw && (isVariant(lt) || isVariant(rt))) return variantOperation(x, e, l, r, op);
 		// Only `Is` has an object as its operand: any other has read its default member by then.
 		if (raw && mayDrop(x.ctx, [e.right], undefined))
@@ -199,7 +199,7 @@ export class ExpressionCompiler implements RefCompiler {
 
 	/** The simple data value (an object's default member). */
 	scalar(e: Expression): Eval {
-		return operand(this.value(e));
+		return isSimple(this, e) ? this.value(e) : operand(this.value(e));
 	}
 
 	/** A reference to the storage an expression names, or a temporary holding its value. */
@@ -271,11 +271,11 @@ export class ExpressionCompiler implements RefCompiler {
 			raw =
 				type.kind === 'udt'
 					? (f) => {
-							const record = f.withRefs[id];
+							const record = f.withRefs?.[id];
 							if (!record) throw new VbaRuntimeError(91);
 							return record.get();
 						}
-					: (f) => f.with[id] ?? NOTHING;
+					: (f) => f.with?.[id] ?? NOTHING;
 		}
 		if (type.kind !== 'object' || !type.classModule) return raw;
 		const cast = this.ctx.services.castObject(type);

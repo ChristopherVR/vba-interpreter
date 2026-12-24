@@ -148,7 +148,7 @@ export class ObjectFactory {
 			const o = v.v;
 			const instance = classInstanceOf(v);
 			if (!instance) throw new VbaRuntimeError(13);
-			if (instance.module === target) return vObj(instance);
+			if (instance.module === target) return o === instance ? v : vObj(instance);
 			if (!instance.module.implements.includes(target)) throw new VbaRuntimeError(13);
 			if (o instanceof InterfaceView && o.iface === target) return v;
 			return vObj(new InterfaceView(instance, target));

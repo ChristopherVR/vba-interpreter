@@ -31,6 +31,16 @@ export function variableRef(ctx: CompileContext, sym: VariableSymbol | ParamSymb
 	}
 }
 
+/**
+ * The frame slot of a variable that is always the activation's own `ScalarCell`: a local, a result
+ * or a ByVal parameter of a scalar type. Null for any other, a ByRef parameter included.
+ */
+export function ownScalar(sym: VariableSymbol | ParamSymbol): number | null {
+	if (sym.type.kind !== 'scalar' || sym.type.fixedLength) return null;
+	if (sym.kind === 'param') return sym.passing === 'ByVal' && !sym.paramArray ? sym.slot : null;
+	return sym.scope === 'local' || sym.scope === 'result' ? sym.slot : null;
+}
+
 /** A temporary for an expression passed ByRef: arrays and records are copied, as VBA does. */
 export const temp = (v: Value): TempCell =>
 	new TempCell(v.vt === 8192 || v.vt === 36 ? copyValue(v) : v);

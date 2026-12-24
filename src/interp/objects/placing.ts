@@ -5,13 +5,22 @@ import type { MaybeValue } from '../async';
 import { TempCell } from '../storage';
 import type { NamedRefs } from './class-instance';
 
+const NO_REST: readonly never[] = [];
+
+/** A ParamArray is the last parameter, but for the value of a Let or Set. */
+const hasParamArray = ({ params }: BoundProcedure): boolean =>
+	params.at(-1)?.paramArray === true || params.at(-2)?.paramArray === true;
+
 /** Places positional and named arguments (and a Let/Set value) on a procedure's parameters. */
 export function place(
 	proc: BoundProcedure,
 	args: readonly (Ref | null)[],
 	named: NamedRefs | undefined,
 	value: Value | undefined,
-): { args: (Ref | null)[]; rest: (Ref | null)[] } {
+): { readonly args: readonly (Ref | null)[]; readonly rest: readonly (Ref | null)[] } {
+	// As many arguments as parameters are in their places already.
+	if (!named && value === undefined && args.length === proc.params.length && !hasParamArray(proc))
+		return { args, rest: NO_REST };
 	// A ParamArray, last but for the value of a Let or Set, takes what is left in `rest`.
 	const params = proc.params.filter((p) => !p.paramArray);
 	const fixed = params.length;

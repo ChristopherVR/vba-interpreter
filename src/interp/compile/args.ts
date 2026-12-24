@@ -34,6 +34,9 @@ import { temp } from './variables';
 
 const NONE: Part<null> = () => null;
 
+/** The `rest` of a call that gives no ParamArray anything; nobody writes to it. */
+const NO_REST: readonly never[] = [];
+
 function tempOf(x: Compiler, e: Expression, copy: boolean, destination?: StaticType): Part<Ref> {
 	const v = asCurrency(x, e, destination) ?? x.value(e);
 	return (f) => {
@@ -91,7 +94,7 @@ const keptOf = (r: ElementRef): ElementRef =>
 export interface SiteArgs {
 	readonly refs: (Ref | null)[];
 	/** The ParamArray's elements: the caller's variables, temporaries, null where omitted. */
-	readonly rest: (Ref | null)[];
+	readonly rest: readonly (Ref | null)[];
 }
 
 /** The arguments of a call to a compiled procedure, as the binder matched them. */
@@ -124,11 +127,13 @@ export function siteArgs(
 		return { source: e, reads: 'now', compile };
 	});
 	if (rest.length === 0) {
-		if (items.length === 0) return () => ({ refs: [], rest: [] });
+		if (items.length === 0) return () => ({ refs: [], rest: NO_REST });
 		const listOf = listed(x, items);
 		return (f) => {
 			const r = listOf(f);
-			return r instanceof Promise ? r.then((refs) => ({ refs, rest: [] })) : { refs: r, rest: [] };
+			return r instanceof Promise
+				? r.then((refs) => ({ refs, rest: NO_REST }))
+				: { refs: r, rest: NO_REST };
 		};
 	}
 	const n = items.length;
@@ -143,12 +148,17 @@ export function siteArgs(
 	};
 }
 
+interface LibraryArgs {
+	readonly args: readonly (Value | undefined)[];
+	readonly rest: readonly Value[];
+}
+
 /** The arguments of a library call: values, undefined where omitted. */
 export function libraryArgs(
 	x: Compiler,
 	name: string,
 	site: CallSite,
-): (f: Frame) => MaybePromise<{ args: (Value | undefined)[]; rest: Value[] }> {
+): (f: Frame) => MaybePromise<LibraryArgs> {
 	const all = [...site.params.map((a) => a?.expression), ...site.rest];
 	const calls = (i: number): boolean => callsCode(x.ctx, all.slice(i + 1), undefined);
 	const params: Item<Value | Ref | undefined>[] = site.params.map((a, i) => {
@@ -168,16 +178,19 @@ export function libraryArgs(
 	});
 	const n = params.length;
 	const listOf = listed(x, [...params, ...rest], name === 'Array');
+	const places = [...params, ...rest].some((i) => i.reads === 'now');
 	const valueOf = (r: Value | Ref | undefined): Value | undefined => {
 		if (!r || !('get' in r)) return r;
 		return r instanceof KeptElement ? (r.left() ?? r).get() : r.get();
 	};
+	const split = (list: (Value | Ref | undefined)[]): LibraryArgs => {
+		// Only a part that stands where it is (`now`) gives a place instead of its value.
+		const given = places ? list.map(valueOf) : (list as (Value | undefined)[]);
+		if (rest.length === 0) return { args: given, rest: NO_REST };
+		return { args: given.slice(0, n), rest: given.slice(n) as Value[] };
+	};
 	return (f) => {
 		const r = listOf(f);
-		const split = (list: (Value | Ref | undefined)[]) => {
-			const given = list.map(valueOf);
-			return { args: given.slice(0, n), rest: given.slice(n) as Value[] };
-		};
 		return r instanceof Promise ? r.then(split) : split(r);
 	};
 }

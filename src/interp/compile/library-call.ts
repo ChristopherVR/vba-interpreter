@@ -20,6 +20,9 @@ function drops(x: Compiler, site: CallSite): boolean {
 	return given.filter((e) => e && x.ctx.typeOf(e).kind !== 'scalar').length > 1;
 }
 
+/** An argument `settleArguments` may have to look into. */
+const asked = (v: Value | undefined): boolean => v !== undefined && (v.vt === 9 || v.vt === 8192);
+
 const isObject = (v: Value | undefined): boolean => v?.vt === 9;
 
 export function libraryCall(x: Compiler, inv: Extract<Invocation, { kind: 'library' }>): Eval {
@@ -38,12 +41,14 @@ export function libraryCall(x: Compiler, inv: Extract<Invocation, { kind: 'libra
 	const { name } = inv.entry;
 	if (name === 'CallByName') return byName(x, inv.site, run);
 	// An object whose default member may answer later is asked before the function runs.
-	const call: typeof run = (args, rest, f) =>
-		andThen(settleArguments(name, args, mayWait, 0, f.run.awaits), (given) =>
+	const call: typeof run = (args, rest, f) => {
+		if (!args.some(asked) && !rest.some(asked)) return f.run.answer(run(args, rest, f));
+		return andThen(settleArguments(name, args, mayWait, 0, f.run.awaits), (given) =>
 			andThen(settleArguments(name, rest, mayWait, given.length, f.run.awaits), (more) =>
 				f.run.answer(run(given, more, f)),
 			),
 		);
+	};
 	const values = libraryArgs(x, name, inv.site);
 	if (inv.site.params.length + inv.site.rest.length > 1 && drops(x, inv.site))
 		return (f) =>
