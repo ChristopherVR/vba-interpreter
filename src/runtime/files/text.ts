@@ -4,8 +4,9 @@ import { ansiChar } from '../ansi';
 import { packBytes } from '../binary-string';
 import { scalar, toStr } from '../coerce';
 import { checkDate, dateParts } from '../date-serial';
+import { parseDate } from '../date-text';
 import { printLine, type PrintPart } from '../debug';
-import { chargeWork, DEFAULT_ENV, pollWork } from '../env';
+import { chargeWork, currentYear, DEFAULT_ENV, pollWork } from '../env';
 import { dbcsTable, isDbcs, isLead } from '../dbcs';
 import { VbaRuntimeError } from '../errors';
 import { checkStringLength } from '../limits';
@@ -13,6 +14,7 @@ import type { VbaSession } from '../session';
 import { val } from '../conversion';
 import {
 	EMPTY,
+	errorNumber,
 	NULL,
 	vBool,
 	vCur,
@@ -63,7 +65,7 @@ export function writeItem(v: Value): string {
 		case 8:
 			return `"${v.v.replaceAll('"', '""')}"`;
 		case 10:
-			return `#ERROR ${v.v}#`;
+			return `#ERROR ${errorNumber(v)}#`;
 		case 11:
 			return v.v ? '#TRUE#' : '#FALSE#';
 		case 7: {
@@ -115,20 +117,20 @@ function skipLineEnd(f: OpenFile): void {
 const isBlank = (c: number): boolean => c === 32 || c === 9;
 const endsField = (c: number): boolean => c === 44 || c === CR || c === LF || c === -1;
 
-/** How `Input #` fills one target: String takes text, a number takes Val of the field. */
-export type InputKind = 'string' | 'number' | 'value';
+/** How `Input #` fills one target, by its declared type; `value` is a Variant. */
+export type InputKind = 'string' | 'number' | 'date' | 'boolean' | 'value';
 
-/** One field of `Input #`: its text and whether it was quoted, `#`-delimited or plain. */
+/** One field of `Input #`: its text and whether it was quoted, starts with `#` or is plain. */
 interface Field {
 	readonly text: string;
 	readonly form: 'quoted' | 'hash' | 'plain';
 }
 
 /**
- * Reads one field. A quoted or `#` field ends at its closing mark; a plain field that starts like
- * a number, read into anything but a String, ends at a space too ("7 8" is two fields), and the
- * rest of a plain field ends at a comma or the line end, its trailing spaces dropped. What follows
- * a field (spaces, then one comma or line end) is skipped.
+ * Reads one field. A quoted field ends at its closing mark; a plain field that starts like a
+ * number, read into anything but a String, ends at a space too ("7 8" is two fields), and any other
+ * field, one that starts with `#` included, ends at a comma or the line end, its trailing spaces
+ * dropped. What follows a field (spaces, then one comma or line end) is skipped.
  */
 function readField(s: VbaSession, f: OpenFile, kind: InputKind): Field {
 	while (isBlank(peek(f))) f.pos++;
@@ -140,9 +142,8 @@ function readField(s: VbaSession, f: OpenFile, kind: InputKind): Field {
 		text += readChar(s, f);
 	};
 	const c = peek(f);
-	let form: Field['form'] = 'plain';
-	if (c === 34 || c === 35) {
-		form = c === 34 ? 'quoted' : 'hash';
+	const form: Field['form'] = c === 34 ? 'quoted' : c === 35 ? 'hash' : 'plain';
+	if (c === 34) {
 		f.pos++;
 		while (f.pos < f.size && peek(f) !== c) add();
 		if (f.pos < f.size) f.pos++;
@@ -163,18 +164,34 @@ function readField(s: VbaSession, f: OpenFile, kind: InputKind): Field {
 
 const NUMBER_START = /[0-9+\-.&]/;
 
-/** The value a `#...#` field stands for. */
-function hashValue(text: string): Value {
-	const t = text.trim().toUpperCase();
-	if (t === 'TRUE' || t === 'FALSE') return vBool(t === 'TRUE');
-	if (t === 'NULL') return NULL;
-	const err = /^ERROR\s+(\d+)$/.exec(t);
+/**
+ * The value a field that starts with `#` stands for: exactly `#TRUE#`, `#FALSE#`, `#NULL#` or
+ * `#ERROR n#` as `Write #` spells them, or a date between `#`s; any other text stays text.
+ */
+function hashValue(s: VbaSession, text: string): Value {
+	if (text === '#TRUE#' || text === '#FALSE#') return vBool(text === '#TRUE#');
+	if (text === '#NULL#') return NULL;
+	const err = /^#ERROR (\d+)#$/.exec(text);
 	if (err) return vErr(Number(err[1]));
-	const m = /^(?:(\d{1,4})-(\d{1,2})-(\d{1,2}))?\s*(?:(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/.exec(t);
-	if (!m || t === '') throw new VbaRuntimeError(13);
-	const days = m[1] ? Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 86400000 + 25569 : 0;
-	const secs = m[4] ? Number(m[4]) * 3600 + Number(m[5]) * 60 + Number(m[6] ?? 0) : 0;
-	return vDate(days + secs / 86400);
+	const day = text.length > 2 && text.endsWith('#') ? text.slice(1, -1) : '';
+	const date = parseDate(day, s.locale, currentYear(s));
+	return date === undefined ? vStr(text) : vDate(date);
+}
+
+/**
+ * A field read into a Date or a Boolean (Excel): text gives 0 or False, a number raises 6 unless
+ * it is written with `&H` or `&O`, and a `#` field must hold a value of that very type, else 13.
+ */
+function typedValue(s: VbaSession, { text, form }: Field, vt: 7 | 11): Value {
+	if (form === 'hash') {
+		const v = hashValue(s, text);
+		if (v.vt !== vt) throw new VbaRuntimeError(13);
+		return v;
+	}
+	const v = form === 'plain' ? plainValue(text) : EMPTY;
+	if (v.vt === 8 || v.vt === 0) return EMPTY;
+	if (!text.startsWith('&')) throw new VbaRuntimeError(6);
+	return v;
 }
 
 const NUMBER_PREFIX = /^([+-]?)(?:&H([0-9A-F]+)|&O([0-7]+)|(\d*)(?:\.(\d*))?([ED][+-]?\d+)?)/i;
@@ -230,8 +247,10 @@ export function fileInput(s: VbaSession, n: number, targets: readonly InputKind[
 		const field = readField(s, f, kind);
 		if (kind === 'string') return vStr(field.text);
 		if (kind === 'number') return field.form === 'plain' ? val(vStr(field.text), s) : vInt(0);
+		if (kind === 'date' || kind === 'boolean')
+			return typedValue(s, field, kind === 'date' ? 7 : 11);
 		if (field.form === 'quoted') return vStr(field.text);
-		return field.form === 'hash' ? hashValue(field.text) : plainValue(field.text);
+		return field.form === 'hash' ? hashValue(s, field.text) : plainValue(field.text);
 	});
 }
 

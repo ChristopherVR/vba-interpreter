@@ -18,6 +18,7 @@ import {
 	EMPTY_STR,
 	FALSE,
 	TRUE,
+	errorNumber,
 	VT,
 	vByte,
 	vCur,
@@ -157,7 +158,7 @@ export function toStr(v: Value, env: VbaEnv = DEFAULT_ENV): string {
 		case 7:
 			return dateToStr(v.v, loc);
 		case 10:
-			return `Error ${v.v}`;
+			return `Error ${errorNumber(v)}`;
 		case 9:
 			return toStr(scalar(v), env);
 		default:
@@ -253,7 +254,7 @@ export function convert(vt: number, v: Value, env: VbaEnv = DEFAULT_ENV, typed =
 	if (x.vt === 10 && vt !== VT.Error && vt !== VT.Variant) {
 		if (vt === VT.String) return vStr(toStr(x, env));
 		if (!ERROR_AS_NUMBER.has(vt)) return mismatch();
-		return coerceTo(vt, vLng(x.v), env, typed);
+		return coerceTo(vt, vLng(errorNumber(x)), env, typed);
 	}
 	// A qualified VBA.CDbl uses the library conversion, including its binary64
 	// scaling step. The bare intrinsic uses doubleOperand instead.

@@ -147,6 +147,9 @@ export const MISSING_CODE = -2147352572;
 /** The Error value an omitted optional Variant parameter holds; `IsMissing` is true for it. */
 export const MISSING: VErr = Object.freeze({ vt: 10, v: MISSING_CODE });
 
+/** The number an Error value shows and converts to: 448 for a missing argument (Excel). */
+export const errorNumber = (v: VErr): number => (v.v === MISSING_CODE ? 448 : v.v);
+
 // Constructors. They do not range-check: executors use them for literals and trusted results;
 // conversions (`coerce.ts`) validate.
 /** An Integer value. */

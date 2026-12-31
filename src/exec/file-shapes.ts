@@ -13,9 +13,11 @@ export function recordShapeOf(type: StaticType, fixedLength?: number): RecordSha
 
 const NUMBERS = new Set([2, 3, 4, 5, 6, 14, 17, 20]);
 
-/** How `Input #` fills a target: a String gets the field's text, a number Val of it, the rest its value. */
+/** How `Input #` fills a target: a String gets the field's text, a number Val of it, a Variant its value. */
 export function inputKindOf(type: StaticType): InputKind {
 	if (type.kind !== 'scalar') return 'value';
 	if (type.vt === 8) return 'string';
+	if (type.vt === 7) return 'date';
+	if (type.vt === 11) return 'boolean';
 	return NUMBERS.has(type.vt) ? 'number' : 'value';
 }
