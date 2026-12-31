@@ -3,7 +3,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { repr, type Probe } from './office-capture/probe';
 
 const root = fileURLToPath(new URL('./office-capture/', import.meta.url));
@@ -15,16 +15,25 @@ const loaded = await Promise.all(
 	areas.map(async (area) => {
 		const expected = JSON.parse(readFileSync(join(root, 'expected', `${area}.json`), 'utf8')) as {
 			results: Record<string, string>;
+			capturedOn?: string;
 		};
 		const { probes } = (await import(`./office-capture/probes/${area}.ts`)) as {
 			probes: readonly Probe[];
 		};
-		return { area, results: expected.results, probes };
+		return { area, ...expected, probes };
 	}),
 );
 
-for (const { area, results, probes } of loaded) {
+for (const { area, results, capturedOn, probes } of loaded) {
 	describe(`VBA conformance (Excel): ${area}`, () => {
+		// `CDate("4 mar")` is a day of the current year: the one Excel was asked in.
+		beforeAll(() => {
+			if (capturedOn)
+				vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${capturedOn}T12:00:00`) });
+		});
+		afterAll(() => {
+			vi.useRealTimers();
+		});
 		it('has a captured value for every probe', () => {
 			expect(probes.filter((p) => !(p.id in results)).map((p) => p.id)).toEqual([]);
 		});

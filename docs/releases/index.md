@@ -2,6 +2,7 @@
 
 | Version              | Date       | Highlights                                                                                 |
 | -------------------- | ---------- | ------------------------------------------------------------------------------------------ |
+| [0.2.140](./0.2.140) | 2027-01-01 | `CVar` of an object gives its value where one is needed.                                   |
 | [0.2.139](./0.2.139) | 2026-12-31 | `CVar` keeps an object; text functions refuse error values.                                |
 | [0.2.138](./0.2.138) | 2026-12-31 | `Input #` reads dates, Booleans and `#` fields as Excel does.                              |
 | [0.2.137](./0.2.137) | 2026-12-31 | Whole numbers overflow where they do in Excel; key constants are Integers.                 |

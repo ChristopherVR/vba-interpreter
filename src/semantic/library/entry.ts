@@ -47,7 +47,7 @@ export interface LibraryFunction {
 	/** A statement-like procedure called without a result (Randomize). */
 	readonly statement: boolean;
 	/**
-	 * May return an object (CallByName, Choose, CreateObject, GetObject, IIf, Switch): using the
+	 * May return an object (CallByName, Choose, CreateObject, CVar, GetObject, IIf, Switch): using the
 	 * result as a value may read its default member.
 	 */
 	readonly mayReturnObject: boolean;

@@ -83,7 +83,7 @@ export const CONVERSION: readonly LibraryFunction[] = [
 	fn('CLngPtr', 'cLngPtr', 'conversion', 'Expression', { returns: 'LongPtr' }),
 	fn('CSng', 'cSng', 'conversion', 'Expression', { returns: 'Single' }),
 	fn('CStr', 'cStr', 'conversion', 'Expression', { returns: 'String' }),
-	fn('CVar', 'cVar', 'pure', 'Expression'),
+	fn('CVar', 'cVar', 'pure', 'Expression', { mayReturnObject: true }),
 	fn('CVErr', 'cVErr', 'env', 'Expression'),
 	fn('Fix', 'fix', 'env', 'Number'),
 	fn('Int', 'int', 'env', 'Number'),

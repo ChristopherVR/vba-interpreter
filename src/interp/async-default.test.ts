@@ -71,3 +71,12 @@ it('reads the conditions of IIf, Choose and Switch', async () => {
 	expect(error).toBeUndefined();
 	expect(out).toEqual(['ybTrue']);
 });
+
+it('keeps the object CVar is given and reads its value where one is needed', async () => {
+	const { out, reads, error } = await run(
+		'Dim v, w\nDebug.Print TypeName(CVar(Cell))\nSet v = CVar(Cell)\nw = CVar(Cell)\nDebug.Print TypeName(v); TypeName(w); CVar(Cell) & "!"',
+	);
+	expect(error).toBeUndefined();
+	expect(out).toEqual(['Cell', 'CellString25.5!']);
+	expect(reads).toBe(2);
+});

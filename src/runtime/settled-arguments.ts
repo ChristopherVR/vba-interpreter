@@ -9,6 +9,7 @@ import { VT, type Value } from './value';
 
 /** Functions that look at an object itself, or pass it on, and never read its default member. */
 const UNREAD: ReadonlySet<string> = new Set([
+	'cvar',
 	'array',
 	'callbyname',
 	'createobject',
