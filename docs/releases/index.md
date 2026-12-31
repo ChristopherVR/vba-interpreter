@@ -2,6 +2,7 @@
 
 | Version              | Date       | Highlights                                                                                 |
 | -------------------- | ---------- | ------------------------------------------------------------------------------------------ |
+| [0.2.137](./0.2.137) | 2026-12-31 | Whole numbers overflow where they do in Excel; key constants are Integers.                 |
 | [0.2.136](./0.2.136) | 2026-12-31 | TypeOf is False for a value that is no object; DoEvents no longer waits for a timer.       |
 | [0.2.134](./0.2.134) | 2026-12-24 | Faster loops, calls, arrays and Collections; corrected documentation.                      |
 | [0.2.131](./0.2.131) | 2026-12-24 | Evaluation order, late binding and object lifetimes measured in Excel.                     |

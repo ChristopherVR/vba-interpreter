@@ -32,6 +32,7 @@ import {
 	currencyConversion,
 	doubleExpression,
 	isVariant,
+	wholeNumberType,
 	type StaticType,
 } from '../../semantic/index';
 import { andThen, type MaybeValue } from '../async';
@@ -78,6 +79,10 @@ function numberValue(e: NumberLiteral): Value {
 	}
 }
 
+/** Whether an operand the binder calls a Variant is a whole number of a known type in Office. */
+const isWhole = (x: ExpressionCompiler, e: Expression): boolean =>
+	!x.ctx.module.basic && wholeNumberType(x.ctx.program, e) !== undefined;
+
 const HANDLERS: Table = {
 	NumberLiteral: (_x, e) => constant(numberValue(e)),
 	StringLiteral: (_x, e) => constant(vStr(e.value)),
@@ -101,7 +106,7 @@ const HANDLERS: Table = {
 		if (e.operator === 'Not' && x.ctx.typeOf(e.operand).kind === 'array')
 			return notArray(x, e.operand);
 		const strict = !isVariant(x.ctx.typeOf(e.operand));
-		const op = unaryOperator(e.operator, strict);
+		const op = unaryOperator(e.operator, strict || isWhole(x, e.operand));
 		const value = x.value(e.operand);
 		const a: Eval = strict
 			? operand(value)
@@ -119,7 +124,9 @@ const HANDLERS: Table = {
 		const lt = x.ctx.typeOf(e.left);
 		const rt = x.ctx.typeOf(e.right);
 		const op = binaryOperator(e.operator, {
-			strict: !isVariant(lt) && !isVariant(rt),
+			// `W * H` of two constants does not widen, though the binder has no type for them.
+			strict:
+				(!isVariant(lt) || isWhole(x, e.left)) && (!isVariant(rt) || isWhole(x, e.right)),
 			compareText: x.ctx.compareText,
 			typed: x.ctx.program.comparisonTyping(e.left, e.right),
 		});

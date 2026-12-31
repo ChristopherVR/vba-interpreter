@@ -1,5 +1,5 @@
-// VBA's built-in constants ([MS-VBAL] 6.1.1): the vb* enumerations as Long values and the string
-// constants (vbCrLf, vbTab, ...).
+// VBA's built-in constants ([MS-VBAL] 6.1.1): the vb* enumerations as Long values, the key codes
+// (vbKeyA, ...) as Integers and the string constants (vbCrLf, vbTab, ...).
 import { scalarType } from '../types';
 import type { LibraryConstant } from './entry';
 import { LIBRARY_ENUMS } from './enums';
@@ -28,10 +28,10 @@ const numeric = (name: string, value: number): LibraryConstant => ({
 	kind: 'constant',
 	name,
 	value,
-	type: scalarType('Long'),
+	type: scalarType(Object.hasOwn(LIBRARY_ENUMS.KeyCodeConstants, name) ? 'Integer' : 'Long'),
 });
 
-/** Every built-in constant: the `vb` enumeration values as `Long`, the text ones as `String`. */
+/** Every built-in constant: `vb` enumeration values and key codes as numbers, text as `String`. */
 export const LIBRARY_CONSTANTS: readonly LibraryConstant[] = [
 	...[...NUMERIC, ['vbObjectError', -2147221504] as const].map(([name, value]) =>
 		numeric(name, value),

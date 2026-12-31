@@ -63,7 +63,7 @@ export interface LibraryConstant {
 	readonly name: string;
 	/** Its value. */
 	readonly value: number | string;
-	/** `Long` for the numeric enum constants, `String` for vbCrLf and the like. */
+	/** `Long` for the numeric enum constants (`Integer` for key codes), `String` for vbCrLf and the like. */
 	readonly type: StaticType;
 }
 

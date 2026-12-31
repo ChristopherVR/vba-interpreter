@@ -67,12 +67,12 @@ export function lenB(v: Value, env: VbaEnv = DEFAULT_ENV): Value {
 	return s === undefined ? NULL : vLng(byteLength(s));
 }
 
-/** The storage size `Len` reports for a variable of a declared non-Variant type. */
+/** The storage size `Len` reports for a variable of a declared non-Variant type: an Integer. */
 export function lenOfType(vt: number): Value {
 	const sizes: Record<number, number> = { 2: 2, 3: 4, 4: 4, 5: 8, 6: 8, 7: 8, 11: 2, 17: 1, 20: 8 };
 	const size = sizes[vt];
 	if (size === undefined) throw new VbaRuntimeError(13);
-	return vLng(size);
+	return vInt(size);
 }
 
 /** The Long argument is coerced before the text, but range validation follows it. */

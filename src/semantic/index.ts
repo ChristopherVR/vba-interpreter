@@ -25,6 +25,7 @@ export {
 	typedLengthVt,
 	type BoundLookup,
 } from './operands';
+export { wholeNumberType, type WholeNumberLookup } from './whole-number';
 export { basicAssignment } from './bindings';
 export { BoundModule, type ModuleMemberSymbol, type ModuleOptions } from './module';
 export { BoundProcedure, ProcedureFacts, PropertyGroup } from './procedure';
