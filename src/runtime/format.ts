@@ -49,7 +49,7 @@ export function formatValue(
 	if (fmt.length > MAX_FORMAT_LENGTH) throw new VbaRuntimeError(7);
 	chargeWork(env, fmt.length);
 	const v = value.vt === 9 ? scalar(value) : value;
-	if (v.vt === 8192 || v.vt === 36) throw new VbaRuntimeError(13);
+	if (v.vt === 8192 || v.vt === 36 || v.vt === 10) throw new VbaRuntimeError(13);
 	const out = formatScalar(v, fmt, firstDay, firstWeek, env);
 	checkStringLength(out.length, env.limits);
 	return out;

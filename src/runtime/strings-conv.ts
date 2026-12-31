@@ -100,6 +100,7 @@ export function strConv(
 	)
 		throw new VbaRuntimeError(5);
 	if (v.vt === VT.Null) return NULL;
+	if (v.vt === VT.Error) throw new VbaRuntimeError(13);
 	const source =
 		v.vt === VT.Array ? fromByteArray(v, env) : v.vt === VT.String ? v : vStr(toStr(v, env));
 	const text = source.v;

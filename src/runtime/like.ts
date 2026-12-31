@@ -165,6 +165,7 @@ export function like(
 ): Value {
 	a = scalar(a);
 	b = scalar(b);
+	if (a.vt === 10 || b.vt === 10) throw new VbaRuntimeError(13);
 	if (a.vt === 1 || b.vt === 1) return NULL;
 	const text = toStr(a, env);
 	const pattern = toStr(b, env);

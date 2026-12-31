@@ -57,7 +57,6 @@ export const cLngPtr = conv(VT.LongLong);
 export const cSng = conv(VT.Single);
 /** VBA's `CStr` function (see {@link toStr} for the text of each type). */
 export const cStr = conv(VT.String);
-/** `CVar(v)`: the value itself (an object's default member). */
 /**
  * The runtime names of the C* functions that take the trailing `typed` flag. Executors read this
  * rather than keeping their own list. cVar is not one: it never range-checks.
@@ -77,7 +76,8 @@ export const TYPED_CONVERSIONS: ReadonlySet<string> = new Set([
 	'cStr',
 ]);
 
-export const cVar = (v: Value): Value => scalar(v);
+/** `CVar(v)`: the value itself. An object stays one: `Set v = CVar(o)` (Excel). */
+export const cVar = (v: Value): Value => v;
 /** `CVErr(n)`: an Error value, 0..65535. */
 export const cVErr = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => toErr(scalar(v), env);
 

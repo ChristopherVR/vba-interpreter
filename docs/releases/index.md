@@ -2,7 +2,8 @@
 
 | Version              | Date       | Highlights                                                                                 |
 | -------------------- | ---------- | ------------------------------------------------------------------------------------------ |
-| [0.2.138](./0.2.138) | 2026-12-31 | `Input #` reads dates, Booleans and `#` fields as Excel does.                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| [0.2.139](./0.2.139) | 2026-12-31 | `CVar` keeps an object; text functions refuse error values.                                |
+| [0.2.138](./0.2.138) | 2026-12-31 | `Input #` reads dates, Booleans and `#` fields as Excel does.                              |
 | [0.2.137](./0.2.137) | 2026-12-31 | Whole numbers overflow where they do in Excel; key constants are Integers.                 |
 | [0.2.136](./0.2.136) | 2026-12-31 | TypeOf is False for a value that is no object; DoEvents no longer waits for a timer.       |
 | [0.2.134](./0.2.134) | 2026-12-24 | Faster loops, calls, arrays and Collections; corrected documentation.                      |
