@@ -1,7 +1,15 @@
 // A call of a VBA library function: its arguments, objects' default members read first when they
 // may answer later, then the runtime's function.
 import type { Argument } from '../../lang/index';
-import { MISSING, lenOfType, settleArguments, toLng, toStr, type Value } from '../../runtime/index';
+import {
+	MISSING,
+	lenOfType,
+	settleArguments,
+	toLng,
+	toStr,
+	withErrorsByName,
+	type Value,
+} from '../../runtime/index';
 import type { CallSite, Invocation } from '../../semantic/index';
 import { andThen } from '../async';
 import { whileAllHeld } from '../holding';
@@ -91,7 +99,9 @@ function byName(x: Compiler, site: CallSite, run: LibraryCall): Eval {
 			return whileAllHeld(refs, () =>
 				andThen(scalarOf(name, f.run), (n) =>
 					andThen(scalarOf(type, f.run), (t) =>
-						callByName(instance, object, toStr(n, f.session), toLng(t, f.session), rest, f.run),
+						withErrorsByName(() =>
+							callByName(instance, object, toStr(n, f.session), toLng(t, f.session), rest, f.run),
+						),
 					),
 				),
 			);

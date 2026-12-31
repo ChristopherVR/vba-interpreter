@@ -1,0 +1,27 @@
+{
+    "output":  [
+                   "n 5 VBAProject Invalid procedure call or argument 1000005",
+                   "n 13 VBAProject Type mismatch 1000013",
+                   "n 1004 VBAProject Application-defined or object-defined error 1000095",
+                   "n 440 VBAProject Automation error 1000440",
+                   "n 746 VBAProject Replacements too long 1000746",
+                   "n 40000 VBAProject Application-defined or object-defined error 1000095",
+                   "n 65535 VBAProject Application-defined or object-defined error 1000095",
+                   "n 5 VBAProject Invalid procedure call or argument 1000005",
+                   "h 440 VBAProject Automation error 1000440",
+                   "h 440 VBAProject Automation error 1000440",
+                   "h 440 VBAProject Automation error 1000440",
+                   "h 11 VBAProject Division by zero 1000011",
+                   "h 13 VBAProject Type mismatch 1000013",
+                   "conv 13 VBAProject Type mismatch 1000013",
+                   "7",
+                   "get 440 VBAProject Automation error 1000440",
+                   "let 1001 VBAProject Application-defined or object-defined error 1000095",
+                   "none 438 VBAProject Object doesn\u0027t support this property or method 1000438",
+                   "late -2147220991 Src Text 3",
+                   "early 1004 Src Text 3"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

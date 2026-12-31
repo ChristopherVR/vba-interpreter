@@ -129,7 +129,7 @@ as in Excel, and `CreateObject` makes `Scripting.Dictionary`, `VBScript.RegExp` 
 
 ## Compatibility
 
-The interpreter gives exactly the output Excel gave on **282 of 282** macros of its conformance corpus, captured
+The interpreter gives exactly the output Excel gave on **283 of 283** macros of its conformance corpus, captured
 from real Excel through its documented COM automation. The [compatibility page](https://christophervr.github.io/vba-interpreter/guide/compatibility)
 lists what is supported, the known gaps and what is refused.
 

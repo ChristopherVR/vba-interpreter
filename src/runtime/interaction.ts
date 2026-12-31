@@ -139,6 +139,29 @@ export const VB_LET = 4;
 /** `vbSet` (VbCallType): {@link callByName} sets an object property; the last argument is it. */
 export const VB_SET = 8;
 
+/**
+ * What `CallByName` answers when the procedure it calls raises an error: the number, or 440
+ * ("Automation error") for an HRESULT such as `vbObjectError + 513`, with the number's own text
+ * and none of the source, description and help the error was raised with (conformance case
+ * late_callbyname_errors).
+ */
+export function errorByName(e: unknown): unknown {
+	return e instanceof VbaRuntimeError ? new VbaRuntimeError(e.number < 0 ? 440 : e.number) : e;
+}
+
+/** Runs what `CallByName` calls, with its errors as {@link errorByName} gives them. */
+export function withErrorsByName<T>(run: () => MaybePromise<T>): MaybePromise<T> {
+	const fail = (e: unknown): never => {
+		throw errorByName(e);
+	};
+	try {
+		const r = run();
+		return r instanceof Promise ? r.catch(fail) : r;
+	} catch (e) {
+		return fail(e);
+	}
+}
+
 /** `CallByName(object, procName, callType, ...args)`. */
 export function callByName(
 	object: Value,

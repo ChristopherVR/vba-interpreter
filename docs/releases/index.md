@@ -2,6 +2,7 @@
 
 | Version              | Date       | Highlights                                                                                 |
 | -------------------- | ---------- | ------------------------------------------------------------------------------------------ |
+| [0.2.144](./0.2.144) | 2027-01-01 | Errors in the procedures that CallByName calls.                                            |
 | [0.2.143](./0.2.143) | 2027-01-01 | Public variables and procedures that have the name of a class.                              |
 | [0.2.142](./0.2.142) | 2027-01-01 | Resume Next leaves a loop on one line; error 76 for a missing folder.                      |
 | [0.2.141](./0.2.141) | 2027-01-01 | A day that the month does not have is read as the year, as in Excel.                       |
