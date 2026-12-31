@@ -103,14 +103,15 @@ export class ProjectScope {
 	}
 
 	/**
-	 * A project-level name: a module (as qualifier, class or document object), else a Public member
-	 * of another module. `'ambiguous'` when two modules export it.
+	 * A project-level name: a standard or document module, else a Public member of another module,
+	 * else a class. `'ambiguous'` when two modules export it.
 	 */
 	lookup(name: string, from: BoundModule): Binding | 'ambiguous' | undefined {
 		const key = name.toLowerCase();
 		const named = this.moduleName(key);
-		if (named) return named;
-		return this.exported(this.publics.get(key)?.filter((e) => e.module !== from));
+		if (named && named.kind !== 'class') return named;
+		// A class gives its name up to a Public variable or procedure; `As Item` still finds it.
+		return this.exported(this.publics.get(key)?.filter((e) => e.module !== from)) ?? named;
 	}
 
 	/** What `Project.name` refers to: a module, or a Public member of any standard module. */
