@@ -23,6 +23,7 @@ import {
 	given,
 } from './value';
 import { BUILTIN_OBJECTS } from './objects/index';
+import { yieldToHost } from './yield-to-host';
 
 /** `IIf(expr, truePart, falsePart)`: both parts are already evaluated, as in VBA. */
 export const iif = (
@@ -237,7 +238,7 @@ export function inputBox(
 
 /** `DoEvents`: yields to the host's event loop; resolves to 0 (no open forms). */
 export function doEvents(): Promise<Value> {
-	return new Promise((resolve) => setTimeout(() => resolve(vInt(0)), 0));
+	return yieldToHost().then(() => vInt(0));
 }
 
 /** `Command()`: the command line the host gave, "" by default. */

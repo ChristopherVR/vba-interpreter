@@ -12,7 +12,7 @@ export interface ClassFacts {
 }
 
 /**
- * `TypeOf v Is name`: error 424 for a non-object, 91 for Nothing. Only the last part of a dotted
+ * `TypeOf v Is name`: False for a value that is no object, error 91 for Nothing. Only the last part of a dotted
  * name (`Excel.Range`, `VBAProject.Class1`) is compared, case-insensitively; `Object` matches
  * every object. `classOf` answers for the executor's class instances (null for a host object).
  */
@@ -21,7 +21,7 @@ export function typeIs(
 	name: string,
 	classOf?: (o: VbaObject) => ClassFacts | null,
 ): boolean {
-	if (v.vt !== 9) throw new VbaRuntimeError(424);
+	if (v.vt !== 9) return false;
 	const o = v.v;
 	if (o === null) throw new VbaRuntimeError(91);
 	const want = (name.split('.').at(-1) ?? name).toLowerCase();

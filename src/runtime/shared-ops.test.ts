@@ -88,7 +88,8 @@ describe('shared object operations', () => {
 		expect(typeIs(v, 'object')).toBe(true);
 		expect(typeIs(v, 'Worksheet')).toBe(false);
 		expect(typeIs(v, 'IShape', () => ({ name: 'C', implements: ['IShape'] }))).toBe(true);
-		expect(number(() => typeIs(vLng(1), 'Range'))).toBe(424);
+		// Excel answers False for a Variant that holds a number.
+		expect(typeIs(vLng(1), 'Range')).toBe(false);
 		expect(number(() => typeIs({ vt: 9, v: null }, 'Range'))).toBe(91);
 	});
 
