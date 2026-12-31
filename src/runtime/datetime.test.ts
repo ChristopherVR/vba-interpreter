@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { partsToSerial } from './date-serial';
-import { parseDate, windowYear } from './date-text';
+import { formatDatePattern, parseDate, windowYear } from './date-text';
 import { dateAdd, dateDiff, datePart } from './datetime-calc';
 import { date, dateS, dateSerial, now, time, timer, timeS, timeSerial, weekday } from './datetime';
 import { VbaRuntimeError } from './errors';
@@ -8,6 +8,7 @@ import { DEFAULT_ENV, fixedUtcOffset } from './env';
 import * as conversion from './conversion';
 import { cDate, TYPED_CONVERSIONS } from './conversion';
 import { isDate } from './information';
+import { EN_US } from './locale';
 import { createSession } from './session';
 import { jsDateToSerial, NULL, vBool, vDate, vDbl, vInt, vStr, type Value } from './value';
 import { weekOfYear } from './week';
@@ -51,6 +52,34 @@ describe('parseDate', () => {
 		expect(parseDate('2.5')).toBeCloseTo((2 * 60 + 5) / 1440, 12);
 		expect(parseDate('1.2.2020')).toBeUndefined();
 		expect(parseDate('Monday, January 6, 2020')).toBeUndefined();
+	});
+
+	it('takes a day that the month does not have as the year', () => {
+		// Recorded in Excel in 2027.
+		const read = (text: string): string | undefined => {
+			const serial = parseDate(text, EN_US, 2027);
+			return serial === undefined ? undefined : formatDatePattern(serial, 'yyyy-mm-dd hh:nn');
+		};
+		const expected: Record<string, string | undefined> = {
+			'Feb 28': '2027-02-28 00:00',
+			'Feb 29': '2029-02-01 00:00',
+			'Feb 30': '2030-02-01 00:00',
+			'31 Apr': '2031-04-01 00:00',
+			'0 Jan': '2000-01-01 00:00',
+			'Jan 32': '2032-01-01 00:00',
+			'2/29': '2029-02-01 00:00',
+			'31/4': '2031-04-01 00:00',
+			'31/12': '2027-12-31 00:00',
+			'0/5': '2000-05-01 00:00',
+			'12/00': '2000-12-01 00:00',
+			'10:00 Feb 30': '2030-02-01 10:00',
+			'2/99': '1999-02-01 00:00',
+			'13/25': undefined,
+			'2/30/24': undefined,
+			'Feb 30, 2024': undefined,
+		};
+		for (const [text, date] of Object.entries(expected))
+			expect([text, read(text)]).toEqual([text, date]);
 	});
 	it('takes the current year from the caller', () => {
 		expect(parseDate('3/4', DEFAULT_ENV.locale, 2001)).toBe(partsToSerial(2001, 3, 4));

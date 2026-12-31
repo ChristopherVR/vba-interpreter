@@ -131,11 +131,13 @@ function resolveDate(
 ): [number, number, number] | undefined {
 	const yr = (t: DateNum): number =>
 		t.digits <= 2 ? windowYear(t.value, twoDigitYearMax(loc)) : t.value;
+	const day = (m: number, d: DateNum): [number, number, number] => [year, m, d.value];
 	const tries: [number, number, number][] = [];
 	const [a, b, c] = n;
 	if (month !== undefined) {
 		if (n.length === 1 && a)
-			tries.push(a.value > 31 || a.digits > 2 ? [yr(a), month, 1] : [year, month, a.value]);
+			// A day that the month does not have is the year: "Feb 30" is 2030-02-01.
+			tries.push(...(a.digits > 2 ? [] : [day(month, a)]), [yr(a), month, 1]);
 		else if (n.length === 2 && a && b) {
 			// A number written with three or more digits is the year; otherwise the locale's order
 			// decides which of the two is the year ("5-Jan-20" is 2005-01-20 in y/m/d order).
@@ -159,7 +161,8 @@ function resolveDate(
 		if (a.value > 31 || a.digits > 2) tries.push([yr(a), b.value, 1]);
 		const md: [number, number, number] =
 			loc.dateOrder === 'dmy' ? [year, b.value, a.value] : [year, a.value, b.value];
-		tries.push(md, [year, md[2], md[1]]);
+		// Numbers that are no month and day of this year are a month and a year: "4/31" is 2031-04-01.
+		tries.push(md, [year, md[2], md[1]], [yr(b), a.value, 1], [yr(a), b.value, 1]);
 	} else return undefined;
 	return tries.find(([y, m, d]) => validYmd(y, m, d, loc));
 }
