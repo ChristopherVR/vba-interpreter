@@ -43,6 +43,10 @@ export class TokenCursor {
 	basic = false;
 	/** Whether a statement has ended on the current logical line (a label does not count). */
 	statementOnLine = false;
+	/** How many lines have ended before the cursor (a continued line is one). */
+	lines = 0;
+	/** How many `:` came before the statement or the end of the block at the cursor. */
+	colons = 0;
 
 	constructor(
 		private readonly tokens: readonly Token[],
@@ -82,7 +86,10 @@ export class TokenCursor {
 		else this.#index++;
 		this.#consumed++;
 		this.#last = token;
-		if (token.kind === 'newline') this.statementOnLine = false;
+		if (token.kind === 'newline') {
+			this.statementOnLine = false;
+			this.lines++;
+		}
 		return token;
 	}
 
@@ -211,12 +218,16 @@ export class TokenCursor {
 
 	/** Skips line breaks and `:` separators. */
 	skipSeparators(): void {
-		while (this.token.kind === 'newline' || this.isPunct(':')) this.advance();
+		this.colons = 0;
+		while (this.token.kind === 'newline' || this.isPunct(':')) {
+			if (this.token.kind !== 'newline') this.colons++;
+			this.advance();
+		}
 	}
 
 	/**
-	 * Reports the statement at the current token when another one precedes it on its line: `Else`,
-	 * `ElseIf` and `End If` of a block `If`, and procedure headers, start their line.
+	 * Reports the statement at the current token when another one precedes it on its line: `Else` and
+	 * `ElseIf` of a block `If`, and procedure headers, start their line (`End If` may follow a `:`).
 	 */
 	checkFirstOnLine(): void {
 		if (this.statementOnLine && !this.basic)

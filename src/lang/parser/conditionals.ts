@@ -34,8 +34,7 @@ export class ConditionalParser extends ParserPart {
 			let elseBody: Statement[] | null = null;
 			for (const loop = p.loop(); loop.continues();) {
 				const terminator = terminatorAt(p);
-				if (terminator === 'elseif' || terminator === 'else' || terminator === 'endif')
-					p.checkFirstOnLine();
+				if (terminator === 'elseif' || terminator === 'else') p.checkFirstOnLine();
 				if (terminator === 'elseif' && elseBody === null) {
 					const branchStart = p.advance();
 					const branchCondition = this.parser.expressions.parse();

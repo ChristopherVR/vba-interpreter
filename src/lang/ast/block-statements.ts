@@ -73,6 +73,8 @@ export interface SelectCaseStatement {
 
 /** A `For counter = start To end [Step step] ... Next` loop. */
 export interface ForStatement {
+	/** Present when the loop is on one line and its end follows its last statement (`: Next`). */
+	readonly oneLine?: true;
 	readonly kind: 'For';
 	readonly span: Span;
 	/** The loop variable. */
@@ -93,6 +95,8 @@ export interface ForStatement {
 
 /** A `For Each element In collection ... Next` loop. */
 export interface ForEachStatement {
+	/** Present when the loop is on one line and its end follows its last statement (`: Next`). */
+	readonly oneLine?: true;
 	readonly kind: 'ForEach';
 	readonly span: Span;
 	/** The variable that takes each element. */
@@ -121,6 +125,8 @@ export interface LoopCondition {
 
 /** A `Do ... Loop` loop, with its condition at the top, the bottom or nowhere. */
 export interface DoLoopStatement {
+	/** Present when the loop is on one line and its end follows its last statement (`: Next`). */
+	readonly oneLine?: true;
 	readonly kind: 'DoLoop';
 	readonly span: Span;
 	/** The condition, or null for an endless `Do ... Loop`. */
@@ -131,6 +137,8 @@ export interface DoLoopStatement {
 
 /** A `While condition ... Wend` loop. */
 export interface WhileStatement {
+	/** Present when the loop is on one line and its end follows its last statement (`: Next`). */
+	readonly oneLine?: true;
 	readonly kind: 'While';
 	readonly span: Span;
 	/** The condition tested before each pass. */

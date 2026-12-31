@@ -26,6 +26,8 @@ export class CodeBuilder {
 	/** The 1-based column where that statement starts. */
 	column = 0;
 	sequence: Instr['sequence'];
+	/** Where Resume Next goes when the statement being compiled fails, if not to the next one. */
+	leave: Target | undefined;
 	private nextLoop = 0;
 
 	get pc(): number {

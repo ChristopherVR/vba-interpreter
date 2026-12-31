@@ -128,11 +128,16 @@ export class FileWork {
 		return andThen(this.stat(path), (st) => (st?.kind === 'file' ? st : raise(missing)));
 	}
 
-	/** The folder at `path` (the root always is), else 76 (Path not found). */
-	needFolder(path: VbaFilePath): MaybePromise<void> {
+	/** Raises the error of a file that is not there: 76 without its folder, else 53. */
+	lacking(path: VbaFilePath): MaybePromise<never> {
+		return andThen(this.needFolder(path.slice(0, -1)), () => raise(53));
+	}
+
+	/** The folder at `path` (the root always is), else `missing` (76 Path not found). */
+	needFolder(path: VbaFilePath, missing = 76): MaybePromise<void> {
 		if (path.length === 0) return undefined;
 		return andThen(this.stat(path), (st) => {
-			if (st?.kind !== 'directory') raise(76);
+			if (st?.kind !== 'directory') raise(missing);
 		});
 	}
 

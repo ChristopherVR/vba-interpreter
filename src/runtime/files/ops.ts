@@ -107,16 +107,18 @@ export function dir(s: VbaSession, pathname?: Value, attributes?: Value): MaybeP
 export function fileLen(s: VbaSession, pathname: Value): MaybePromise<Value> {
 	const t = s.files;
 	const w = t.work('FileLen');
-	return andThen(w.needFile(t.resolve(pathArg(s, pathname))), (st) => vLng(st.size));
+	const path = t.resolve(pathArg(s, pathname));
+	return andThen(w.stat(path), (st) =>
+		st?.kind === 'file' ? vLng(st.size) : st ? raise(53) : w.lacking(path),
+	);
 }
 
 /** `FileDateTime(pathname)`: the last change, in the session's time zone. */
 export function fileDateTime(s: VbaSession, pathname: Value): MaybePromise<Value> {
 	const t = s.files;
 	const w = t.work('FileDateTime');
-	return andThen(w.stat(t.resolve(pathArg(s, pathname))), (st) =>
-		st ? fileDate(s, st.modified) : raise(53),
-	);
+	const path = t.resolve(pathArg(s, pathname));
+	return andThen(w.stat(path), (st) => (st ? fileDate(s, st.modified) : w.lacking(path)));
 }
 
 /** `GetAttr(pathname)`: 1 read-only, 2 hidden, 4 system, 16 folder, 32 archive. */
@@ -125,8 +127,8 @@ export function getAttr(s: VbaSession, pathname: Value): MaybePromise<Value> {
 	const w = t.work('GetAttr');
 	const path = t.resolve(pathArg(s, pathname));
 	return andThen(w.stat(path), (st) => {
-		if (!st) throw new VbaRuntimeError(path.length === 0 ? 76 : 53);
-		return vInt(attributeNumber(st));
+		if (st) return vInt(attributeNumber(st));
+		return path.length === 0 ? raise(76) : w.lacking(path);
 	});
 }
 
@@ -152,8 +154,9 @@ export function kill(s: VbaSession, pathname: Value): MaybePromise<void> {
 	const folder = full.slice(0, -1);
 	const pattern = full.at(-1);
 	if (pattern === undefined) throw new VbaRuntimeError(53);
-	return andThen(w.needFolder(folder), () =>
-		andThen(w.list(folder), (entries) => {
+	return andThen(w.stat(folder), (st) =>
+		// (A folder that is not there holds no such file: 53, not 76.)
+		andThen(folder.length === 0 || st?.kind === 'directory' ? w.list(folder) : [], (entries) => {
 			const victims = matchEntries(w, entries, pattern).filter((e) => isListed(e, 0));
 			if (victims.length === 0) throw new VbaRuntimeError(53);
 			const paths = victims.map((e) => [...folder, e.name]);

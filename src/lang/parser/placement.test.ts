@@ -10,10 +10,8 @@ const FIRST = 'Must be first statement on the line';
 
 describe('statements that must be first on their line', () => {
 	it.each([
-		['If a Then\nx = 1: End If', `3 ${FIRST}`],
 		['If a Then\nx = 1: Else\nx = 2\nEnd If', `3 ${FIRST}`],
 		['If a Then\nx = 1: ElseIf b Then\nx = 2\nEnd If', `3 ${FIRST}`],
-		['If a Then\nWith b\nEnd With: End If', `4 ${FIRST}`],
 	])('refuses %j', (lines, message) => expect(inside(lines)).toEqual([message]));
 	it('refuses a procedure after another statement', () => {
 		expect(messages('Dim a: Sub T()\nEnd Sub')).toEqual([`1 ${FIRST}`]);
@@ -31,13 +29,16 @@ describe('statements that must be first on their line', () => {
 		'x = 1: If a Then\ny = 1\nEnd If',
 		'Select Case a\nCase 1: If b Then\ny = 1\nEnd If\nEnd Select',
 		'If a Then\n: End If',
+		'If a Then\nx = 1: End If: y = 2',
+		'If a Then\nWith b\nEnd With: End If',
+		'For i = 1 To 2\nIf a Then\nx = 1: End If: Next',
 		'If a Then\nx = _\n1\nEnd If: x = 2',
 	])('accepts %j', (lines) => expect(inside(lines)).toEqual([]));
 	it('accepts a whole procedure on one line, and a modifier before the keyword', () => {
 		expect(messages('Public Static Sub T(): x = 1: End Sub')).toEqual([]);
 	});
 	it('leaves plain Basic as it is', () => {
-		expect(inside('If a Then\nx = 1: End If', true)).toEqual([]);
+		expect(inside('If a Then\nx = 1: Else\nEnd If', true)).toEqual([]);
 		expect(messages('Dim a: Sub T()\nEnd Sub', true)).toEqual([]);
 	});
 });

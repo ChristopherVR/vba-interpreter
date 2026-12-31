@@ -188,8 +188,8 @@ export class FileTable {
 			if (stat?.kind === 'directory') throw new VbaRuntimeError(75);
 			if (stat && stat.size > this.limits.maxFileBytes) throw new VbaRuntimeError(7);
 			if (stat && this.buffers.used + stat.size > this.buffers.max) raise(7);
+			if (!stat && !canWrite) return fs.lacking(path);
 			if (req.mode === 'Output' || !stat) {
-				if (!canWrite) throw new VbaRuntimeError(53);
 				if (stat?.readOnly) throw new VbaRuntimeError(75);
 				const empty = new Uint8Array(0);
 				return andThen(fs.write(path, empty), () => start(empty));

@@ -120,15 +120,18 @@ export const CONTROL: Pick<
 		forInit(c, s, id, exit);
 		c.b.mark(body);
 		c.b.loops.push({ kind: 'For', exit });
-		c.block(s.body);
+		c.turn(s, exit);
 		c.b.loops.pop();
+		const end = c.b.pc;
 		c.at(s);
 		c.b.sequence = undefined; // Next is lowered to a synthetic jump at the For location.
 		forNext(c, s, id, body);
+		c.leaves(end);
 		c.b.mark(exit);
 	},
 	ForEach: (c, s: ForEachStatement) => {
 		const exit = new Target();
+		const past = new Target();
 		const fetch = new Target();
 		const id = c.b.block();
 		forEachInit(c, s, id, { from: fetch, to: exit });
@@ -137,15 +140,19 @@ export const CONTROL: Pick<
 		const body = new Target();
 		c.b.mark(body);
 		c.b.loops.push({ kind: 'For', exit, cursor: id });
-		c.block(s.body);
+		c.turn(s, past);
 		c.b.loops.pop();
+		const end = c.b.pc;
 		forEachNext(c, s, id, exit, body);
+		c.leaves(end);
 		c.b.mark(exit);
 		c.b.emit((f) => {
 			const cursor = f.loops[id];
 			if (!(cursor instanceof ForEachCursor && cursor.abandoned)) closeCursor(f, id);
 			return undefined;
 		});
+		// (An error that leaves the loop keeps its array locked.)
+		c.b.mark(past);
 	},
 	DoLoop: (c, s) => {
 		const top = new Target();
@@ -162,13 +169,15 @@ export const CONTROL: Pick<
 			else jumpIf(c.b, test, exit);
 		}
 		c.b.loops.push({ kind: 'Do', exit });
-		c.block(s.body);
+		c.turn(s, exit);
 		c.b.loops.pop();
+		const end = c.b.pc;
 		if (cond && test && cond.position === 'post') {
 			c.at(cond);
 			if (cond.mode === 'While') jumpIf(c.b, test, top);
 			else jumpUnless(c.b, test, top);
 		} else c.b.jump(top);
+		c.leaves(end);
 		c.b.mark(exit);
 	},
 	While: (c, s) => {
@@ -176,7 +185,7 @@ export const CONTROL: Pick<
 		const exit = new Target();
 		c.b.mark(top);
 		jumpUnless(c.b, condition(scalarAlone(c.x, s.condition)), exit);
-		c.block(s.body);
+		c.turn(s, exit);
 		c.b.jump(top);
 		c.b.mark(exit);
 	},

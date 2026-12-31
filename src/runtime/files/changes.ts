@@ -4,7 +4,7 @@
 // statements, 70 (Permission denied) for FileSystemObject.
 import { VbaRuntimeError, raise } from '../errors';
 import type { MaybePromise } from '../host';
-import type { VbaFilePath } from '../platform';
+import type { VbaFilePath, VbaFileStat } from '../platform';
 import { withoutReadOnly } from './attributes';
 import { samePath } from './paths';
 import type { FileTable } from './table';
@@ -26,7 +26,7 @@ export function denying<T>(denied: number, work: () => MaybePromise<T>): MaybePr
 }
 
 /**
- * Copies a file: 53 without the source, 7 past the file size limit, 76 without the target's
+ * Copies a file: 53 without the source (76 for the statement without the source's folder), 7 past the file size limit, 76 without the target's
  * folder, 58 when the target exists and `overwrite` is false, `denied` for a target that is a
  * folder, read-only or open.
  */
@@ -38,7 +38,11 @@ export function copyFile(
 	overwrite: boolean,
 	denied: number,
 ): MaybePromise<void> {
-	return andThen(w.needFile(from), (src) => {
+	return andThen(w.stat(from), (found) => {
+		const lacks = !found && denied === 75 ? w.lacking(from) : undefined;
+		return andThen(lacks, () => andThen(w.needFile(from), copy));
+	});
+	function copy(src: VbaFileStat): MaybePromise<void> {
 		if (src.size > t.limits.maxFileBytes) raise(7);
 		return andThen(w.needFolder(to.slice(0, -1)), () =>
 			andThen(w.stat(to), (dst) => {
@@ -47,7 +51,7 @@ export function copyFile(
 				return denying(denied, () => andThen(w.read(from), (bytes) => w.write(to, bytes)));
 			}),
 		);
-	});
+	}
 }
 
 /**
@@ -77,7 +81,7 @@ export function refuseIntoItself(
 
 /**
  * Renames or moves a file or folder: 53 without the source, `denied` for a folder moved into
- * itself, 76 without the target's folder, 58 when the target exists.
+ * itself, 76 without the target's folder (53 for the statement), 58 when the target exists.
  */
 export function renameEntry(
 	w: FileWork,
@@ -90,7 +94,7 @@ export function renameEntry(
 		const inside =
 			src?.kind === 'directory' ? refuseIntoItself(w, from, src.id, to, denied) : undefined;
 		return andThen(inside, () =>
-			andThen(w.needFolder(to.slice(0, -1)), () =>
+			andThen(w.needFolder(to.slice(0, -1), denied === 75 ? 53 : 76), () =>
 				andThen(w.stat(to), (dst) => {
 					if (dst) raise(58);
 					return denying(denied, () => w.rename(from, to));

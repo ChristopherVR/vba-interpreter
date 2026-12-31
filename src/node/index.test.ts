@@ -115,13 +115,13 @@ describe('nodePlatform files', () => {
 		linkFolder(join(root, 'real'), join(root, 'alias'));
 		linkFolder(join(outside, 'new-dir'), join(root, 'dangling'));
 		// A path through a link is not there to read, and cannot be written.
-		expect(await errorOf('Open "link\\secret.txt" For Input As #1')).toBe(53);
-		expect(await errorOf('Open "alias\\a.txt" For Input As #1')).toBe(53);
+		expect(await errorOf('Open "link\\secret.txt" For Input As #1')).toBe(76);
+		expect(await errorOf('Open "alias\\a.txt" For Input As #1')).toBe(76);
 		expect(await errorOf('Open "link\\new.txt" For Output As #1')).toBe(75);
 		expect(await errorOf('MkDir "dangling"')).toBe(75);
 		expect(await errorOf('Open "dangling\\x.txt" For Output As #1')).toBe(75);
-		expect(await errorOf('Kill "link\\secret.txt"')).toBe(76);
-		expect(await errorOf('FileCopy "link\\secret.txt", "copy.txt"')).toBe(53);
+		expect(await errorOf('Kill "link\\secret.txt"')).toBe(53);
+		expect(await errorOf('FileCopy "link\\secret.txt", "copy.txt"')).toBe(76);
 		const { lines } = await run(
 			'Sub Main()\n  Debug.Print "[" & Dir("*", vbDirectory) & "|" & Dir() & "|" & Dir() & "]"\nEnd Sub',
 		);

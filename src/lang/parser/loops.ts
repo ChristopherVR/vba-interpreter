@@ -4,6 +4,7 @@ import type {
 	ForEachStatement,
 	ForStatement,
 	LoopCondition,
+	Statement,
 	WhileStatement,
 	WithStatement,
 } from '../ast/statements';
@@ -37,18 +38,31 @@ function variableKey(expression: Expression): string | null {
 
 /** `For`, `For Each`, `Do`, `While` and `With` blocks ([MS-VBAL] 5.4.2.3 to 5.4.2.7, 5.4.2.21). */
 export class LoopParser extends ParserPart {
+	/** The statements of a loop, and what tells whether it is on one line once its end is read. */
+	#body(kind: 'for' | 'do' | 'while', line: number): { body: Statement[]; oneLine: () => object } {
+		const { p } = this;
+		const body = this.parser.blocks.parse(kind);
+		const { colons } = p;
+		return {
+			body,
+			oneLine: () => (body.length > 0 && colons < 2 && p.lines === line ? { oneLine: true } : {}),
+		};
+	}
+
 	parseFor(): ForStatement | ForEachStatement {
 		const p = this.p;
 		const expressions = this.parser.expressions;
+		const line = p.lines;
 		const start = p.advance();
 		if (p.eatWord('each')) {
 			const element = expressions.postfix();
 			p.expectWord('in', 'In');
 			const collection = expressions.parse();
-			const body = this.parser.blocks.parse('for');
+			const { body, oneLine } = this.#body('for', line);
 			const next = this.#next(start, element);
 			return {
 				kind: 'ForEach',
+				...oneLine(),
 				span: next.span,
 				element,
 				collection,
@@ -63,10 +77,11 @@ export class LoopParser extends ParserPart {
 		p.expectWord('to', 'To');
 		const to = expressions.parse();
 		const step = p.eatWord('step') ? expressions.parse() : null;
-		const body = this.parser.blocks.parse('for');
+		const { body, oneLine } = this.#body('for', line);
 		const next = this.#next(start, counter);
 		return {
 			kind: 'For',
+			...oneLine(),
 			span: next.span,
 			counter,
 			start: from,
@@ -131,9 +146,10 @@ export class LoopParser extends ParserPart {
 
 	parseDo(): DoLoopStatement {
 		const p = this.p;
+		const line = p.lines;
 		const start = p.advance();
 		let condition = this.#condition('pre');
-		const body = this.parser.blocks.parse('do');
+		const { body, oneLine } = this.#body('do', line);
 		if (terminatorAt(p) === 'loop') {
 			const loop = p.advance();
 			const post = this.#condition('post');
@@ -141,17 +157,18 @@ export class LoopParser extends ParserPart {
 				p.error('unexpected', 'Do and Loop cannot both have a condition', loop.span);
 			condition ??= post;
 		} else p.error('block-mismatch', 'Do without Loop', start.span);
-		return { kind: 'DoLoop', span: p.spanFrom(start), condition, body };
+		return { kind: 'DoLoop', ...oneLine(), span: p.spanFrom(start), condition, body };
 	}
 
 	parseWhile(): WhileStatement {
 		const p = this.p;
+		const line = p.lines;
 		const start = p.advance();
 		const condition = this.parser.expressions.parse();
-		const body = this.parser.blocks.parse('while');
+		const { body, oneLine } = this.#body('while', line);
 		if (terminatorAt(p) === 'wend') p.advance();
 		else p.error('block-mismatch', 'While without Wend', start.span);
-		return { kind: 'While', span: p.spanFrom(start), condition, body };
+		return { kind: 'While', ...oneLine(), span: p.spanFrom(start), condition, body };
 	}
 
 	parseWith(): WithStatement {

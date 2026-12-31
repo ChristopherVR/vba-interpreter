@@ -2,6 +2,7 @@
 
 | Version              | Date       | Highlights                                                                                 |
 | -------------------- | ---------- | ------------------------------------------------------------------------------------------ |
+| [0.2.142](./0.2.142) | 2027-01-01 | Resume Next leaves a loop on one line; error 76 for a missing folder.                      |
 | [0.2.141](./0.2.141) | 2027-01-01 | A day that the month does not have is read as the year, as in Excel.                       |
 | [0.2.140](./0.2.140) | 2027-01-01 | `CVar` of an object gives its value where one is needed.                                   |
 | [0.2.139](./0.2.139) | 2026-12-31 | `CVar` keeps an object; text functions refuse error values.                                |
