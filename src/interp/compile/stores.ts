@@ -215,11 +215,24 @@ function lateSet(x: Compiler, target: Expression): boolean {
 	return kind === 'member' || kind === 'errMember' || kind === 'debugMember';
 }
 
+/** `Err`, or `VBA.Err`. */
+function isErr(x: Compiler, e: Expression): boolean {
+	const b = x.ctx.binding(e);
+	return b?.kind === 'libraryObject' && b.entry.name === 'Err';
+}
+
+/** `Err = 11` sets its default member, the number, and nothing else. */
+const errStore =
+	(x: Compiler, value: Eval): Eval =>
+	(f) =>
+		andThen(value(f), (v) => member(x.ctx.services.err, 'Number', 'let', [], undefined, f.run, v));
+
 /** Compiles a store of an already prepared value (a For counter, a For Each element). */
 export function assignTo(x: Compiler, target: Expression, kind: 'let' | 'set', value: Eval): Eval {
 	const b = x.ctx.binding(target);
 	switch (target.kind) {
 		case 'Name':
+			if (kind === 'let' && isErr(x, target)) return errStore(x, value);
 			switch (b?.kind) {
 				case 'variable':
 				case 'param':
@@ -242,6 +255,8 @@ export function assignTo(x: Compiler, target: Expression, kind: 'let' | 'set', v
 					};
 			}
 		case 'CallOrIndex': {
+			if (kind === 'let' && target.args.length === 0 && isErr(x, target.target))
+				return errStore(x, value);
 			const inv = x.ctx.invocation(target);
 			if (inv?.kind === 'dynamic' && inv.whole) return assignTo(x, target.target, kind, value);
 			if (inv?.kind === 'library' || inv?.kind === 'declare')
@@ -252,6 +267,7 @@ export function assignTo(x: Compiler, target: Expression, kind: 'let' | 'set', v
 		}
 		case 'MemberAccess':
 		case 'DictionaryAccess':
+			if (kind === 'let' && isErr(x, target)) return errStore(x, value);
 			return memberStore(x, target, kind, value);
 		// `Me = x` assigns the default member of the instance.
 		case 'Me':

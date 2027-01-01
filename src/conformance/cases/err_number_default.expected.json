@@ -1,0 +1,17 @@
+{
+    "output":  [
+                   "11 11 [  ]",
+                   "11 [  ]",
+                   "0 [ mine ]",
+                   "14 mine",
+                   "5",
+                   "7",
+                   "13 Type mismatch",
+                   "6 Overflow",
+                   "yes",
+                   "no"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}

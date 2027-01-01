@@ -83,7 +83,6 @@ export function errObject(s: VbaSession): VbaObject {
 				case '':
 				case 'number':
 					err.number = toLng(v, s);
-					if (!err.description) err.description = new VbaRuntimeError(err.number).description;
 					return;
 				case 'description':
 					err.description = toStr(v, s);
