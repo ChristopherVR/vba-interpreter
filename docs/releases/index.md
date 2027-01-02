@@ -2,6 +2,7 @@
 
 | Version              | Date       | Highlights                                                                                 |
 | -------------------- | ---------- | ------------------------------------------------------------------------------------------ |
+| [0.2.147](./0.2.147) | 2027-01-02 | A local declared after a member of its name was used is a compile error.                   |
 | [0.2.146](./0.2.146) | 2027-01-02 | Undeclared variables with type characters, and loop counters beside a host object.         |
 | [0.2.145](./0.2.145) | 2027-01-01 | Err takes a number, and Err.Number leaves the description alone.                           |
 | [0.2.144](./0.2.144) | 2027-01-01 | Errors in the procedures that CallByName calls.                                            |

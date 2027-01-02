@@ -152,4 +152,34 @@ Private r As T`),
 			]).diagnostics,
 		).toEqual([]);
 	});
+
+	it('takes a member of the module for a use of its name before a local of that name', () => {
+		const inClass = (body: string): string[] =>
+			bindProgram([
+				{
+					name: 'K',
+					kind: 'class',
+					source: `Public Total As Variant\nPublic Function Go()\n${body}\nEnd Function`,
+				},
+				{ name: 'Other', kind: 'standard', source: 'Public Held As Variant' },
+			]).diagnostics.map((d) => d.message);
+		const refused = ['Duplicate definition: Total'];
+		expect(inClass('Go = Me.Total\nDim Total')).toEqual(refused);
+		expect(inClass('Me.Total = 1\nConst Total = 3')).toEqual(refused);
+		expect(inClass('Dim o As K\nSet o = Me\nGo = o.Total\nStatic Total')).toEqual(refused);
+		expect(inClass('With Me\nGo = .Total\nEnd With\nDim Total')).toEqual(refused);
+		// What is declared first hides the member, and nothing else says which module a name is of.
+		expect(inClass('Dim Total\nGo = Me.Total')).toEqual([]);
+		expect(inClass('Dim o As Object\nSet o = Me\nGo = o.Total\nDim Total')).toEqual([]);
+		expect(inClass('Go = Other.Held\nDim Held')).toEqual([]);
+		expect(
+			bindProgram([
+				{
+					name: 'M',
+					kind: 'standard',
+					source: 'Public Total\nSub T()\nDebug.Print M.Total\nDim Total\nEnd Sub',
+				},
+			]).diagnostics.map((d) => d.message),
+		).toEqual(refused);
+	});
 });

@@ -195,6 +195,7 @@ export function bindMember(
 	use: NameUse,
 ): Binding {
 	const name = node.member.name;
+	usesOwn(ctx, name, objectBinding, objectType);
 	const qualified = objectBinding
 		? qualifiedMember(ctx, objectBinding, node.member, use)
 		: undefined;
@@ -222,6 +223,20 @@ export function bindMember(
 	}
 	ctx.dynamic();
 	return ctx.bind(node, { kind: 'member', name, objectType, dictionary: false });
+}
+
+/**
+ * `Me.Total`, `Module1.Total` and `other.Total` in the module that declares it are uses of its name
+ * like `Total` itself: a local of that name cannot be declared after them.
+ */
+function usesOwn(ctx: BindContext, name: string, object: Binding | null, type: StaticType): void {
+	const own = ctx.module;
+	const isOwn =
+		object?.kind === 'me' || object?.kind === 'module' || object?.kind === 'documentObject'
+			? object.module === own
+			: type.kind === 'object' && type.classModule?.toLowerCase() === own.name.toLowerCase();
+	const key = name.toLowerCase();
+	if (isOwn && own.members.has(key)) ctx.outerNames.add(key);
 }
 
 function qualifiedMember(
