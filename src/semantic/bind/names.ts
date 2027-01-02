@@ -137,11 +137,29 @@ function addCallee(ctx: BindContext, b: Binding): void {
 		if (proc) ctx.procedure.facts.callees.add(proc);
 }
 
+/**
+ * Whether an undeclared name can only be a variable of the procedure, whatever the host has: one
+ * that a loop counts with, or that is written with a type-declaration character (`total%`). A
+ * name that `DefInt` and the like give a type is one too where the procedure assigns to it, in a
+ * standard module of a host that lists its own names.
+ */
+function isVariable(ctx: BindContext, ref: NameRef): boolean {
+	if (ctx.module.basic || !ctx.procedure) return false;
+	const key = ref.name.toLowerCase();
+	if (ref.suffix !== null || ctx.variableNames.has(key)) return true;
+	return (
+		ctx.module.kind === 'standard' &&
+		ctx.scope.project.host.globals.size > 0 &&
+		ctx.assignedNames.has(key) &&
+		ctx.types.declared(ref, null, null, ctx.module).kind !== 'variant'
+	);
+}
+
 /** A name nothing declares: a host member at run time, an implicit local, or a compile error. */
 function undeclared(ctx: BindContext, ref: NameRef, use: NameUse, hasArgs: boolean): Binding {
 	const callLike = use === 'call' || use === 'callee' || hasArgs;
 	const explicit = ctx.module.options.explicit || ctx.watching;
-	if (ctx.scope.hasDynamicScope) {
+	if (ctx.scope.hasDynamicScope && (callLike || explicit || !isVariable(ctx, ref))) {
 		ctx.dynamic();
 		const fallback = !explicit ? ctx.fallbackLocal(ref) : null;
 		return {

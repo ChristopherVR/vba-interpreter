@@ -29,7 +29,6 @@ export const USAGE_MESSAGES = {
 	'rset-target': 'RSet allowed only on strings',
 	'type-character-mismatch': 'Type-declaration character does not match declared data type',
 	'type-character-not-allowed': 'Type-declaration character not allowed',
-	'type-character-required': 'Type-declaration character required',
 	'variable-required': "Variable required - can't assign to this expression",
 	'with-object': 'With object must be user-defined type, Object, or Variant',
 	'write-only-property': "Property Get can't be executed on write-only property",

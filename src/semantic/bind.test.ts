@@ -162,6 +162,38 @@ describe('bindProgram', () => {
 		expect(p.module('Sheet1')?.procedures[0]?.facts.dynamic).toBe(true);
 	});
 
+	it('takes names that only a variable can have as variables beside a global object', () => {
+		const source = [
+			'DefInt N',
+			'Sub Main()',
+			'For i = 1 To 2: Next',
+			'For Each v In Array(1): Next',
+			's$ = "a": s = "b"',
+			'n = 7 / 2',
+			'x = 1',
+			'Range("A1") = n2',
+			'End Sub',
+		].join('\n');
+		const kinds = (globals: string[]): (string | undefined)[] => {
+			const p = bindProgram([std('M', source)], { globalObject: true, globals });
+			expect(errors(p)).toEqual([]);
+			return statements(p, 'M.Main').flatMap((s) => {
+				const target =
+					s.kind === 'For'
+						? s.counter
+						: s.kind === 'ForEach'
+							? s.element
+							: s.kind === 'Assignment' && s.target.kind === 'Name'
+								? s.target
+								: null;
+				return target ? [p.binding(target)?.kind] : [];
+			});
+		};
+		const counters = ['implicit', 'implicit', 'implicit', 'implicit'];
+		expect(kinds([])).toEqual([...counters, 'dynamic', 'dynamic']);
+		expect(kinds(['Range'])).toEqual([...counters, 'implicit', 'dynamic']);
+	});
+
 	it('binds members of a class no class implements early, others late', () => {
 		const p = bindProgram([
 			cls(

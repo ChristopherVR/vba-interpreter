@@ -107,11 +107,15 @@ export function declareLocalConst(
 	return symbol;
 }
 
-/** Collects labels of a body before it is bound (GoTo may jump forward). */
+/** Collects labels of a body before it is bound (GoTo may jump forward), and what loops count with. */
 export function collectLocals(ctx: BindContext, body: readonly Statement[]): void {
 	const p = ctx.procedure;
 	if (!p) return;
 	forEachStatement(body, (s) => {
+		const counter = s.kind === 'For' ? s.counter : s.kind === 'ForEach' ? s.element : null;
+		if (counter?.kind === 'Name') ctx.variableNames.add(counter.name.name.toLowerCase());
+		if (s.kind === 'Assignment' && s.target.kind === 'Name')
+			ctx.assignedNames.add(s.target.name.name.toLowerCase());
 		if (s.kind === 'Label') {
 			const key = s.label.name.toLowerCase();
 			if (p.labels.has(key)) ctx.report('duplicate-declaration', s.label.span, s.label.name);

@@ -92,7 +92,7 @@ function libraryAgrees(
 	return suffix === '$' || !hasTwin(entry.name);
 }
 
-/** `x$` where `x` is declared as another type; `x` where `x$` declared it without a statement. */
+/** `x$` where `x` is declared as another type, by a statement or by its first use. */
 export function checkTypeCharacter(
 	ctx: BindContext,
 	ref: NameRef,
@@ -103,11 +103,8 @@ export function checkTypeCharacter(
 	const { suffix } = ref;
 	if (b.kind === 'implicit') {
 		const { type } = b.symbol;
-		if (suffix === null) {
-			const plain = ctx.types.declared({ ...ref, suffix: null }, null, null, ctx.module);
-			if (type.kind === 'scalar' && (plain.kind !== 'scalar' || plain.vt !== type.vt))
-				ctx.report('type-character-required', ref.span);
-		} else if (!agrees(type, suffix))
+		// (`x% = 1: x = 2`: a name without its character is the same variable.)
+		if (suffix !== null && !agrees(type, suffix))
 			ctx.report(
 				type.kind === 'variant' ? 'type-character-not-allowed' : 'type-character-mismatch',
 				ref.span,

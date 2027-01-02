@@ -61,6 +61,12 @@ export class BindContext {
 		if (this.procedure) this.procedure.facts.dynamic = true;
 	}
 
+	/** The names that loops of the procedure count with, in lower case: only variables can be. */
+	readonly variableNames = new Set<string>();
+
+	/** The names the procedure assigns to without arguments, in lower case. */
+	readonly assignedNames = new Set<string>();
+
 	/** Implicit locals that back undeclared names resolved at run time, by lower-case name. */
 	private readonly fallbacks = new Map<string, VariableSymbol>();
 

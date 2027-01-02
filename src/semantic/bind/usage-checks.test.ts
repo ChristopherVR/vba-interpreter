@@ -332,12 +332,12 @@ describe('type-declaration characters', () => {
 		['', 'Type-declaration character not allowed', 'Function F%() As Long: End Function'],
 		['', 'Type-declaration character not allowed', 'Sub F(a% As Long): End Sub'],
 		['MyVar = 20: MyVar% = 25', 'Type-declaration character not allowed'],
-		['MyStr$ = "a": MyStr = "x"', 'Type-declaration character required'],
 	]);
 	accepted([
 		'Dim a$, b%, n As Long, e1 As E, p As LongPtr: a = "x": a$ = "y": b% = 1: n& = 2: e1& = 1: p^ = 1: p& = 2',
 		'Dim a$(3), c() As Double: a$(1) = "x": a(2) = "y": ReDim c#(3): MyStr$ = "a": MyStr$ = "b"',
 		'Debug.Print Join$(Array("a")) & Replace$("a", "a", "b") & MonthName$(1) & TypeName$(1) & Format$(1) & InputBox$("a") & StrConv$("a", 1)',
+		'MyStr$ = "a": MyStr = "x": n% = 1: n = n + 1',
 		'Debug.Print Val#("1") & Timer! & Date$ & Error$(5) & Asc%("a") & StrReverse$("a")',
 		[
 			'Debug.Print F$(1) & G$',
@@ -399,7 +399,7 @@ describe('leniency', () => {
 	});
 
 	it('leaves undeclared names to a global host object', () => {
-		const code = 'Cells$ = "a": Cells = 1: ReDim Cells(3): Foo(1, 2) = 3: Bar.Baz';
+		const code = 'Cells = "a": Cells = 1: ReDim Cells(3): Foo(1, 2) = 3: Bar.Baz';
 		expect(check(code, '', { globalObject: true })).toEqual([]);
 	});
 });

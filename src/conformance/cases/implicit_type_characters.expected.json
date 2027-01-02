@@ -1,0 +1,15 @@
+{
+    "output":  [
+                   "4 4 Integer",
+                   "123 3 String",
+                   "3 Long",
+                   "1",
+                   "2",
+                   "3",
+                   "4 Integer 4 String",
+                   "1.2346 Currency"
+               ],
+    "result":  null,
+    "error":  null,
+    "ended":  false
+}
