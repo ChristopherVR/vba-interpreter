@@ -43,6 +43,7 @@ export class DoubleConstants {
 				if (e.operator === '+') return operand;
 				if (e.operator !== '-') return null;
 				const { m, e: exponent } = operand.value;
+				if (m === 0n) return null;
 				return { double: true, value: { m: -m, e: exponent } };
 			}
 			case 'Binary': {
@@ -54,6 +55,8 @@ export class DoubleConstants {
 				if (!b || (op !== '/' && !a.double && !b.double)) return null;
 				const value = calculate(op, a.value, b.value);
 				if (!value || value.e < -1138 || !Number.isFinite(narrow(value))) return null;
+				// (A zero may be a negative one, `-0.3 * 0`, which a mantissa does not tell.)
+				if (value.m === 0n && op !== '+' && op !== '-') return null;
 				return { double: true, value };
 			}
 			default:

@@ -145,12 +145,16 @@ export const int = (v: Value, env: VbaEnv = DEFAULT_ENV): Value => integral('int
  * 2.675 is treated as written).
  */
 export function roundDouble(x: number, digits: number): number {
-	if (!Number.isFinite(x) || x === 0) return x;
-	if (digits === 0) return roundEven(x);
+	if (!Number.isFinite(x)) return x;
+	if (x === 0) return 0;
+	if (digits === 0) return roundSigned(x);
 	const scaled = x * 10 ** digits;
 	if (Math.abs(scaled) > 2 ** 52) return x;
-	return roundEven(scaled) / 10 ** digits;
+	return roundSigned(scaled) / 10 ** digits;
 }
+
+/** Of what rounds to zero from below, Excel keeps the sign only for an exact half: `Round(-0.5)`. */
+const roundSigned = (x: number): number => (x === -0.5 ? -0 : roundEven(x));
 
 /** Rounding a Single, Double or Date to more than 22 decimals is an invalid call (error 5). */
 const floatDigits = (n: number): number => {

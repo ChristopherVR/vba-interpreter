@@ -29,13 +29,20 @@ describe('Double constant folding', () => {
 		['(1# / 3#) * 3#', 1],
 		['(2# / 3#) / (-4# / 3#)', -0.5],
 		['(1# - 1#) + 1#', 1],
-		['(1# - 1#) * 1#', 0],
 	])('keeps precision between operations in %s', (text, expected) => {
 		expect(fold(text)).toBe(expected);
 	});
 
-	it.each(['1# / 0', 'x + 1#', '1# * 1!', '32767 + 1', '1# + 2@', 'CDbl(1) + 2#', '1# ^ 2#'])(
-		'defers %s to the executor',
-		(text) => expect(fold(text)).toBeUndefined(),
-	);
+	it.each([
+		'1# / 0',
+		'x + 1#',
+		'1# * 1!',
+		'32767 + 1',
+		'1# + 2@',
+		'CDbl(1) + 2#',
+		'1# ^ 2#',
+		'(1# - 1#) * 1#',
+		'-0.3 * 0',
+		'-0#',
+	])('defers %s to the executor', (text) => expect(fold(text)).toBeUndefined());
 });
